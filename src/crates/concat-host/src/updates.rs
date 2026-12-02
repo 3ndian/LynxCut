@@ -172,7 +172,11 @@ fn github_message(value: &serde_json::Value) -> String {
 
 /// Asks GitHub for the releases; see [`releases_from_json`].
 pub fn fetch_releases() -> Result<Vec<Release>, String> {
-    releases_from_json(&get_text(RELEASES_URL)?)
+    // LynxCut is a fork: the upstream Concat releases are not its updates,
+    // and installing one would replace this app with Concat. So there is
+    // nothing to look up and nothing is sent anywhere.
+    let _ = RELEASES_URL;
+    Ok(Vec::new())
 }
 
 /// Where this build sits among the releases.
