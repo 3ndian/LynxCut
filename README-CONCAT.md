@@ -74,7 +74,7 @@ Everything runs on your machine. Install it, drop in footage, cut. The AI models
 - 📤 **Export.** H.264, HEVC, AV1, on your computer's own encoder. Up to 4K 60, 10-bit colour.
 - ⚡ **Fast.** Proxies built in, so 4K scrubs smoothly. Titles paint on every core, and every effect is ready the moment the window opens.
 - 🛟 **Keeps going on any machine.** When the graphics chip gives up, the preview keeps drawing.
-- 🤖 **Scriptable.** An MCP server built in, so Claude and other AI agents can edit with it ([one line to set up](docs/MCP.md)), and a JSON-RPC API for scripts. A build from source adds a command-line tool.
+- 🤖 **Scriptable.** An MCP server built in, so AI agents can edit with it ([one line to set up](docs/MCP.md)), and a JSON-RPC API for scripts. A build from source adds a command-line tool.
 - 🖥️ **macOS, Windows, Linux, Android.** 27 languages. Same app, same project files.
 
 ## Download
