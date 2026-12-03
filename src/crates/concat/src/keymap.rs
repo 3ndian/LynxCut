@@ -155,6 +155,20 @@ pub const ACTIONS: &[Action] = &[
         id: "play",
         defaults: &["space"],
     },
+    // The shuttle, on the keys every editor gives it: L plays forward and
+    // again for faster, J the same backward, K stops.
+    Action {
+        id: "shuttle-back",
+        defaults: &["j"],
+    },
+    Action {
+        id: "shuttle-stop",
+        defaults: &["k"],
+    },
+    Action {
+        id: "shuttle-forward",
+        defaults: &["l"],
+    },
     Action {
         id: "start",
         defaults: &["home"],
@@ -221,6 +235,9 @@ pub fn name(id: &str) -> String {
         "zoom-in" => i18n::t("common.zoomIn"),
         "zoom-out" => i18n::t("common.zoomOut"),
         "play" => i18n::t("previewPane.play"),
+        "shuttle-back" => i18n::t("shortcuts.shuttleBack"),
+        "shuttle-stop" => i18n::t("shortcuts.shuttleStop"),
+        "shuttle-forward" => i18n::t("shortcuts.shuttleForward"),
         "start" => i18n::t("common.goToStart"),
         "end" => i18n::t("common.goToEnd"),
         "step-back" => i18n::t("shortcuts.stepBack"),
@@ -322,6 +339,71 @@ pub fn reset(prefs: &mut Preferences, id: &str) -> Option<&'static str> {
         }
     }
     lost
+}
+
+/// A ready-made set of keys: what it changes from the table as it ships.
+pub struct Preset {
+    /// The name Settings > Shortcuts shows, in this order. Kept in step with
+    /// the `choices` list on that page (settings.slint).
+    pub name: &'static str,
+    /// Action id and the chord it takes, bound in this order so a chord that
+    /// another action held moves to this one.
+    pub binds: &'static [(&'static str, &'static str)],
+}
+
+/// The sets Settings > Shortcuts offers. The table as it ships is the first,
+/// and it already follows DaVinci Resolve and Final Cut where those agree
+/// (B for the razor, Cmd+B to cut), so those have no set of their own.
+pub const PRESETS: &[Preset] = &[
+    Preset {
+        name: "LynxCut",
+        binds: &[],
+    },
+    Preset {
+        name: "Premiere",
+        binds: &[
+            ("split", "ctrl+k"),
+            ("split-tool", "c"),
+            ("zoom-in", "="),
+            ("zoom-out", "-"),
+        ],
+    },
+    // Vegas cuts on S, which the preview overlay holds as shipped and so
+    // loses.
+    Preset {
+        name: "Vegas",
+        binds: &[("split", "s")],
+    },
+    // The razor on R, and Cmd+B still cutting the selected clips at the
+    // playhead; B is left free.
+    Preset {
+        name: "Razor Classic",
+        binds: &[("split-tool", "r")],
+    },
+];
+
+/// Replaces every override with `preset`'s: the keys as that set has them.
+/// Returns whether the index named one.
+pub fn apply_preset(prefs: &mut Preferences, index: usize) -> bool {
+    let Some(preset) = PRESETS.get(index) else {
+        return false;
+    };
+    reset_all(prefs);
+    for (id, chord) in preset.binds {
+        bind(prefs, id, chord);
+    }
+    true
+}
+
+/// The set the keys are on now: the index into [`PRESETS`], or `None` once a
+/// single key has been moved off every one of them (the page then shows no
+/// set chosen).
+pub fn current_preset(prefs: &Preferences) -> Option<usize> {
+    (0..PRESETS.len()).find(|index| {
+        let mut set = Preferences::default();
+        apply_preset(&mut set, *index);
+        set.keybinds == prefs.keybinds
+    })
 }
 
 /// Forgets every override: the table as it ships.
@@ -638,15 +720,42 @@ mod tests {
     }
 
     #[test]
+    fn presets_bind_their_keys_and_are_recognised() {
+        let mut prefs = Preferences::default();
+        assert_eq!(current_preset(&prefs), Some(0));
+        assert!(apply_preset(&mut prefs, 3));
+        assert_eq!(resolve(&prefs, "r"), Some("split-tool"));
+        assert_eq!(resolve(&prefs, "b"), None);
+        assert_eq!(resolve(&prefs, "ctrl+b"), Some("split"));
+        assert_eq!(current_preset(&prefs), Some(3));
+        // One key moved off the set: it is nobody's any more.
+        assert_eq!(bind(&mut prefs, "mute", "y"), None);
+        assert_eq!(current_preset(&prefs), None);
+        // Back to the shipped table.
+        assert!(apply_preset(&mut prefs, 0));
+        assert_eq!(resolve(&prefs, "b"), Some("split-tool"));
+        assert!(!apply_preset(&mut prefs, PRESETS.len()));
+    }
+
+    #[test]
+    fn vegas_cuts_on_s_and_the_overlay_loses_it() {
+        let mut prefs = Preferences::default();
+        assert!(apply_preset(&mut prefs, 2));
+        assert_eq!(resolve(&prefs, "s"), Some("split"));
+        assert_eq!(resolve(&prefs, "ctrl+b"), None);
+        assert_eq!(bound(&prefs, "preview-axis"), None);
+    }
+
+    #[test]
     fn shift_steps_ten_frames_with_whatever_key_steps() {
         let prefs = Preferences::default();
         assert_eq!(resolve(&prefs, "shift+left"), Some("step-back-10"));
         assert_eq!(resolve(&prefs, "shift+right"), Some("step-forward-10"));
-        // A step key rebound: the ten follow it. J was nobody's.
+        // A step key rebound: the ten follow it. Y was nobody's.
         let mut prefs = prefs;
-        assert_eq!(bind(&mut prefs, "step-back", "j"), None);
-        assert_eq!(resolve(&prefs, "j"), Some("step-back"));
-        assert_eq!(resolve(&prefs, "shift+j"), Some("step-back-10"));
+        assert_eq!(bind(&mut prefs, "step-back", "y"), None);
+        assert_eq!(resolve(&prefs, "y"), Some("step-back"));
+        assert_eq!(resolve(&prefs, "shift+y"), Some("step-back-10"));
     }
 
     #[test]

@@ -1097,6 +1097,8 @@ pub struct Studio {
     pub playhead: f32,
     pub playing: bool,
     transport: slint::Timer,
+    /// Where J, K and L have the transport: its speed and direction.
+    shuttle: concat_host::shuttle::Shuttle,
     /// The phone's lanes carrying on after a finger throws them, and the
     /// beat that moves them while they do; see `panes::glide`.
     coast: crate::panes::glide::Coast,
@@ -2962,6 +2964,7 @@ impl Studio {
             // ~20px a second: a ten-second cut fits a pane at its default width.
             playing: false,
             transport: slint::Timer::default(),
+            shuttle: concat_host::shuttle::Shuttle::stopped(),
             coast: crate::panes::glide::Coast::default(),
             glide_beat: slint::Timer::default(),
             hover: None,

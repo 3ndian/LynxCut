@@ -198,7 +198,8 @@ impl Studio {
         }
         // Playing from the tail would sit there doing nothing, so the
         // button rewinds first - what every editor does.
-        if self.playhead >= self.duration() {
+        // (Backward from the tail is the shuttle's, and wants the tail.)
+        if self.playhead >= self.duration() && self.shuttle.rate() >= 0.0 {
             self.playhead = 0.0;
         }
         // The transport owns the monitor from here; a frame from under a
@@ -206,6 +207,7 @@ impl Studio {
         self.end_hover();
         self.playing = true;
         log::debug!("playback: playing from {:.3}s", self.playhead);
+        self.shuttle_apply();
         self.host.playback.play(f64::from(self.playhead));
         self.wake_meters();
         // The clock is the audio device's. This looks at it far more often
@@ -249,7 +251,8 @@ impl Studio {
                                     (studio.playhead - screen * 0.05).max(0.0);
                             }
                         }
-                        if position >= end {
+                        // Forward off the tail, or backward off the head.
+                        if position >= end || (studio.shuttle.rate() < 0.0 && position <= 0.0) {
                             studio.pause();
                         } else {
                             studio.request_preview();
@@ -259,6 +262,51 @@ impl Studio {
                 });
             },
         );
+    }
+
+    /// Hands the engine the shuttle's speed and the pitch choice.
+    pub fn shuttle_apply(&mut self) {
+        // At rest the shuttle says 0; plain play is 1x.
+        let rate = if self.shuttle.is_moving() { self.shuttle.rate() } else { 1.0 };
+        self.host
+            .playback
+            .set_rate(rate, !self.prefs.shuttle_follows_speed);
+    }
+
+    /// J, K or L. L plays forward and, pressed again, faster (2x, 4x, 8x);
+    /// J the same backward; K stops. Against the direction it slows a step
+    /// before it turns; see [`concat_host::shuttle`].
+    pub fn shuttle_key(&mut self, key: &str) {
+        match key {
+            "shuttle-stop" => {
+                if self.playing {
+                    self.pause();
+                } else {
+                    self.shuttle.stop();
+                }
+            }
+            forward_or_back => {
+                if self.source.is_some() || self.session.is_none() {
+                    return;
+                }
+                if forward_or_back == "shuttle-forward" {
+                    self.shuttle.forward();
+                } else {
+                    self.shuttle.reverse();
+                }
+                // Backward from the head has nowhere to go.
+                if self.shuttle.rate() < 0.0 && self.playhead <= 0.0 {
+                    self.shuttle.stop();
+                    return;
+                }
+                if self.playing {
+                    self.shuttle_apply();
+                } else {
+                    // play_toggle starts it, at the speed just set.
+                    self.play_toggle();
+                }
+            }
+        }
     }
 
     pub fn pause(&mut self) {
@@ -277,6 +325,9 @@ impl Studio {
         self.playing = false;
         self.transport.stop();
         self.host.playback.pause();
+        // Whatever stopped it, the next play is at normal speed.
+        self.shuttle.stop();
+        self.shuttle_apply();
         // The textures playback streamed through are let go once it stops.
         if was_playing {
             self.host.monitor.shrink();

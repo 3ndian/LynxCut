@@ -6,7 +6,7 @@
 //! when it stops.
 //!
 //! The file is what an MCP adapter started by an agent reads - `concat
-//! --mcp`, launched by Claude Code or another client with no way to be
+//! --mcp`, launched by an MCP client with no way to be
 //! told an address or a token - so it can go through the window's server
 //! rather than open projects behind the window's back. It holds the token,
 //! so it is written readable by its owner alone (0600 on Unix; on Windows

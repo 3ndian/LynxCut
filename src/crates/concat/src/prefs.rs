@@ -312,6 +312,9 @@ pub struct Preferences {
     /// it is put. Off by default: a click past the last clip lands there, so
     /// a clip can be dropped at the playhead beyond everything else.
     pub playhead_stops_at_end: bool,
+    /// The shuttle (J, K, L) lets the pitch follow the speed, as tape does.
+    /// Off by default: a faster or backward play keeps the pitch, up to 4x.
+    pub shuttle_follows_speed: bool,
     /// Scrub copies: every video gets a small copy written in the
     /// background, every frame of it a keyframe, which a scrub reads so the
     /// picture keeps up with the hand, and playback at Half and Quarter

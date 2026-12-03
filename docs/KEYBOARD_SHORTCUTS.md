@@ -2,7 +2,7 @@
 
 Shortcuts work when the editor window has focus. On macOS, `Ctrl` below means `⌘`.
 
-These are the keys Concat ships with. Every one in the tables below except the window's own (see [Fixed keys](#fixed-keys)) can be changed in **Settings > Shortcuts**: click a row, press the new keys, or press `Escape` to cancel. A key another action already has moves to the new one, and the old action is left with no key until its row's Reset gives it back; **Reset all** puts every key back as shipped. The menus and the timeline's tooltips show the keys as they are now bound. The Shortcuts page is a desktop one; phones have no keyboard to bind.
+These are the keys LynxCut ships with. Every one in the tables below except the window's own (see [Fixed keys](#fixed-keys)) can be changed in **Settings > Shortcuts**: click a row, press the new keys, or press `Escape` to cancel. A key another action already has moves to the new one, and the old action is left with no key until its row's Reset gives it back; **Reset all** puts every key back as shipped. The same page has a **Key set** choice (LynxCut, Premiere, Vegas, Razor Classic) that rebinds the table in one click; LynxCut's own keys already follow Resolve and Final Cut. Moving a single key afterwards leaves no set marked. The menus and the timeline's tooltips show the keys as they are now bound. The Shortcuts page is a desktop one; phones have no keyboard to bind.
 
 Single-key shortcuts don't fire while typing in a text field.
 
@@ -12,11 +12,16 @@ On the start screen only `Ctrl` + `O`, `Ctrl` + `Q` (Windows/Linux) and `Ctrl` +
 
 | Shortcut | Action |
 | --- | --- |
-| `Space` | Play / pause |
+| `Space` | Play / pause (always at normal speed) |
+| `L` | Play forward; press again for 2×, 4×, 8× |
+| `J` | Play backward; press again for 2×, 4×, 8× |
+| `K` | Stop |
 | `Home` / `End` | Go to start / end of timeline |
 | `↑` / `↓` | Go to the previous / next cut: the nearest clip start or end on any track |
 | `←` / `→` | Step one frame back / forward |
 | `Shift` + `←` / `→` | Step ten frames back / forward (follows whatever key steps one) |
+
+Pressing the other direction's key slows one step before it turns around. Up to 4× the pitch is kept; past that the picture scans and the sound rests. **Settings > General > Pitch follows speed** lets the pitch rise and fall with the speed instead, as on tape, at every speed.
 
 ## Editing
 

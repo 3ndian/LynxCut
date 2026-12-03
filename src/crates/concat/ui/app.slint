@@ -376,6 +376,7 @@ export component App inherits Window {
     /// process.
     in property <[SystemFactData]> system-facts;
     in property <string> system-report;
+    in property <string> log-tail;
 
     callback export-closed();
     callback export-name-edited(name: string);
@@ -393,6 +394,7 @@ export component App inherits Window {
     callback settings-closed();
     callback settings-page-changed(index: int);
     callback settings-show-log();
+    callback settings-refresh-log-tail();
     callback settings-language-changed(index: int);
     callback settings-log-level-changed(index: int);
     callback settings-theme-changed(dark: bool);
@@ -402,6 +404,7 @@ export component App inherits Window {
     callback settings-playhead-chosen(index: int);
     callback settings-scale-changed(index: int);
     callback settings-playhead-stops-changed(on: bool);
+    callback settings-shuttle-pitch-changed(on: bool);
     callback settings-proxies-changed(on: bool);
     callback settings-remember-layout-changed(on: bool);
     callback settings-gpu-changed(on: bool);
@@ -424,6 +427,7 @@ export component App inherits Window {
     callback settings-shortcut-capture(id: string);
     callback settings-shortcut-reset(id: string);
     callback settings-shortcut-reset-all();
+    callback settings-shortcut-preset-changed(index: int);
     callback model-activated(id: string);
     callback model-download(id: string);
     callback model-cancel(id: string);
@@ -981,6 +985,7 @@ export component App inherits Window {
         languages: root.languages;
         system-facts: root.system-facts;
         system-report: root.system-report;
+        log-tail: root.log-tail;
         on-start: root.on-start;
 
         // Focus hands itself back to the window's own scope, which is
@@ -991,7 +996,9 @@ export component App inherits Window {
         shortcut-capture(id) => { root.settings-shortcut-capture(id); }
         shortcut-reset(id) => { root.settings-shortcut-reset(id); }
         shortcut-reset-all => { root.settings-shortcut-reset-all(); }
+        shortcut-preset-changed(index) => { root.settings-shortcut-preset-changed(index); }
         show-log => { root.settings-show-log(); }
+        refresh-log-tail => { root.settings-refresh-log-tail(); }
         language-changed(index) => { root.settings-language-changed(index); }
         log-level-changed(index) => { root.settings-log-level-changed(index); }
         theme-changed(dark) => { root.settings-theme-changed(dark); }
@@ -1001,6 +1008,7 @@ export component App inherits Window {
         playhead-chosen(index) => { root.settings-playhead-chosen(index); }
         scale-changed(index) => { root.settings-scale-changed(index); }
         playhead-stops-changed(on) => { root.settings-playhead-stops-changed(on); }
+        shuttle-pitch-changed(on) => { root.settings-shuttle-pitch-changed(on); }
         proxies-changed(on) => { root.settings-proxies-changed(on); }
         remember-layout-changed(on) => { root.settings-remember-layout-changed(on); }
         gpu-changed(on) => { root.settings-gpu-changed(on); }

@@ -53,12 +53,17 @@ pub enum SettingsMsg {
     /// it now, and every row put back at once.
     ShortcutReset(String),
     ShortcutResetAll,
+    /// A set of keys picked on the Shortcuts page: an index into
+    /// `keymap::PRESETS`.
+    ShortcutPresetChanged(i32),
     /// Show this run's log in the file manager.
     ShowLog,
     LanguageChanged(i32),
     /// The log level's row: an index into [`LOG_LEVELS`].
     LogLevelChanged(i32),
     PlayheadStopsChanged(bool),
+    /// The shuttle's pitch switch; see `Preferences::shuttle_follows_speed`.
+    ShuttlePitchChanged(bool),
     /// The scrub copies switch: whether every video gets a small copy that
     /// a scrub reads; see `Preferences::scrub_copies`.
     ProxiesChanged(bool),
@@ -269,6 +274,8 @@ pub struct SettingsPane {
     pub language: usize,
     /// The switch that keeps the playhead inside the content.
     pub playhead_stops: bool,
+    /// The switch that lets the shuttle's pitch follow its speed.
+    pub shuttle_pitch: bool,
     /// Index into `SourcePreference::ALL`: where model downloads look first.
     pub download_source: usize,
     /// The base URL of a custom download source.
@@ -320,6 +327,7 @@ impl SettingsPane {
                     })
                     .unwrap_or(0);
                 self.playhead_stops = studio.prefs.playhead_stops_at_end;
+                self.shuttle_pitch = studio.prefs.shuttle_follows_speed;
                 // Not a choice: the app decodes on whatever hardware the
                 // platform has, and a file the hardware will not take opens
                 // in software (concat_media::hardware). Linux has no default
@@ -369,6 +377,14 @@ impl SettingsPane {
                 // it, and that row now has no key until it is reset.
                 if let Some(lost) = lost {
                     studio.notify(&tf("shortcuts.unboundNow", &[&keymap::name(lost)]), false);
+                }
+            }
+            SettingsMsg::ShortcutPresetChanged(index) => {
+                self.capturing = None;
+                if keymap::apply_preset(&mut studio.prefs, index.max(0) as usize) {
+                    let name = keymap::PRESETS[index.max(0) as usize].name;
+                    log::info!("settings: Shortcuts set to {name}");
+                    studio.prefs.save(&studio.host.dirs);
                 }
             }
             SettingsMsg::ShortcutResetAll => {
@@ -424,6 +440,14 @@ impl SettingsPane {
                 // the switch goes on; seek does the clamp.
                 let at = studio.playhead;
                 studio.seek(at);
+            }
+            SettingsMsg::ShuttlePitchChanged(on) => {
+                log::info!("settings: Shuttle pitch follows speed {}", on_off(on));
+                self.shuttle_pitch = on;
+                studio.prefs.shuttle_follows_speed = on;
+                studio.prefs.save(&studio.host.dirs);
+                // A shuttle already running takes it at once.
+                studio.shuttle_apply();
             }
             SettingsMsg::ProxiesChanged(on) => {
                 log::info!("settings: Scrub copies {}", on_off(on));
@@ -1196,6 +1220,7 @@ impl SettingsPane {
                     })
                     .collect::<Vec<_>>(),
             ))),
+            shortcut_preset: keymap::current_preset(&studio.prefs).map_or(-1, |index| index as i32),
             capturing: self.capturing.clone().unwrap_or_default().into(),
             language: self.language as i32,
             log_level: LOG_LEVELS
@@ -1203,6 +1228,7 @@ impl SettingsPane {
                 .position(|level| *level == log::max_level())
                 .unwrap_or(2) as i32,
             playhead_stops: self.playhead_stops,
+            shuttle_pitch: self.shuttle_pitch,
             proxies: studio.prefs.scrub_copies(),
             remember_layout: studio.prefs.remembers_layout(),
             layout_switchable: !crate::platform::phone(),
@@ -1240,7 +1266,7 @@ impl SettingsPane {
                 )
                 .into()
             },
-            version: env!("CARGO_PKG_VERSION").into(),
+            version: crate::sysinfo::VERSION.into(),
             update_status: self.update_status.as_str().into(),
             checking: self.checking,
             version_choice: self.version_choice as i32,

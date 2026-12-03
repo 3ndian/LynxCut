@@ -105,6 +105,31 @@ use panes::voiceover::VoiceoverMsg;
 use studio::{ASPECTS, Models, OUTPUTS, RATES, SIZES, Studio};
 use ui::*;
 
+/// Settings > About's report, as rows and as the block that is copied. Read
+/// from the same list, so a fact cannot be on the page and missing from the
+/// report. Called at setup and once more when the window is running, which is
+/// the first moment the startup time exists.
+fn publish_system_facts(app: &App) {
+    let facts = sysinfo::system_facts();
+    app.set_system_report(
+        facts
+            .iter()
+            .map(|(label, value)| format!("{label}: {value}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+            .into(),
+    );
+    app.set_system_facts(ModelRc::from(Rc::new(VecModel::from(
+        facts
+            .into_iter()
+            .map(|(label, value)| SystemFactData {
+                label: label.into(),
+                value: value.into(),
+            })
+            .collect::<Vec<_>>(),
+    ))));
+}
+
 /// Opens this run's log file and makes it where the app writes things down.
 ///
 /// Each entry point calls this before [`run`], because each knows where its
@@ -113,6 +138,7 @@ use ui::*;
 /// warnings, a panic, the lines below - is written down in
 /// `<app data>/logs/` as well as said out loud. See `concat_host::logs`.
 pub fn open_logging(extra: Option<Box<dyn log::Log>>) {
+    sysinfo::mark_start();
     concat_host::crash::catch();
     concat_host::logs::catch_panics();
     let opened = match concat_host::AppDirs::locate() {
@@ -683,26 +709,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
             .set_matches(ModelRc::from(models.caption_styles.clone()));
     }
 
-    // Settings > About's block, gathered once: nothing in it changes while
-    // the process runs.
-    let facts = sysinfo::system_facts();
-    app.set_system_report(
-        facts
-            .iter()
-            .map(|(label, value)| format!("{label}: {value}"))
-            .collect::<Vec<_>>()
-            .join("\n")
-            .into(),
-    );
-    app.set_system_facts(ModelRc::from(Rc::new(VecModel::from(
-        facts
-            .into_iter()
-            .map(|(label, value)| SystemFactData {
-                label: label.into(),
-                value: value.into(),
-            })
-            .collect::<Vec<_>>(),
-    ))));
+    // Settings > About's block. Gathered here, and again once the window is
+    // running, when the startup time is known; see `publish_system_facts`.
+    publish_system_facts(&app);
 
     // The ladders' labels, handed over once; the index the form reports back
     // is what carries the meaning. The shapes carry their ratio as well,
@@ -2110,6 +2119,13 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                     shell.studio.borrow_mut().refresh_art();
                     shell.studio.borrow().publish(&app, &shell.models);
                 }
+                // J, K and L: the shuttle. Each moves the transport, so the
+                // playhead and the lanes follow as they do for Space.
+                key @ ("shuttle-back" | "shuttle-stop" | "shuttle-forward") => {
+                    shell.studio.borrow_mut().shuttle_key(key);
+                    shell.studio.borrow_mut().refresh_art();
+                    shell.studio.borrow().publish(&app, &shell.models);
+                }
                 step @ ("step-back" | "step-back-10" | "step-forward" | "step-forward-10") => {
                     let frames: f32 = match step {
                         "step-back" => -1.0,
@@ -2388,6 +2404,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     app.on_settings_shortcut_reset(on_window!(|state, id: SharedString| {
         state.handle(Msg::Settings(SettingsMsg::ShortcutReset(id.to_string())));
     }));
+    app.on_settings_shortcut_preset_changed(on_window!(|state, index: i32| {
+        state.handle(Msg::Settings(SettingsMsg::ShortcutPresetChanged(index)));
+    }));
     app.on_settings_shortcut_reset_all(on_window!(|state| {
         state.handle(Msg::Settings(SettingsMsg::ShortcutResetAll));
     }));
@@ -2406,8 +2425,18 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     app.on_settings_log_level_changed(on_window!(|state, index: i32| {
         state.handle(Msg::Settings(SettingsMsg::LogLevelChanged(index)));
     }));
+    // About's "Copy recent log": the report and the end of this run's log,
+    // gathered at the press so it holds what the app has just written.
+    app.on_settings_refresh_log_tail(|| {
+        Shell::with(|_, app| {
+            app.set_log_tail(sysinfo::report_with_log(concat_host::logs::current()).into());
+        });
+    });
     app.on_settings_playhead_stops_changed(on_window!(|state, on: bool| {
         state.handle(Msg::Settings(SettingsMsg::PlayheadStopsChanged(on)));
+    }));
+    app.on_settings_shuttle_pitch_changed(on_window!(|state, on: bool| {
+        state.handle(Msg::Settings(SettingsMsg::ShuttlePitchChanged(on)));
     }));
     app.on_settings_proxies_changed(on_window!(|state, on: bool| {
         state.handle(Msg::Settings(SettingsMsg::ProxiesChanged(on)));
@@ -3077,7 +3106,13 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
 
     // The chosen interface scale, as soon as the window is up.
     slint::Timer::single_shot(std::time::Duration::ZERO, || {
-        Shell::with(|_, app| platform::apply_ui_scale(app.window()));
+        Shell::with(|_, app| {
+            platform::apply_ui_scale(app.window());
+            // The first moment the loop is running: the startup clock stops,
+            // and About learns the time.
+            sysinfo::mark_ready();
+            publish_system_facts(&app);
+        });
     });
 
     let result = app.run();

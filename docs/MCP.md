@@ -1,6 +1,6 @@
 # Concat for AI agents (MCP)
 
-Concat ships an [MCP](https://modelcontextprotocol.io) server inside the app. An agent - Claude Code, Claude Desktop, or any other MCP client - starts it as `concat --mcp` and can then create projects, import media, cut, add titles and captions, keyframe, apply effects, look at frames and export, with the same edit commands the window uses. Nothing extra to install.
+Concat ships an [MCP](https://modelcontextprotocol.io) server inside the app. An agent - any MCP client - starts it as `concat --mcp` and can then create projects, import media, cut, add titles and captions, keyframe, apply effects, look at frames and export, with the same edit commands the window uses. Nothing extra to install.
 
 ## Set it up
 
@@ -14,13 +14,7 @@ Point your client at the Concat binary with the one argument `--mcp`.
 | Linux (.deb, .rpm, Arch) | `/usr/bin/concat` |
 | Linux (AppImage) | the `.AppImage` file itself |
 
-**Claude Code:**
-
-```sh
-claude mcp add concat -- /Applications/Concat.app/Contents/MacOS/concat --mcp
-```
-
-**Claude Desktop** (Settings > Developer > Edit Config, `claude_desktop_config.json`), and most other clients, which take the same shape:
+Add it to your MCP client's server list. Most clients take this shape:
 
 ```json
 {

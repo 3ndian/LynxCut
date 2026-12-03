@@ -69,6 +69,56 @@ pub fn os_description() -> String {
     }
 }
 
+/// LynxCut's own version, shown in About and in the report. It is not the
+/// workspace's `CARGO_PKG_VERSION`, which is still Concat's number: that
+/// stays so the build's lock file and the installer metadata stay as they
+/// were. Raise this one for each build worth telling apart.
+pub const VERSION: &str = "0.1.0";
+
+/// When this run began, read at the first moment the app can: the clock the
+/// startup row is measured from.
+static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
+/// How long this run took to get its window running, in milliseconds. Set
+/// once, by [`mark_ready`].
+static STARTUP_MS: std::sync::OnceLock<u128> = std::sync::OnceLock::new();
+
+/// Starts the startup clock. Call as early in a run as possible; a second
+/// call changes nothing.
+pub fn mark_start() {
+    let _ = STARTED.set(std::time::Instant::now());
+}
+
+/// Stops the startup clock, logs it, and keeps it for About. Returns the
+/// milliseconds, or `None` when the clock was never started.
+pub fn mark_ready() -> Option<u128> {
+    let started = STARTED.get()?;
+    let ms = *STARTUP_MS.get_or_init(|| started.elapsed().as_millis());
+    log::info!("startup: window running in {ms} ms");
+    Some(ms)
+}
+
+/// The text of the report and the end of this run's log, in one block: what
+/// Settings > About's "Copy recent log" puts on the clipboard.
+pub fn report_with_log(log_path: Option<&std::path::Path>) -> String {
+    const LINES: usize = 200;
+    let mut text = system_facts()
+        .iter()
+        .map(|(label, value)| format!("{label}: {value}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    text.push_str("\n\n--- recent log ---\n");
+    match log_path.and_then(|path| std::fs::read_to_string(path).ok()) {
+        Some(log) => {
+            let lines: Vec<&str> = log.lines().collect();
+            let from = lines.len().saturating_sub(LINES);
+            text.push_str(&lines[from..].join("\n"));
+        }
+        None => text.push_str("(no log file for this run)"),
+    }
+    text
+}
+
 /// What Settings > About shows under "System information", and what its copy
 /// button puts on the clipboard.
 ///
@@ -80,7 +130,7 @@ pub fn system_facts() -> Vec<(String, String)> {
     let mut facts = vec![
         (
             t("sysinfo.application"),
-            format!("Concat {}", env!("CARGO_PKG_VERSION")),
+            format!("LynxCut {VERSION}"),
         ),
         (
             t("sysinfo.build"),
@@ -103,6 +153,9 @@ pub fn system_facts() -> Vec<(String, String)> {
             format!("concat-engine · FFmpeg {}", concat_media::linked_version()),
         ),
         (t("sysinfo.operatingSystem"), os_description()),
+        // Filled in once the window is running, so the first gathering of
+        // the facts has no such row and the next one has it.
+        // (see `mark_ready`)
         (
             t("sysinfo.processor"),
             format!(
@@ -113,6 +166,9 @@ pub fn system_facts() -> Vec<(String, String)> {
         ),
         (t("sysinfo.toolchain"), env!("BUILD_RUSTC").into()),
     ];
+    if let Some(ms) = STARTUP_MS.get() {
+        facts.push((t("sysinfo.startup"), format!("{:.1} s", *ms as f64 / 1000.0)));
+    }
     // An Intel Mac older than the ONNX Runtime it carries runs everything
     // but background removal, the smart brushes, Enhance and Chatterbox
     // (#333). Each says so when asked; this says it once, where a person

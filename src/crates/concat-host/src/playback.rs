@@ -546,7 +546,18 @@ struct Shared {
     /// show. Above 1.0 is a mix that clipped.
     peak_left: AtomicU32,
     peak_right: AtomicU32,
+    /// The speed the clock runs at, as `f64` bits: 1.0 is normal, 2.0 twice
+    /// as fast, negative backward. Set by the shuttle (J, K, L).
+    rate: AtomicU64,
+    /// Whether a rate other than 1 keeps the pitch (grains, see
+    /// [`crate::grain`]) or lets it follow the speed, as tape does.
+    keep_pitch: AtomicBool,
 }
+
+/// The fastest a pitch-kept sound is still played at; past it the picture
+/// scans and the speakers rest, since grains skipping that much of the sound
+/// are noise, not speech.
+const KEEP_PITCH_LIMIT: f64 = 4.0;
 
 /// The longest the clock runs on past the callback's last word. A callback
 /// comes every buffer, ten milliseconds or so; one that has not come in a
@@ -564,7 +575,14 @@ impl Shared {
             muted: AtomicBool::new(false),
             peak_left: AtomicU32::new(0),
             peak_right: AtomicU32::new(0),
+            rate: AtomicU64::new(1.0f64.to_bits()),
+            keep_pitch: AtomicBool::new(true),
         }
+    }
+
+    /// The speed the clock runs at; see the `rate` field.
+    fn rate(&self) -> f64 {
+        f64::from_bits(self.rate.load(Ordering::Relaxed))
     }
 
     /// Lands the clock at `seconds`, now.
@@ -607,10 +625,15 @@ impl Shared {
         }
         let run_on =
             (self.now_micros() - self.origin_micros.load(Ordering::Relaxed)) as f64 / 1_000_000.0;
+        // The time since the clock was last written, which it runs on
+        // through at the rate: 1.0 is the wall's own, so at normal speed
+        // this is the clock as it always was.
+        let since = (run_on - position).max(0.0);
+        let rate = self.rate();
         if !self.driven.load(Ordering::Relaxed) {
-            return run_on.max(position);
+            return (position + since * rate).max(0.0);
         }
-        run_on.clamp(position, position + COAST.as_secs_f64())
+        (position + since.min(COAST.as_secs_f64()) * rate).max(0.0)
     }
 
     /// Lands the stored position where the clock is now: before a pause
@@ -917,6 +940,21 @@ impl Playback {
         // position itself, or the atomic keeps serving the pre-seek time.
         self.shared.stamp(clamped);
         let _ = self.tx.send(Msg::Seek(clamped));
+    }
+
+    /// Sets the speed the transport runs at: 1.0 is normal, 2.0 twice as
+    /// fast, negative backward. With `keep_pitch` a rate other than 1 keeps
+    /// the sound's pitch; without, the pitch follows the speed as on tape.
+    /// The time already run is counted at the old rate first.
+    pub fn set_rate(&self, rate: f64, keep_pitch: bool) {
+        self.shared.settle();
+        self.shared.rate.store(rate.to_bits(), Ordering::Relaxed);
+        self.shared.keep_pitch.store(keep_pitch, Ordering::Relaxed);
+    }
+
+    /// The speed the transport runs at; see [`Playback::set_rate`].
+    pub fn rate(&self) -> f64 {
+        self.shared.rate()
     }
 
     /// The clock: timeline seconds, from the device's own sample counter.
@@ -1657,6 +1695,37 @@ fn build_stream(
     }
 }
 
+/// One stereo frame of everything audible at timeline time `position`:
+/// each clip's sound at its place, with its fades and gain.
+fn mix_at(clips: &[ActiveClip], position: f64) -> (f32, f32) {
+    let mut left = 0.0f32;
+    let mut right = 0.0f32;
+
+    for clip in clips {
+        let local = position - clip.start;
+        if local < 0.0 || local >= clip.duration {
+            continue;
+        }
+        let gain = gain_at(clip, local);
+        if gain <= 0.0 {
+            continue;
+        }
+
+        // Linear interpolation across the 48k source grid -
+        // exact when the device runs at 48k, inaudibly close
+        // when it does not.
+        let read = local * f64::from(PCM_RATE);
+        let index = read.floor() as i64 + clip.lead;
+        let fraction = (read - read.floor()) as f32;
+        let pcm = &clip.pcm;
+        left += gain
+            * (pcm.sample(index, 0) * (1.0 - fraction) + pcm.sample(index + 1, 0) * fraction);
+        right += gain
+            * (pcm.sample(index, 1) * (1.0 - fraction) + pcm.sample(index + 1, 1) * fraction);
+    }
+    (left, right)
+}
+
 fn stream_for<T>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
@@ -1686,6 +1755,11 @@ where
     let unheard = Arc::clone(shared);
     let shared = Arc::clone(shared);
 
+    // The grain player for a rate other than 1 with the pitch kept, and
+    // whether the last buffer used it, so it starts fresh when it begins.
+    let mut grains = crate::grain::GrainPlayer::new(crate::grain::GRAIN_SECONDS);
+    let mut was_grained = false;
+
     let stream = device
         .build_output_stream(
             config,
@@ -1701,11 +1775,13 @@ where
                             Msg::Play(at) => {
                                 position = at;
                                 playing = true;
+                                grains.reset();
                             }
                             Msg::Pause => playing = false,
                             Msg::Seek(at) => {
                                 position = at;
                                 sought = true;
+                                grains.reset();
                             }
                         }
                     }
@@ -1724,35 +1800,24 @@ where
                 }
 
                 let silent = shared.muted.load(Ordering::Relaxed);
+                // The shuttle's speed, and whether the sound is carried by
+                // grains (pitch kept at another rate) or read straight
+                // through, faster or slower and so higher or lower.
+                let rate = shared.rate();
+                let grained = shared.keep_pitch.load(Ordering::Relaxed) && (rate - 1.0).abs() > 1e-9;
+                if grained && !was_grained {
+                    grains.reset();
+                }
+                was_grained = grained;
                 let (mut loudest_left, mut loudest_right) = (0.0f32, 0.0f32);
                 for frame in data.chunks_mut(channels) {
-                    let mut left = 0.0f32;
-                    let mut right = 0.0f32;
-
-                    for clip in &clips {
-                        let local = position - clip.start;
-                        if local < 0.0 || local >= clip.duration {
-                            continue;
-                        }
-                        let gain = gain_at(clip, local);
-                        if gain <= 0.0 {
-                            continue;
-                        }
-
-                        // Linear interpolation across the 48k source grid -
-                        // exact when the device runs at 48k, inaudibly close
-                        // when it does not.
-                        let read = local * f64::from(PCM_RATE);
-                        let index = read.floor() as i64 + clip.lead;
-                        let fraction = (read - read.floor()) as f32;
-                        let pcm = &clip.pcm;
-                        left += gain
-                            * (pcm.sample(index, 0) * (1.0 - fraction)
-                                + pcm.sample(index + 1, 0) * fraction);
-                        right += gain
-                            * (pcm.sample(index, 1) * (1.0 - fraction)
-                                + pcm.sample(index + 1, 1) * fraction);
-                    }
+                    let (mut left, mut right) = if !grained {
+                        mix_at(&clips, position)
+                    } else if rate.abs() > KEEP_PITCH_LIMIT {
+                        (0.0, 0.0)
+                    } else {
+                        grains.frame(position, step, rate, |at| mix_at(&clips, at))
+                    };
 
                     if silent {
                         left = 0.0;
@@ -1770,7 +1835,7 @@ where
                         *extra = T::from_sample(0.0);
                     }
 
-                    position += step;
+                    position += step * rate;
                 }
 
                 // One writer, so a load and a store keep the larger without
