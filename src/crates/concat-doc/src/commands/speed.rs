@@ -111,7 +111,8 @@ fn source_length(m: &Model, item: &Item) -> Option<Option<TickLen>> {
     match &item.content {
         Content::Media(cut) => {
             let file = m.media.get(cut.media)?;
-            if file.kind == MediaKind::Image {
+            // A still has no length to run out of, and a GIF starts over.
+            if file.kind == MediaKind::Image || file.is_looping() {
                 return Some(None);
             }
             Some(file.length)
@@ -128,6 +129,12 @@ pub(crate) fn window_limits(m: &Model, item: &Item) -> (Option<Tick>, Option<Tic
     let Some(map) = map_of(item) else {
         return (None, None);
     };
+    // A looping file has footage on both sides of any cut, forever.
+    if let Content::Media(cut) = &item.content {
+        if m.media.get(cut.media).is_some_and(|file| file.is_looping()) {
+            return (None, None);
+        }
+    }
     let Some(length) = source_length(m, item) else {
         return (None, None);
     };

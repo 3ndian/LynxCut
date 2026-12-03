@@ -2333,6 +2333,75 @@ fn a_clip_dropped_between_rows_gets_a_row_of_its_own() {
     assert!(at_bottom(&h, item(&h, under).lane), "under every other");
 }
 
+#[test]
+fn an_insert_cuts_the_clip_under_it_and_pushes_the_rest_later() {
+    let mut h = project();
+    let a = add_media(&mut h, video("a", 4.0));
+    let b = add_media(&mut h, video("b", 2.0));
+    let first = exec(
+        &mut h,
+        Command::AddClipAtFirstFree {
+            media: a,
+            start: Tick::ZERO,
+        },
+    );
+    let first: ItemId = created(&first);
+    let lane = item(&h, first).lane;
+    exec(
+        &mut h,
+        Command::AddClipsInsert {
+            media: vec![b],
+            lane,
+            start: secs(1.0),
+        },
+    );
+    // 0-1 of a, the new 1-3, then the rest of a from 3 to 6.
+    assert_eq!(
+        spans_on(&h, lane),
+        vec![
+            (Tick::ZERO, secs(1.0)),
+            (secs(1.0), secs(3.0)),
+            (secs(3.0), secs(6.0)),
+        ]
+    );
+}
+
+#[test]
+fn a_title_made_on_a_new_row_lands_alone_on_it() {
+    let mut h = project();
+    let a = add_media(&mut h, video("a", 2.0));
+    let first = exec(
+        &mut h,
+        Command::AddClipAtFirstFree {
+            media: a,
+            start: Tick::ZERO,
+        },
+    );
+    let first: ItemId = created(&first);
+    let lane = item(&h, first).lane;
+    let before = lanes(&h).len();
+    let out = exec(
+        &mut h,
+        Command::OnNewLane {
+            above: Some(lane),
+            command: Box::new(Command::AddTextClip {
+                start: Tick::ZERO,
+                len: None,
+                lane: None,
+                above: true,
+                offset_y: None,
+                title: None,
+            }),
+        },
+    );
+    let title: ItemId = created(&out);
+    assert_eq!(lanes(&h).len(), before + 1);
+    assert_ne!(item(&h, title).lane, lane);
+    let order = lanes(&h);
+    let at = |id| order.iter().position(|l| *l == id).expect("a lane");
+    assert_eq!(at(item(&h, title).lane), at(lane) + 1, "just above it");
+}
+
 fn at_bottom(h: &Hist, lane: LaneId) -> bool {
     lanes(h).first() == Some(&lane)
 }

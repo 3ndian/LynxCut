@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Jareer Abdullah
 
-//! A clip's Bulge and Stretch Line effects on the monitor: a dot for each,
+//! A clip's Bulge, Twirl and Stretch Line effects on the monitor: a dot for each,
 //! and for the one that is current its outline and grips, and what a drag on
 //! a grip does to it.
 //!
@@ -31,6 +31,13 @@ use super::*;
 /// The packages the grips belong to.
 pub(super) const BULGE: &str = "concat.bulge";
 pub(super) const STRETCH: &str = "concat.stretch-line";
+/// A twirl has a bulge's numbers and so a bulge's grips.
+pub(super) const TWIRL: &str = "concat.twirl";
+
+/// Whether effects of `package` have grips on the monitor.
+pub(super) fn has_grips(package: &str) -> bool {
+    package == BULGE || package == STRETCH || package == TWIRL
+}
 
 /// A bulge's numbers at one instant, in the package's own units: percent
 /// of the picture, degrees.
@@ -631,7 +638,7 @@ impl Studio {
         clip.effects
             .iter()
             .filter_map(Entry::known)
-            .filter(|effect| effect.package == BULGE || effect.package == STRETCH)
+            .filter(|effect| has_grips(&effect.package))
             .collect()
     }
 
@@ -751,7 +758,7 @@ impl Studio {
             .ok()
             .and_then(|at| doc_view::chain(&clip.effects).get(at).map(|e| (e.package.clone(), e.id.to_string())));
         if let Some((package, effect)) = picked
-            && (package == BULGE || package == STRETCH)
+            && has_grips(&package)
         {
             self.fx_focus = Some(effect);
             self.fx_hidden = None;

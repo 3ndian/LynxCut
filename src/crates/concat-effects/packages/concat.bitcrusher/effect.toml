@@ -5,7 +5,7 @@ kind = "audio"
 category = "Tone"
 order = 43
 intensity = "crush"
-aliases = ["bitcrusher", "bit crusher"]
+aliases = ["bitcrusher", "bit-crusher"]
 description = "Coarse, digital grit: fewer bits and a lower sample rate."
 
 [[param]]

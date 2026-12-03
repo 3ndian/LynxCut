@@ -636,7 +636,12 @@ export component App inherits Window {
         // and the capture field in Settings > Shortcuts listens on this
         // same callback. False lets the key go on up, so Escape still
         // closes a popup and Tab still moves focus.
+        key-released(event) => {
+            Editor.alt-held(event.modifiers.alt);
+            return reject;
+        }
         key-pressed(event) => {
+            Editor.alt-held(event.modifiers.alt);
             // Escape closes the sheet on top, as its × does. A sheet busy
             // with a job keeps itself - its × is gone then too - and the
             // key is spent on it, not passed to the editor underneath.

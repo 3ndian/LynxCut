@@ -1,0 +1,91 @@
+format = 2
+
+[effect]
+id = "concat.twirl"
+name = "Twirl"
+version = 1
+kind = "effect"
+category = "Distort"
+shelves = ["Optical & Lens"]
+order = 55
+aliases = ["twirl", "whirl"]
+description = "Twists one spot of the picture round its middle, like water down a drain. Set where it sits, how big it is and how softly it blends in."
+
+[[param]]
+key = "twist"
+label = "Twist"
+min = -1080
+max = 1080
+default = 180
+step = 5
+unit = "°"
+animate = true
+
+[[param]]
+key = "width"
+label = "Width"
+group = "Shape"
+min = 2
+max = 100
+default = 30
+step = 1
+unit = "%"
+animate = true
+
+[[param]]
+key = "height"
+label = "Height"
+group = "Shape"
+min = 2
+max = 100
+default = 30
+step = 1
+unit = "%"
+animate = true
+
+[[param]]
+key = "rotation"
+label = "Rotation"
+group = "Shape"
+min = -180
+max = 180
+default = 0
+step = 1
+unit = "°"
+animate = true
+
+[[param]]
+key = "softness"
+label = "Softness"
+group = "Shape"
+min = 0
+max = 100
+default = 50
+step = 1
+unit = "%"
+animate = true
+
+[[param]]
+key = "x"
+label = "Position X"
+group = "Position"
+min = 0
+max = 100
+default = 50
+step = 0.1
+unit = "%"
+animate = true
+
+[[param]]
+key = "y"
+label = "Position Y"
+group = "Position"
+min = 0
+max = 100
+default = 50
+step = 0.1
+unit = "%"
+animate = true
+
+[wgsl]
+entry = "effect.wgsl"

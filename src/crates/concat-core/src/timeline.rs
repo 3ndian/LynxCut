@@ -112,6 +112,10 @@ pub struct Clip {
     /// first frame shown for the length of the dissolve, where other
     /// editors show "repeated frames".
     pub hold: bool,
+    /// When set, the source repeats: past this length into the file the
+    /// picture starts again from its first frame. An animated GIF that
+    /// has been stretched past its own length loops this way.
+    pub loop_length: Option<Rational>,
     /// The masks that keep part of the picture, top first, each with the
     /// keys its numbers ride. Empty keeps all of it.
     pub masks: Vec<RidingMask>,
@@ -266,6 +270,7 @@ impl Clip {
             frozen: None,
             blend: Blend::Normal,
             hold: false,
+            loop_length: None,
             masks: Vec::new(),
             overscan: 1.0,
         }
@@ -388,7 +393,16 @@ impl Clip {
             }
             None => (time - self.start) * self.speed,
         };
-        Some(self.source_start + forward)
+        let at = self.source_start + forward;
+        Some(match self.loop_length {
+            Some(length) if length > Rational::ZERO => {
+                // Back into the first pass, from the end when a clip
+                // stretched past its in-point on the left lands before zero.
+                let wraps = Rational::from_int((at / length).floor());
+                at - wraps * length
+            }
+            _ => at,
+        })
     }
 
     /// How much of the source this clip consumes: `duration * speed`, or the
@@ -405,7 +419,7 @@ impl Clip {
     /// the speed changes over it, or when it holds one frame, in which case
     /// every frame has to be sought by its own source time.
     pub fn is_paced(&self) -> bool {
-        self.retime.is_none() && !self.hold
+        self.retime.is_none() && !self.hold && self.loop_length.is_none()
     }
 }
 
@@ -689,6 +703,21 @@ mod tests {
         let clip = timeline.clip(id).expect("clip exists");
         assert_eq!(clip.source_time_at(seconds(2)), Some(seconds(10)));
         assert_eq!(clip.source_time_at(seconds(3)), Some(seconds(11)));
+    }
+
+    #[test]
+    fn a_looping_clip_starts_over_at_the_end_of_its_source() {
+        let (mut timeline, _, id) = fixture(); // covers timeline [2, 5)
+        {
+            let clip = timeline.clip_mut(id).expect("clip exists");
+            clip.loop_length = Some(seconds(2));
+            clip.source_start = seconds(1);
+        }
+        let clip = timeline.clip(id).expect("clip exists");
+        assert_eq!(clip.source_time_at(seconds(2)), Some(seconds(1)));
+        assert_eq!(clip.source_time_at(seconds(3)), Some(seconds(0)), "wrapped");
+        assert_eq!(clip.source_time_at(seconds(4)), Some(seconds(1)));
+        assert!(!clip.is_paced(), "every frame is sought");
     }
 
     #[test]

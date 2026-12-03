@@ -1377,6 +1377,9 @@ pub struct Studio {
     /// back on a press on one of its dots, a pick in the effects panel or
     /// a new effect.
     fx_hidden: Option<String>,
+    /// Whether Option (Alt) is down: a drop from the library inserts,
+    /// pushing what follows later, instead of overwriting.
+    alt_held: bool,
     /// Voice isolation splitting a file, by the parts' folder: whether its
     /// model is still downloading, and how far it has got. One at a time,
     /// like the analyses.
@@ -1989,11 +1992,13 @@ fn command_kind(command: &Command) -> &'static str {
         Command::RemoveMedia { .. } => "Remove media",
         Command::SetMediaPlaceholder { .. } => "Set media as a template slot",
         Command::FillSlot { .. } => "Fill template slot",
+        Command::OnNewLane { command, .. } => command_kind(command),
         Command::Batch { .. } => "Several edits",
         Command::AddClip { .. }
         | Command::AddClipAtFirstFree { .. }
         | Command::AddClipOnNewLane { .. }
         | Command::AddClipsOverwrite { .. }
+        | Command::AddClipsInsert { .. }
         | Command::AddClipsInSequence { .. } => "Add to timeline",
         Command::AddTextClip { .. } => "Add text",
         Command::AddShapeClip { .. } => "Add shape",
@@ -2180,7 +2185,8 @@ fn command_words(command: &Command) -> String {
         | Command::AddTextClip { start, .. }
         | Command::AddShapeClip { start, .. } => format!("{kind} at {:.2} s", secs(start)),
         Command::AddClipsInSequence { media, start, .. }
-        | Command::AddClipsOverwrite { media, start, .. } => {
+        | Command::AddClipsOverwrite { media, start, .. }
+        | Command::AddClipsInsert { media, start, .. } => {
             format!("{kind} {} at {:.2} s", clips_of(media.len()), secs(start))
         }
         Command::AddLayerClip { start, package, .. }
@@ -3109,6 +3115,7 @@ impl Studio {
             mask_focus: None,
             fx_focus: None,
             fx_hidden: None,
+            alt_held: false,
             enhance_jobs: HashMap::new(),
             enhance_scale: 0.0,
             enhance_strength: concat_host::enhance::DEFAULT_STRENGTH,

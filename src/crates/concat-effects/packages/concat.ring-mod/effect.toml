@@ -5,7 +5,7 @@ kind = "audio"
 category = "Voice"
 order = 45
 intensity = "frequency"
-aliases = ["ring modulator", "ringmod"]
+aliases = ["ringmod", "ring-mod"]
 description = "A metallic, alien voice: the sound multiplied by a tone."
 
 [[param]]

@@ -2027,6 +2027,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     // dispatching while a row holds the next key. True means the key
     // was used and the scope keeps it; false lets it go on up, to a
     // popup's Escape or to nothing at all.
+    editor.on_alt_held(|held| {
+        Shell::with(|shell, _| shell.studio.borrow_mut().set_alt_held(held));
+    });
     editor.on_key_chord(move |text, shift, alt, control, meta, on_start| {
         let chord = keymap::chord(text.as_str(), shift, alt, control, meta);
         let mut handled = false;

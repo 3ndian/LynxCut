@@ -324,6 +324,47 @@ impl Ed<'_> {
         last.ok_or_else(|| CommandError::Refused("There is nothing to place.".to_owned()))
     }
 
+    /// `addClipsInsert`: cuts a clip lying over `start` in two there,
+    /// pushes everything from `start` on later by the files' total length,
+    /// then lays the files end to end in the gap.
+    pub(crate) fn add_clips_insert(
+        &mut self,
+        media: &[MediaId],
+        lane: LaneId,
+        start: Tick,
+    ) -> Result<ItemId, CommandError> {
+        self.sequence_of(lane)?;
+        let at = floor_zero(start);
+        let mut items = Vec::new();
+        let mut end = at;
+        for file in media {
+            let mut item = self.cut(*file, lane, end)?;
+            item.start = end;
+            end = end + item.len;
+            items.push(item);
+        }
+        if items.is_empty() {
+            return Err(CommandError::Refused("There is nothing to place.".to_owned()));
+        }
+        let over: Vec<ItemId> = self
+            .d
+            .items
+            .index()
+            .on_lane(lane)
+            .filter(|(_, s, e)| *s < at && *e > at)
+            .map(|(id, _, _)| id)
+            .collect();
+        for id in over {
+            self.split_one(id, at, TickDur::ZERO)?;
+        }
+        self.ripple(lane, at, end - at, true, &[])?;
+        let mut last = None;
+        for item in items {
+            last = Some(self.insert_item(item)?);
+        }
+        last.ok_or_else(|| CommandError::Refused("There is nothing to place.".to_owned()))
+    }
+
     /// Takes a span of a lane away from what is on it: a clip inside the
     /// span goes, one over an edge is cut back to the span, and one that
     /// holds the whole span is cut in two with the span's part gone. What

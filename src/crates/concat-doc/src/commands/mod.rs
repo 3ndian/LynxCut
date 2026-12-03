@@ -358,6 +358,17 @@ pub enum Command {
         commands: Vec<Command>,
     },
 
+    /// `onNewLane`: a title, shape or layer made on a lane of its own,
+    /// just above `above` or at the bottom of the stack: what dropping one
+    /// on the seam between two rows asks for. One edit, one undo.
+    OnNewLane {
+        /// The lane the new one goes above; none is the bottom.
+        above: Option<LaneId>,
+        /// An add-title, add-shape or add-layer command; its own lane is
+        /// ignored.
+        command: Box<Command>,
+    },
+
     // ----- Placing -----
     /// `addClip`: a clip of a file dropped on a lane. Its length is the
     /// file's, or [`STILL_LEN`]. With `ripple`, what it would cover from
@@ -391,6 +402,16 @@ pub enum Command {
         /// The lane the new one goes above.
         above: Option<LaneId>,
         /// Where; below zero is zero.
+        start: Tick,
+    },
+    /// `addClipsInsert`: files laid end to end from `start` on a lane, with
+    /// everything on the lane from there on pushed later to make room.
+    AddClipsInsert {
+        /// The files, in order.
+        media: Vec<MediaId>,
+        /// The lane.
+        lane: LaneId,
+        /// Where; a clip over it is cut in two there.
         start: Tick,
     },
     /// `addClipsOverwrite`: files laid end to end from `start` on a lane,
@@ -966,6 +987,7 @@ impl Command {
             Command::UpdateMediaPath { .. } => "Relink file",
             Command::SetMediaColorRange { .. } => "Set colour range",
             Command::SetMediaBeats { .. } => "Mark beats",
+            Command::OnNewLane { command, .. } => return command.label(),
             Command::Batch { commands } => match commands.as_slice() {
                 [one] => return one.label(),
                 _ => "Edit",
@@ -973,7 +995,9 @@ impl Command {
             Command::AddClip { .. }
             | Command::AddClipAtFirstFree { .. }
             | Command::AddClipOnNewLane { .. } => "Add clip",
-            Command::AddClipsInSequence { .. } | Command::AddClipsOverwrite { .. } => "Add clips",
+            Command::AddClipsInSequence { .. }
+            | Command::AddClipsOverwrite { .. }
+            | Command::AddClipsInsert { .. } => "Add clips",
             Command::AddTextClip { .. } => "Add title",
             Command::AddShapeClip { .. } => "Add shape",
             Command::AddLayerClip { .. } => "Add layer",
@@ -1217,6 +1241,28 @@ impl Ed<'_> {
             C::SetMediaBeats { media, marks } => {
                 self.media_mut(*media, |m| m.beats.clone_from(marks))
             }
+            C::OnNewLane { above, command } => {
+                let sequence = match above {
+                    Some(lane) => self.sequence_of(*lane)?,
+                    None => self.showing()?,
+                };
+                let lane = self.new_lane(
+                    sequence,
+                    above.map_or(place::Stack::Bottom, place::Stack::Above),
+                )?;
+                let mut inner = (**command).clone();
+                match &mut inner {
+                    C::AddTextClip { lane: slot, .. }
+                    | C::AddShapeClip { lane: slot, .. }
+                    | C::AddLayerClip { lane: slot, .. } => *slot = Some(lane),
+                    _ => {
+                        return Err(CommandError::Refused(
+                            "Only a title, shape or layer goes on a new row.".to_owned(),
+                        ));
+                    }
+                }
+                self.apply(&inner)
+            }
             C::Batch { commands } => {
                 for command in commands {
                     let created = self.out.created;
@@ -1251,6 +1297,11 @@ impl Ed<'_> {
                 start,
             } => {
                 let id = self.add_clip_on_new_lane(media, *above, *start)?;
+                self.created_item(id);
+                Ok(())
+            }
+            C::AddClipsInsert { media, lane, start } => {
+                let id = self.add_clips_insert(media, *lane, *start)?;
                 self.created_item(id);
                 Ok(())
             }

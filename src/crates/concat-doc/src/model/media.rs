@@ -199,3 +199,35 @@ impl Weigh for Media {
             + self.residual.weight()
     }
 }
+
+impl Media {
+    /// Whether a clip of this file repeats when it is stretched past the
+    /// file's length: an animated GIF does, as it does everywhere else.
+    /// Footage and sound play once.
+    pub fn is_looping(&self) -> bool {
+        self.kind == MediaKind::Video
+            && std::path::Path::new(&self.path)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("gif"))
+    }
+}
+
+#[cfg(test)]
+mod loop_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_gif_video_loops() {
+        let mut file = Media {
+            path: "a.GIF".into(),
+            kind: MediaKind::Video,
+            ..Media::default()
+        };
+        assert!(file.is_looping());
+        file.path = "a.mp4".into();
+        assert!(!file.is_looping());
+        file.path = "a.gif".into();
+        file.kind = MediaKind::Image;
+        assert!(!file.is_looping(), "a still is held, not looped");
+    }
+}

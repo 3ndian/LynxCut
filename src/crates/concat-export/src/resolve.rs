@@ -319,6 +319,9 @@ pub(crate) fn build_timeline(
         // Paced like footage, a title was decoded, converted, copied and
         // uploaded again at every frame it was on (#754).
         engine_clip.hold = clip.hold || clip.kind == ClipKind::Image;
+        if let Some(length) = clip.loop_length.filter(|l| *l > 0.0 && !engine_clip.hold) {
+            engine_clip.loop_length = Rational::approximate(length);
+        }
         // The same clamp the audio path applies, so a 2x clip means the same
         // thing to picture and sound. A still has no meaningful rate.
         if clip.kind != ClipKind::Image {

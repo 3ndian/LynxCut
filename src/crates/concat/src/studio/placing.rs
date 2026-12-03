@@ -10,7 +10,34 @@ fn parse_media(media: &str) -> Option<MediaId> {
     doc_view::parse::<MediaId>(media)
 }
 
+/// `command` as it is, or, when a seam is named - the lane the new row goes
+/// above, none for the bottom - made on a row of its own there.
+fn on_seam(seam: Option<Option<LaneId>>, command: Command) -> Command {
+    match seam {
+        Some(above) => Command::OnNewLane {
+            above,
+            command: Box::new(command),
+        },
+        None => command,
+    }
+}
+
+/// Kinds that may be dropped on a seam to make a row of their own: a title,
+/// a shape or a layer over the picture. Not transitions, which centre on
+/// the cut they land near, and not sound.
+fn seam_kind(kind: ClipKind) -> bool {
+    matches!(
+        kind,
+        ClipKind::Text | ClipKind::Shape | ClipKind::Filter | ClipKind::Effect | ClipKind::Adjustment
+    )
+}
+
 impl Studio {
+    /// Told by the window's key scope whenever Option goes down or up.
+    pub fn set_alt_held(&mut self, held: bool) {
+        self.alt_held = held;
+    }
+
     // ── placing things ──
 
     /// What a library payload names - "media:12", "text:default:Title" -
@@ -151,13 +178,14 @@ impl Studio {
                 .collect();
             plan.duration = end.max(MIN_DURATION);
         }
-        // A file dropped on the seam between two rows, or past the top or
-        // bottom one, makes a row of its own there. Only a file: a title or
-        // a layer already goes over the picture on a lane of its own, and a
-        // card dragged out of a selection lays several clips end to end.
+        // A file, title, shape or layer dropped on the seam between two
+        // rows, or past the top or bottom one, makes a row of its own
+        // there. (A card dragged out of a selection lays several clips end
+        // to end on it.)
         if let Some(edge) = self.edge_at(y)
-            && matches!(plan.kind, ClipKind::Video | ClipKind::Image | ClipKind::Audio)
-            && parse_media(&plan.media).is_some()
+            && (matches!(plan.kind, ClipKind::Video | ClipKind::Image | ClipKind::Audio)
+                && parse_media(&plan.media).is_some()
+                || seam_kind(plan.kind))
         {
             plan.new_row = true;
             plan.row = edge;
@@ -246,9 +274,9 @@ impl Studio {
         let start = doc_view::tick(f64::from(plan.start));
         let len = doc_view::len(f64::from(plan.duration));
         let created = if plan.kind == ClipKind::Text {
-            self.add_title(Some(lane), start, len, &plan.media)
+            self.add_title(Some(lane), None, start, len, &plan.media)
         } else if plan.kind == ClipKind::Shape {
-            self.add_shape(Some(lane), start, len, &plan.media, &plan.label)
+            self.add_shape(Some(lane), None, start, len, &plan.media, &plan.label)
         } else if matches!(
             plan.kind,
             ClipKind::Filter | ClipKind::Effect | ClipKind::Adjustment | ClipKind::SoundLayer
@@ -266,18 +294,25 @@ impl Studio {
             // selection, laid end to end from the drop, in the bin's order,
             // each over what is there.
             // Only the dragged card used to land (reported on Reddit).
-            self.apply_making(Command::AddClipsOverwrite { media, lane, start })
+            self.apply_making(self.lay_files(media, lane, start))
         } else if let Some(media) = doc_view::parse::<MediaId>(&plan.media) {
-            self.apply_making(Command::AddClipsOverwrite {
-                media: vec![media],
-                lane,
-                start,
-            })
+            self.apply_making(self.lay_files(vec![media], lane, start))
         } else {
             None
         };
         if let Some(id) = created {
             self.selection = vec![id];
+        }
+    }
+
+    /// Files laid end to end on a lane from a moment: over what is there,
+    /// or, with Option held, into a gap made for them, everything after
+    /// pushed later.
+    fn lay_files(&self, media: Vec<MediaId>, lane: LaneId, start: Tick) -> Command {
+        if self.alt_held {
+            Command::AddClipsInsert { media, lane, start }
+        } else {
+            Command::AddClipsOverwrite { media, lane, start }
         }
     }
 
@@ -334,22 +369,15 @@ impl Studio {
             let Some(lane) = self.row_track(row).filter(|lane| !self.lane_locked(*lane)) else {
                 return;
             };
-            Command::AddClipsOverwrite {
-                media: files,
-                lane,
-                start,
-            }
+            self.lay_files(files, lane, start)
         };
         if let Some(id) = self.apply_making(command) {
             self.selection = vec![id];
         }
     }
 
-    /// A file dropped between rows: a new row there, and the clip on it.
+    /// Something dropped between rows: a new row there, and the clip on it.
     fn place_on_new_row(&mut self, plan: &DropPlan) {
-        let Some(media) = parse_media(&plan.media) else {
-            return;
-        };
         let lanes = doc_view::lanes(self.doc()).len() as i32;
         // The edge `row` is the one above row `row`; the new lane goes just
         // above the lane under that edge, or under everything at the end.
@@ -358,13 +386,39 @@ impl Studio {
         } else {
             None
         };
-        let created = self.apply_making(Command::AddClipOnNewLane {
-            media: self
-                .dragged_selection(&plan.media)
-                .unwrap_or_else(|| vec![media]),
-            above,
-            start: doc_view::tick(f64::from(plan.start)),
-        });
+        let start = doc_view::tick(f64::from(plan.start));
+        let len = doc_view::len(f64::from(plan.duration));
+        let created = if seam_kind(plan.kind) {
+            let seam = Some(above);
+            if plan.kind == ClipKind::Text {
+                self.add_title(None, seam, start, len, &plan.media)
+            } else if plan.kind == ClipKind::Shape {
+                self.add_shape(None, seam, start, len, &plan.media, &plan.label)
+            } else {
+                self.apply_making(on_seam(
+                    seam,
+                    Command::AddLayerClip {
+                        start,
+                        len: Some(len),
+                        package: plan.media.clone(),
+                        name: plan.label.clone(),
+                        sound: false,
+                        lane: None,
+                    },
+                ))
+            }
+        } else {
+            let Some(media) = parse_media(&plan.media) else {
+                return;
+            };
+            self.apply_making(Command::AddClipOnNewLane {
+                media: self
+                    .dragged_selection(&plan.media)
+                    .unwrap_or_else(|| vec![media]),
+                above,
+                start,
+            })
+        };
         if let Some(id) = created {
             self.selection = vec![id];
         }
@@ -422,9 +476,9 @@ impl Studio {
         let start = doc_view::tick(seconds);
         let len = doc_view::len(f64::from(plan.duration));
         let created = if plan.kind == ClipKind::Text {
-            self.add_title(None, start, len, &plan.media)
+            self.add_title(None, None, start, len, &plan.media)
         } else if plan.kind == ClipKind::Shape {
-            self.add_shape(None, start, len, &plan.media, &plan.label)
+            self.add_shape(None, None, start, len, &plan.media, &plan.label)
         } else if matches!(
             plan.kind,
             ClipKind::Filter | ClipKind::Effect | ClipKind::Adjustment | ClipKind::SoundLayer
@@ -454,6 +508,7 @@ impl Studio {
     fn add_title(
         &mut self,
         lane: Option<LaneId>,
+        seam: Option<Option<LaneId>>,
         start: Tick,
         len: TickLen,
         preset: &str,
@@ -478,6 +533,7 @@ impl Studio {
             offset_y,
             title: Some(title),
         };
+        let add = on_seam(seam, add);
         match font {
             Some((family, path)) => self.apply_making(Command::Batch {
                 commands: vec![Command::AddFont { family, path }, add],
@@ -491,19 +547,23 @@ impl Studio {
     fn add_shape(
         &mut self,
         lane: Option<LaneId>,
+        seam: Option<Option<LaneId>>,
         start: Tick,
         len: TickLen,
         shape: &str,
         name: &str,
     ) -> Option<String> {
-        self.apply_making(Command::AddShapeClip {
-            start,
-            len: Some(len),
-            name: name.to_owned(),
-            style: Some(doc_view::shape_preset(shape).unwrap_or_default()),
-            lane,
-            above: true,
-        })
+        self.apply_making(on_seam(
+            seam,
+            Command::AddShapeClip {
+                start,
+                len: Some(len),
+                name: name.to_owned(),
+                style: Some(doc_view::shape_preset(shape).unwrap_or_default()),
+                lane,
+                above: true,
+            },
+        ))
     }
 
     /// The clips the inspector's knobs write to: the one selected clip, or

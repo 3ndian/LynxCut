@@ -196,11 +196,22 @@ fn clip_of(
                 _ => (media.as_ref(), 0.0),
             };
             let timing = timing_of(&cut.time, item);
+            // A GIF repeats for as long as the clip is stretched; every
+            // other file plays once. A clip pulled out past its in-point on
+            // the left starts mid-loop, so the start is wrapped here.
+            let loop_length = (kind == ClipKind::Video && media.is_looping())
+                .then(|| media.length.map(len))
+                .flatten()
+                .filter(|l| *l > 0.0);
+            let source_start = match loop_length {
+                Some(l) => timing.source_start.rem_euclid(l),
+                None => (timing.source_start - shift).max(0.0),
+            };
             Some(ExportClip {
                 path: file.path.clone(),
                 audio_stream: cut.stream,
                 color_range: file.range.as_ref().and_then(crate::engine_range),
-                source_start: (timing.source_start - shift).max(0.0),
+                source_start,
                 muted: item.sound.muted,
                 volume: base(item, &item.sound.volume),
                 fade_in: dur(item.sound.fade_in),
@@ -235,6 +246,7 @@ fn clip_of(
                 media_width: file.size.map(|size| size.width.get()),
                 media_height: file.size.map(|size| size.height.get()),
                 media_duration: file.length.map(len),
+                loop_length,
                 has_audio: Some(file.has_sound),
                 cutout: item.picture.cutout.clone(),
                 masks: if kind == ClipKind::Audio {

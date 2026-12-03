@@ -9,7 +9,7 @@ category = "Distort"
 shelves = ["Optical & Lens"]
 order = 54
 intensity = "stretch"
-aliases = ["stretch line", "pixel stretch", "smear"]
+aliases = ["stretch-line", "pixel-stretch", "smear"]
 description = "Pick a line across the picture and stretch its pixels out: the rest of the picture is pushed away and the gap fills with the line."
 
 [[param]]

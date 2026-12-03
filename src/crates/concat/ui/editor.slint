@@ -581,6 +581,11 @@ export global Editor {
     /// listening.
     callback key-chord(text: string, shift: bool, alt: bool, control: bool, meta: bool, on-start: bool) -> bool;
 
+    /// Whether Option (Alt) is down, told on every key press and release
+    /// of the window's scope: a drop from the library reads it to insert
+    /// instead of overwriting.
+    callback alt-held(held: bool);
+
     /// The tray's three menu labels' shortcuts and the tooltips' own key
     /// hints, as this platform writes them — kept by Rust from the same
     /// keymap the window dispatches on, so a rebind moves the hint too.

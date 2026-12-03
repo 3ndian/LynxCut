@@ -76,6 +76,44 @@ Status key: **Built** (in the app), **Proposed** (not built yet).
   footage left, with the same cue. Nothing is changed until the mouse is
   released, and one undo reverts the whole drag.
 
+- **T4 (Built, unverified).** An animated GIF loops. Dropped on the
+  timeline it appears once at its own length. Dragging either edge past
+  that length is always allowed and just keeps repeating the GIF (the right
+  edge continues the loop; the left edge extends it backwards, starting
+  mid-loop so the picture stays in step). Every other file still stops at
+  its first and last frame. v1 has no on/off switch: every GIF loops. A
+  per-clip Loop toggle is a later option.
+
+## Compound clips (agreed, not built)
+
+- **G1.** Right-click, then Compound clip wraps the selected clips in a
+  sub-sequence and leaves one ordinary clip behind. It can be stretched,
+  sped up, faded and given effects like any clip. No limit on how many, or
+  on compounds inside compounds.
+- **G2.** Double-clicking a compound clip opens its inside as the timeline.
+  A breadcrumb bar above the timeline shows the path (Main > Intro > Logo);
+  clicking any crumb jumps straight there. Esc or the back arrow goes up one
+  level. Easy navigation is a design goal, since Resolve's is hard.
+- **G3.** Needs: a command that wraps clips into a sequence, export and
+  playback reading nests (the model has the clip type, nothing renders it),
+  and the breadcrumb UI.
+
+## Click Add in the media bin
+
+- **A1 (Built).** The + button on a bin card places the clip at the
+  playhead on the first row with room and never overwrites; a new row if
+  none has room. Decided: keep as is.
+
+- **M5/M6 update (Built, unverified).** Holding Option while dropping files
+  from the bin onto a row inserts: a clip under the drop point is cut in two
+  there, everything on that row from there on moves later by the files'
+  length, and the files go in the gap. Without Option a drop overwrites as
+  before. The Option state is read from the window's key presses, so
+  Option should be down before the drop (before the drag is safest).
+  A title, shape, filter, effect or adjustment layer dropped on a seam
+  between rows, or past the top or bottom row, gets a row of its own there,
+  as files do (one undo). Transitions and sound layers do not use seams.
+
 ## Rows and layout
 
 - **L1 (Proposed).** Three zones: a thin effects/titles band on top (one
@@ -150,6 +188,13 @@ Status key: **Built** (in the app), **Proposed** (not built yet).
   unverified), shown and put away the same way as a Bulge's: the middle
   moves the line and where along it the stretch is, the right one sets the
   band's width, the lower one the stretch's length.
+
+- **B7 (Built, unverified).** "Twirl" (not the Swirl transition): an oval of
+  the picture twisted round its middle, with the same shape, softness and
+  position controls and the same handles, dots, Esc and panel pick as a
+  Bulge. Twist is in degrees (negative turns the other way, several full
+  turns allowed), strongest at the middle and fading to the rim as Softness
+  rises.
 
 ## All effects
 

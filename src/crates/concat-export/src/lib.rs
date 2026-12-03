@@ -314,6 +314,10 @@ pub struct ExportClip {
     /// instead.
     #[serde(default)]
     pub media_duration: Option<f64>,
+    /// Seconds after which the source starts over, for a clip that loops
+    /// (an animated GIF); absent plays the file once.
+    #[serde(default)]
+    pub loop_length: Option<f64>,
     /// Whether the file carries an audio stream, when the UI knows (the
     /// document records it at import). Absent falls back to probing, so an
     /// older caller still exports correctly - just slower to start.
@@ -471,6 +475,7 @@ impl ExportClip {
             media_height: None,
             overscan: 1.0,
             media_duration: None,
+            loop_length: None,
             has_audio: None,
             cutout: None,
             motion: None,
@@ -1037,7 +1042,7 @@ fn head_handle(clip: &ExportClip) -> f64 {
 /// past its last picture. Nothing where the length is unknown, or where a
 /// curve sets the clock.
 fn tail_handle(clip: &ExportClip, frame: f64) -> f64 {
-    if clip.kind == ClipKind::Image {
+    if clip.kind == ClipKind::Image || clip.loop_length.is_some() {
         return f64::INFINITY;
     }
     if !clip.speed_curve.is_empty() {
