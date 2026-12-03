@@ -10,6 +10,7 @@ import { Select } from "../primitives/select.slint";
 import { Switch } from "../inspector/controls.slint";
 import { PaneScroll } from "../workspace/pane.slint";
 import { Fmt } from "../util.slint";
+import { Marks } from "../timeline/model.slint";
 
 // The export sheet.
 //
@@ -404,6 +405,49 @@ component OutputSection inherits DialogSection {
                 px-per-step: 4px;
                 unit: "Mbps";
                 changed(value) => { root.bitrate-changed(value); }
+            }
+        }
+    }
+
+    // Just a part of the timeline. Start and End open on the In and Out
+    // marks when there are any, else on the whole timeline; type a time
+    // ("1:15", "1:15.5", "75") to change either.
+    DialogRow {
+        label: I18n.t("export.partOnly");
+        HorizontalLayout {
+            alignment: end;
+            VerticalLayout {
+                alignment: center;
+                Switch {
+                    checked: Marks.export-range;
+                    toggled(on) => { Marks.range-changed(on); }
+                }
+            }
+        }
+    }
+    if Marks.export-range: DialogRow {
+        label: I18n.t("export.rangeStart");
+        HorizontalLayout {
+            alignment: end;
+            Field {
+                width: 110px;
+                horizontal-stretch: 0;
+                technical: true;
+                value: Marks.export-from;
+                edited(text) => { Marks.from-edited(text); }
+            }
+        }
+    }
+    if Marks.export-range: DialogRow {
+        label: I18n.t("export.rangeEnd");
+        HorizontalLayout {
+            alignment: end;
+            Field {
+                width: 110px;
+                horizontal-stretch: 0;
+                technical: true;
+                value: Marks.export-to;
+                edited(text) => { Marks.to-edited(text); }
             }
         }
     }

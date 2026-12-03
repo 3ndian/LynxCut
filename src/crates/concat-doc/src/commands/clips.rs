@@ -75,6 +75,28 @@ impl Ed<'_> {
         self.insert_item(item)
     }
 
+    /// `addClipOnNewLane`.
+    pub(crate) fn add_clip_on_new_lane(
+        &mut self,
+        media: &[MediaId],
+        above: Option<LaneId>,
+        start: Tick,
+    ) -> Result<ItemId, CommandError> {
+        let sequence = match above {
+            Some(lane) => self.sequence_of(lane)?,
+            None => self.showing()?,
+        };
+        let mut at = floor_zero(start);
+        let lane = self.new_lane(sequence, above.map_or(Stack::Bottom, Stack::Above))?;
+        let mut last = None;
+        for file in media {
+            let item = self.cut(*file, lane, at)?;
+            at = at + item.len;
+            last = Some(self.insert_item(item)?);
+        }
+        last.ok_or_else(|| CommandError::Refused("There is nothing to place.".to_owned()))
+    }
+
     /// `addClipAtFirstFree`.
     pub(crate) fn add_clip_first_free(
         &mut self,

@@ -146,6 +146,7 @@ impl ExportPane {
                 self.resolution = Self::own_rung(studio);
                 self.rate = 0;
                 self.follow_canvas(studio);
+                studio.begin_export_range();
             }
             ExportMsg::Close => self.open = false,
             ExportMsg::NameEdited(name) => self.name = name,
@@ -513,6 +514,21 @@ impl ExportPane {
         // are seconds of painting on a phone, and Android closes an app
         // whose window does not answer a touch for five.
         let project = session.document();
+        // With an In or Out mark and the sheet's switch on, only that part:
+        // the edit as it would be with the rest cut away and the part moved
+        // to the start, which neither the titles nor the exporter can tell
+        // from an edit that was always that short.
+        let project = match studio.export_range() {
+            Some((from, to)) => match concat_host::range::trimmed_to(&project, from, to) {
+                Ok(trimmed) => trimmed,
+                Err(error) => {
+                    self.phase = ExportPhase::Failed;
+                    self.message = error;
+                    return;
+                }
+            },
+            None => project,
+        };
         let project_dir = std::path::PathBuf::from(session.path());
         let (width, height) = self.size(studio);
         let (num, den) = self.rate(studio);

@@ -167,6 +167,12 @@ export struct DropData {
     start: float,
     duration: float,
     row: int,
+    /// Dropped between rows: `row` is an edge (0 above the top row, the row
+    /// count under the bottom one) and the clip gets a row of its own.
+    new-row: bool,
+    /// Several files dragged together: where each clip ends, in seconds
+    /// from `start`. Empty for one.
+    ends: [float],
 }
 
 /// Which axis the alignment segmented control is on. Mirrors TextAlign.
@@ -336,6 +342,24 @@ export struct BackdropData {
 /// A global, as Keyframes is, because three places ask the same questions
 /// of it - the Details panel for the timeline's, the Video panel for a
 /// clip's, and the phone - and none of them should be threaded to.
+/// The In and Out marks (I and O): where the part of the timeline to export
+/// begins and ends, in seconds, or -1 where one is not set. A global, so the
+/// ruler that draws them and the export sheet that offers them are not
+/// threaded through every pane between. Rust sets the values; the switch
+/// reports a press through `range-changed` and keeps no state of its own.
+export global Marks {
+    in property <float> mark-in: -1;
+    in property <float> mark-out: -1;
+    /// Export only a part: from Start to End, below.
+    in property <bool> export-range;
+    /// The part's Start and End as clocks, for the export sheet's fields.
+    in property <string> export-from;
+    in property <string> export-to;
+    callback range-changed(on: bool);
+    callback from-edited(text: string);
+    callback to-edited(text: string);
+}
+
 export global Backdrop {
     /// The active timeline's background.
     in property <BackdropData> timeline;

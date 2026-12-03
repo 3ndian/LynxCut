@@ -2286,6 +2286,58 @@ fn the_main_lane_ripples_the_others_when_linked() {
 }
 
 #[test]
+fn a_clip_dropped_between_rows_gets_a_row_of_its_own() {
+    let mut h = project();
+    let a = add_media(&mut h, video("a", 2.0));
+    let first = exec(
+        &mut h,
+        Command::AddClipAtFirstFree {
+            media: a,
+            start: Tick::ZERO,
+        },
+    );
+    let first: ItemId = created(&first);
+    let lane = item(&h, first).lane;
+    let before = lanes(&h).len();
+    // Above the lane the first clip is on.
+    let out = exec(
+        &mut h,
+        Command::AddClipOnNewLane {
+            media: vec![a, a],
+            above: Some(lane),
+            start: secs(1.0),
+        },
+    );
+    let above: ItemId = created(&out);
+    assert_eq!(lanes(&h).len(), before + 1);
+    assert_eq!(
+        m(&h).items.len(),
+        3,
+        "two files on the new lane, end to end"
+    );
+    assert_eq!(item(&h, above).start, secs(3.0), "the second after the first");
+    assert_ne!(item(&h, above).lane, lane);
+    let order = lanes(&h);
+    let at = |id| order.iter().position(|l| *l == id).expect("a lane");
+    assert_eq!(at(item(&h, above).lane), at(lane) + 1, "just above it");
+    // Under everything.
+    let out = exec(
+        &mut h,
+        Command::AddClipOnNewLane {
+            media: vec![a],
+            above: None,
+            start: Tick::ZERO,
+        },
+    );
+    let under: ItemId = created(&out);
+    assert!(at_bottom(&h, item(&h, under).lane), "under every other");
+}
+
+fn at_bottom(h: &Hist, lane: LaneId) -> bool {
+    lanes(h).first() == Some(&lane)
+}
+
+#[test]
 fn a_batch_is_one_step() {
     let mut h = project();
     let a = add_media(&mut h, video("a", 2.0));

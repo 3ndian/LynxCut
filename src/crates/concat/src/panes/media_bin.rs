@@ -58,6 +58,9 @@ pub enum MediaMsg {
     RemoveSelected,
     /// Files picked, dropped or handed over by the platform.
     Import(Vec<PathBuf>),
+    /// Files dropped on the window from outside: imported, and - with a
+    /// timeline open - laid on it at the playhead, so a drop is one step.
+    Dropped(Vec<PathBuf>),
     /// The import's worker is done probing.
     Imported(Vec<Result<MediaSummary, String>>),
     /// Everything selected goes on the timeline at the playhead.
@@ -114,6 +117,9 @@ pub struct MediaBin {
     /// publish, thirty times a second in playback, and the path is the
     /// one expensive line of a row.
     waves: std::cell::RefCell<HashMap<String, (usize, f32, slint::SharedString)>>,
+    /// The import under way was a drop: what it brings in goes on the
+    /// timeline too.
+    place_after_import: bool,
 }
 
 impl Default for MediaBin {
@@ -128,6 +134,7 @@ impl Default for MediaBin {
             sort: 0,
             thumbs: HashMap::new(),
             waves: Default::default(),
+            place_after_import: false,
         }
     }
 }
@@ -211,6 +218,10 @@ impl MediaBin {
                         .collect(),
                 });
             }
+            MediaMsg::Dropped(paths) => {
+                self.place_after_import = studio.session.is_some();
+                self.update(MediaMsg::Import(paths), studio);
+            }
             MediaMsg::Import(paths) => {
                 if paths.is_empty() || studio.session.is_none() {
                     return;
@@ -226,6 +237,7 @@ impl MediaBin {
                 );
             }
             MediaMsg::Imported(results) => {
+                let place = std::mem::take(&mut self.place_after_import);
                 let mut commands = Vec::new();
                 let mut failures = Vec::new();
                 for result in results {
@@ -240,6 +252,24 @@ impl MediaBin {
                 if !commands.is_empty() {
                     let before: HashSet<MediaId> = studio.committed().media.ids().collect();
                     studio.apply(Command::Batch { commands });
+                    if place {
+                        let fresh: Vec<MediaId> = studio
+                            .committed()
+                            .media
+                            .ids()
+                            .filter(|id| !before.contains(id))
+                            .collect();
+                        if !fresh.is_empty() {
+                            studio.close_source();
+                            let start = doc_view::tick(f64::from(studio.playhead.max(0.0)));
+                            studio.apply(Command::AddClipsInSequence {
+                                media: fresh,
+                                lane: None,
+                                start,
+                                ripple: false,
+                            });
+                        }
+                    }
                     // On a phone the files just brought in come back picked,
                     // in the order the system's picker gave them, so Add is
                     // the one tap left between the picker and the timeline.

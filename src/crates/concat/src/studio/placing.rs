@@ -6,6 +6,10 @@ use concat_doc::model::{CutIn, MediaKind};
 
 use super::*;
 
+fn parse_media(media: &str) -> Option<MediaId> {
+    doc_view::parse::<MediaId>(media)
+}
+
 impl Studio {
     // ── placing things ──
 
@@ -39,6 +43,8 @@ impl Studio {
                     }
                     .max(MIN_DURATION),
                     row: 0,
+                    new_row: false,
+                    pieces: Vec::new(),
                 })
             }
             // A title: the preset's id rides where a file's media id would,
@@ -50,6 +56,8 @@ impl Studio {
                 start: 0.0,
                 duration: LAYER_DURATION,
                 row: 0,
+                    new_row: false,
+                    pieces: Vec::new(),
             }),
             // A figure from the Stickers page: the shape's name rides
             // where a file's media id would, and the label is what the
@@ -61,6 +69,8 @@ impl Studio {
                 start: 0.0,
                 duration: LAYER_DURATION,
                 row: 0,
+                    new_row: false,
+                    pieces: Vec::new(),
             }),
             // A sound from the Audio page: not in the bin yet, so its card
             // rides in `media` behind `sound:`, and the drop imports it.
@@ -73,6 +83,8 @@ impl Studio {
                     start: 0.0,
                     duration: (duration as f32).max(MIN_DURATION),
                     row: 0,
+                    new_row: false,
+                    pieces: Vec::new(),
                 })
             }
             // A look dragged from the Filters page: a layer over a span.
@@ -84,6 +96,8 @@ impl Studio {
                 start: 0.0,
                 duration: LAYER_DURATION,
                 row: 0,
+                    new_row: false,
+                    pieces: Vec::new(),
             }),
             // A transition dragged from the Transitions page: a clip of its
             // own over the lanes beneath it (#621), drawn as a layer is. The
@@ -96,6 +110,8 @@ impl Studio {
                 start: 0.0,
                 duration: TRANSITION_DURATION,
                 row: 0,
+                    new_row: false,
+                    pieces: Vec::new(),
             }),
             // A sound effect dragged from the Effects page's sound shelf:
             // a sound layer over a span, treating everything heard there.
@@ -107,19 +123,49 @@ impl Studio {
                 start: 0.0,
                 duration: LAYER_DURATION,
                 row: 0,
+                    new_row: false,
+                    pieces: Vec::new(),
             }),
             _ => None,
         }
     }
 
     /// A drag over the lanes: the pointer names the moment and the lane.
-    pub fn plan(&self, payload: &str, seconds: f32, row: i32) -> Option<DropPlan> {
+    pub fn plan(&self, payload: &str, seconds: f32, row: i32, y: f32) -> Option<DropPlan> {
         let mut plan = self.incoming(payload)?;
         let lanes = doc_view::lanes(self.doc()).len() as i32;
         if lanes == 0 {
             return None;
         }
         plan.row = row.clamp(0, lanes - 1);
+        // A card dragged out of a selection takes the whole selection with
+        // it: the ghost is every clip, back to back.
+        if let Some(files) = self.dragged_selection(&plan.media) {
+            let mut end = 0.0_f32;
+            plan.pieces = files
+                .iter()
+                .map(|file| {
+                    end += self.span_of(*file);
+                    end
+                })
+                .collect();
+            plan.duration = end.max(MIN_DURATION);
+        }
+        // A file dropped on the seam between two rows, or past the top or
+        // bottom one, makes a row of its own there. Only a file: a title or
+        // a layer already goes over the picture on a lane of its own, and a
+        // card dragged out of a selection lays several clips end to end.
+        if let Some(edge) = self.edge_at(y)
+            && matches!(plan.kind, ClipKind::Video | ClipKind::Image | ClipKind::Audio)
+            && parse_media(&plan.media).is_some()
+        {
+            plan.new_row = true;
+            plan.row = edge;
+            plan.start = self
+                .snapped(seconds.max(0.0), 8.0 * self.lanes.seconds_per_pixel, "")
+                .max(0.0);
+            return Some(plan);
+        }
         if self
             .row_track(plan.row)
             .is_none_or(|lane| self.lane_locked(lane))
@@ -140,6 +186,22 @@ impl Studio {
         Some(plan)
     }
 
+    /// How long a file's clip runs when placed, in seconds: a still gets
+    /// the layer length, a file with no stated length the document's own.
+    fn span_of(&self, file: MediaId) -> f32 {
+        doc_view::bin(self.doc())
+            .find(|(id, _)| *id == file)
+            .map_or(LAYER_DURATION, |(_, item)| {
+                if item.kind == MediaKind::Image {
+                    LAYER_DURATION
+                } else {
+                    doc_view::len_secs(item.length.unwrap_or(concat_doc::commands::STILL_LEN))
+                        as f32
+                }
+            })
+            .max(MIN_DURATION)
+    }
+
     /// The bin's selection, in the bin's order, when `media_id` is one card
     /// of a selection of several: what a drag of that card carries.
     fn dragged_selection(&self, media_id: &str) -> Option<Vec<MediaId>> {
@@ -157,6 +219,10 @@ impl Studio {
 
     /// Commits a plan that has a lane, and selects what it made.
     pub fn place(&mut self, plan: &DropPlan) {
+        if plan.new_row {
+            self.place_on_new_row(plan);
+            return;
+        }
         let Some(lane) = self.row_track(plan.row) else {
             return;
         };
@@ -218,6 +284,50 @@ impl Studio {
         if let Some(id) = created {
             self.selection = vec![id];
         }
+    }
+
+    /// A file dropped between rows: a new row there, and the clip on it.
+    fn place_on_new_row(&mut self, plan: &DropPlan) {
+        let Some(media) = parse_media(&plan.media) else {
+            return;
+        };
+        let lanes = doc_view::lanes(self.doc()).len() as i32;
+        // The edge `row` is the one above row `row`; the new lane goes just
+        // above the lane under that edge, or under everything at the end.
+        let above = if plan.row < lanes {
+            self.row_track(plan.row)
+        } else {
+            None
+        };
+        let created = self.apply_making(Command::AddClipOnNewLane {
+            media: self
+                .dragged_selection(&plan.media)
+                .unwrap_or_else(|| vec![media]),
+            above,
+            start: doc_view::tick(f64::from(plan.start)),
+        });
+        if let Some(id) = created {
+            self.selection = vec![id];
+        }
+    }
+
+    /// The edge between rows a point down the stack is at, if it is close
+    /// enough to one to mean "a new row here": 0 above the top row, the
+    /// count of rows under the bottom one.
+    pub fn edge_at(&self, y: f32) -> Option<i32> {
+        let heights = self.lane_heights();
+        // Half the band either side of a seam, in pixels. Narrow enough
+        // that the rest of a row is still a drop onto that row.
+        const NEAR: f32 = 6.0;
+        let mut seam = 0.0_f32;
+        for (edge, height) in std::iter::once(0.0).chain(heights.iter().copied()).enumerate() {
+            seam += height;
+            if (y - seam).abs() <= NEAR {
+                return Some(edge as i32);
+            }
+        }
+        // Past the bottom row altogether: the empty floor under the lanes.
+        (y > seam).then_some(heights.len() as i32)
     }
 
     /// A card clicked rather than dragged: the playhead names the moment

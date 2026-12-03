@@ -36,6 +36,25 @@ impl Studio {
             }
             // Q / W: the clip loses what is left, or right,
             // of the playhead.
+            // I and O: where the part to export begins and ends. A mark that
+            // would leave the other behind it takes the other away, so the two
+            // are always In before Out. Alt+X lets go of both.
+            "mark-in" => {
+                self.mark_in = Some(self.playhead);
+                if self.mark_out.is_some_and(|out| out <= self.playhead) {
+                    self.mark_out = None;
+                }
+            }
+            "mark-out" => {
+                self.mark_out = Some(self.playhead);
+                if self.mark_in.is_some_and(|start| start >= self.playhead) {
+                    self.mark_in = None;
+                }
+            }
+            "clear-marks" => {
+                self.mark_in = None;
+                self.mark_out = None;
+            }
             "delete-left" => self.delete_to_playhead(PlayheadSide::Left),
             "delete-right" => self.delete_to_playhead(PlayheadSide::Right),
             "select-all" => self.select_all(),

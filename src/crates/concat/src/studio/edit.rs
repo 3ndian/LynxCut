@@ -4,6 +4,9 @@
 
 use super::*;
 
+/// The shortest part an export can be asked for, in seconds.
+const MIN_PART: f32 = 0.04;
+
 impl Studio {
     // ── reading the edit ──
 
@@ -260,7 +263,54 @@ impl Studio {
         row_at(&self.lane_heights(), y)
     }
 
-    /// Seconds the project runs to, for Fit and for the scroll floor.
+    /// The part of the timeline an export takes, when the export sheet's
+    /// switch is on: from its Start to its End.
+    pub fn export_range(&self) -> Option<(concat_doc::Tick, concat_doc::Tick)> {
+        if !self.export_marks {
+            return None;
+        }
+        Some((
+            doc_view::tick(f64::from(self.export_from)),
+            doc_view::tick(f64::from(self.export_to)),
+        ))
+    }
+
+    /// The export sheet opening: Start and End are the In and Out marks
+    /// where they are set, else the whole timeline, and the switch is on
+    /// only when a mark was set - a person who marked a part meant to send
+    /// that part.
+    pub fn begin_export_range(&mut self) {
+        let end = self.duration();
+        self.export_from = self.mark_in.unwrap_or(0.0).clamp(0.0, end);
+        self.export_to = self.mark_out.unwrap_or(end).clamp(0.0, end);
+        if self.export_to <= self.export_from {
+            self.export_from = 0.0;
+            self.export_to = end;
+        }
+        self.export_marks = self.mark_in.is_some() || self.mark_out.is_some();
+    }
+
+    /// Start typed into the export sheet. Text that is not a time, or that
+    /// would end the part before it begins, leaves the field as it was.
+    pub fn export_from_typed(&mut self, text: &str) {
+        if let Some(seconds) = crate::format::parse_clock(text) {
+            let seconds = seconds.clamp(0.0, self.duration());
+            if seconds + MIN_PART < self.export_to {
+                self.export_from = seconds;
+            }
+        }
+    }
+
+    /// End typed into the export sheet; see [`Studio::export_from_typed`].
+    pub fn export_to_typed(&mut self, text: &str) {
+        if let Some(seconds) = crate::format::parse_clock(text) {
+            let seconds = seconds.clamp(0.0, self.duration());
+            if seconds > self.export_from + MIN_PART {
+                self.export_to = seconds;
+            }
+        }
+    }
+
     pub fn duration(&self) -> f32 {
         doc_view::secs(doc_view::duration(self.doc())) as f32
     }

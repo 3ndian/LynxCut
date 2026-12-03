@@ -149,6 +149,8 @@ impl Studio {
                     );
                 }
                 self.session = Some(session);
+                self.mark_in = None;
+                self.mark_out = None;
                 self.refresh_document();
                 // The relink dialog belongs to the project that opened it;
                 // this project's own check follows below.
@@ -417,6 +419,8 @@ impl Studio {
             self.host.open_projects.release(session.path());
         }
         self.session = None;
+        self.mark_in = None;
+        self.mark_out = None;
         self.refresh_document();
         // Whatever a worker still brings back for this project is dropped
         // at delivery; the sheets that were waiting on one stop waiting.

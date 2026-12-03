@@ -381,6 +381,18 @@ pub enum Command {
         /// Where; below zero is zero.
         start: Tick,
     },
+    /// `addClipOnNewLane`: clips on a lane made for them, just above
+    /// `above` - or under every lane when there is none named - laid end
+    /// to end from `start`. What a drop between two rows of the timeline
+    /// asks for.
+    AddClipOnNewLane {
+        /// The files, in order.
+        media: Vec<MediaId>,
+        /// The lane the new one goes above.
+        above: Option<LaneId>,
+        /// Where; below zero is zero.
+        start: Tick,
+    },
     /// `addClipsInSequence`: several files end to end. On a lane named,
     /// each lands as [`Command::AddClip`] lands one; with none, the run
     /// goes on the lowest lane free for all of it, or a new one on top.
@@ -940,7 +952,9 @@ impl Command {
                 [one] => return one.label(),
                 _ => "Edit",
             },
-            Command::AddClip { .. } | Command::AddClipAtFirstFree { .. } => "Add clip",
+            Command::AddClip { .. }
+            | Command::AddClipAtFirstFree { .. }
+            | Command::AddClipOnNewLane { .. } => "Add clip",
             Command::AddClipsInSequence { .. } => "Add clips",
             Command::AddTextClip { .. } => "Add title",
             Command::AddShapeClip { .. } => "Add shape",
@@ -1208,6 +1222,15 @@ impl Ed<'_> {
             }
             C::AddClipAtFirstFree { media, start } => {
                 let id = self.add_clip_first_free(*media, *start)?;
+                self.created_item(id);
+                Ok(())
+            }
+            C::AddClipOnNewLane {
+                media,
+                above,
+                start,
+            } => {
+                let id = self.add_clip_on_new_lane(media, *above, *start)?;
                 self.created_item(id);
                 Ok(())
             }

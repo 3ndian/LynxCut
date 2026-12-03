@@ -82,16 +82,50 @@ pub fn parse_bezier(text: &str, fallback: Bezier) -> Bezier {
     }
 }
 
+/// Seconds as a clock the export sheet's Start and End show and take:
+/// "0:12.5", and "1:02:03.0" past an hour.
+pub fn clock(seconds: f32) -> String {
+    let tenths = (seconds.max(0.0) * 10.0).round() as u64;
+    let (whole, tenth) = (tenths / 10, tenths % 10);
+    let (hours, minutes, secs) = (whole / 3600, whole / 60 % 60, whole % 60);
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{secs:02}.{tenth}")
+    } else {
+        format!("{minutes}:{secs:02}.{tenth}")
+    }
+}
+
+/// What a person types for a time: "75", "1:15", "1:15.5" or "1:02:03".
+/// `None` for anything else, so a typo leaves the field as it was.
+pub fn parse_clock(text: &str) -> Option<f32> {
+    let mut total = 0.0_f64;
+    let parts: Vec<&str> = text.trim().split(':').collect();
+    if parts.is_empty() || parts.len() > 3 {
+        return None;
+    }
+    for (at, part) in parts.iter().enumerate() {
+        let part = part.trim();
+        let last = at == parts.len() - 1;
+        let value: f64 = if last {
+            part.parse().ok()?
+        } else {
+            f64::from(part.parse::<u32>().ok()?)
+        };
+        if !value.is_finite() || value < 0.0 {
+            return None;
+        }
+        total = total * 60.0 + value;
+    }
+    Some(total as f32)
+}
+
 /// The ruler's tick spacings, in seconds, finest to coarsest.
-const TICKS: [f32; 16] = [
+const TICKS: [f32; 13] = [
     1.0 / 30.0,
     0.1,
-    0.25,
     0.5,
     1.0,
-    2.0,
     5.0,
-    10.0,
     15.0,
     30.0,
     60.0,
@@ -384,6 +418,23 @@ pub fn hex_rgba(colour: slint::Color) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn times_are_shown_and_read_both_ways() {
+        assert_eq!(clock(0.0), "0:00.0");
+        assert_eq!(clock(12.5), "0:12.5");
+        assert_eq!(clock(75.0), "1:15.0");
+        assert_eq!(clock(3723.0), "1:02:03.0");
+        assert_eq!(parse_clock("75"), Some(75.0));
+        assert_eq!(parse_clock("1:15"), Some(75.0));
+        assert_eq!(parse_clock(" 1:15.5 "), Some(75.5));
+        assert_eq!(parse_clock("1:02:03"), Some(3723.0));
+        assert_eq!(parse_clock("abc"), None);
+        assert_eq!(parse_clock("1:2:3:4"), None);
+        assert_eq!(parse_clock("-5"), None);
+        assert_eq!(parse_clock("1.5:20"), None);
+        assert_eq!(parse_clock(""), None);
+    }
 
     #[test]
     fn a_typed_colour_is_read_in_every_length_and_refused_otherwise() {

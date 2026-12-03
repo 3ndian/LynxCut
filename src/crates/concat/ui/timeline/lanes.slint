@@ -5,7 +5,7 @@ import { Wave } from "../primitives/wave.slint";
 import { Theme } from "../theme/theme.slint";
 import { Fmt, Payload } from "../util.slint";
 import { Glyph, Icon } from "../icons.slint";
-import { ClipData, ClipKind, DropData, TimelineTool, TrackData } from "model.slint";
+import { ClipData, ClipKind, DropData, Marks, TimelineTool, TrackData } from "model.slint";
 import { ContextMenu, MenuItemData } from "../primitives/context-menu.slint";
 
 // The lanes: the ruler, the banded track stack, the clips on it, the playhead
@@ -1424,9 +1424,9 @@ export component Lanes inherits Rectangle {
             root.own-token = root.menu-token;
         }
     }
-    /// A band closed over this box. Committed on release rather than live:
-    /// selecting as the band sweeps looks busy and makes a mistaken sweep hard
-    /// to back out of.
+    /// A band closed over this box, or still being drawn: the selection
+    /// follows the rectangle as it sweeps, as DaVinci Resolve's does, and
+    /// the release says it once more with the final box.
     callback band-selected(from-seconds: float, to-seconds: float,
         from-y: length, to-y: length, additive: bool);
     callback scrolled(seconds: float);
@@ -1711,6 +1711,18 @@ export component Lanes inherits Rectangle {
                 && self.x >= 0px && self.x < parent.width;
         }
 
+        // The part between the In and Out marks, shaded under the clips: it is
+        // what an export will take. An open end runs to the edge of the view.
+        if Marks.mark-in >= 0 || Marks.mark-out >= 0: Rectangle {
+            property <length> from-x: Marks.mark-in >= 0 ? root.at(Marks.mark-in) : 0px;
+            property <length> to-x: Marks.mark-out >= 0 ? root.at(Marks.mark-out) : parent.width;
+            x: Math.max(0px, self.from-x);
+            y: root.ruler-height;
+            width: Math.max(0px, Math.min(parent.width, self.to-x) - Math.max(0px, self.from-x));
+            height: root.lanes-h;
+            background: Theme.accent.with-alpha(0.10);
+        }
+
         // Declared before the clips, so each clip takes its own press and what
         // is left is the empty lane — which starts a band.
         band := TouchArea {
@@ -1725,6 +1737,10 @@ export component Lanes inherits Rectangle {
             property <length> from-y;
             property <length> to-x;
             property <length> to-y;
+            /// Where the band last told the selection, so a sweep updates it
+            /// as the rectangle reaches a clip and not on every pixel.
+            property <length> live-x;
+            property <length> live-y;
 
             pointer-event(event) => {
                 if (event.kind == PointerEventKind.down) {
@@ -1734,6 +1750,8 @@ export component Lanes inherits Rectangle {
                     self.from-y = self.mouse-y;
                     self.to-x = self.mouse-x;
                     self.to-y = self.mouse-y;
+                    self.live-x = self.mouse-x;
+                    self.live-y = self.mouse-y;
                     if (root.finger) {
                         root.finger-down(self.mouse-x, self.mouse-y, event.touch-finger-id);
                     } else {
@@ -1775,6 +1793,25 @@ export component Lanes inherits Rectangle {
             moved => {
                 self.to-x = self.mouse-x;
                 self.to-y = self.mouse-y;
+                // Live: a clip is selected as the rectangle touches it, and
+                // let go again if the rectangle moves back off it, as in
+                // DaVinci Resolve. Only once the press has travelled far
+                // enough to be a band and not a click, and only when the
+                // rectangle has moved a few pixels since the last time.
+                if (self.drawing && !root.finger
+                    && (Math.abs(self.to-x - self.from-x) > 4px
+                        || Math.abs(self.to-y - self.from-y) > 4px)
+                    && (Math.abs(self.to-x - self.live-x) >= 3px
+                        || Math.abs(self.to-y - self.live-y) >= 3px)) {
+                    self.live-x = self.to-x;
+                    self.live-y = self.to-y;
+                    root.band-selected(
+                        root.seconds-at(Math.min(self.from-x, self.to-x)),
+                        root.seconds-at(Math.max(self.from-x, self.to-x)),
+                        root.stack-y(Math.min(self.from-y, self.to-y)),
+                        root.stack-y(Math.max(self.from-y, self.to-y)),
+                        self.additive);
+                }
                 if (root.finger && self.pressed) {
                     root.finger-moved(self.mouse-x, self.mouse-y, true);
                 }
@@ -1926,7 +1963,7 @@ export component Lanes inherits Rectangle {
         // `has-drag` as well as on Rust's verdict: a drag that leaves the
         // lanes gets an Exit and no further hover, so without it the ghost
         // would sit there after the pointer had gone.
-        if root.drop.active && landing.has-drag: Rectangle {
+        if root.drop.active && !root.drop.new-row && landing.has-drag: Rectangle {
             x: root.at(root.drop.start);
             y: root.row-y(root.drop.row) + 4px;
             width: Math.max(2px, root.drop.duration * root.px-per-second);
@@ -1946,6 +1983,17 @@ export component Lanes inherits Rectangle {
             border-width: 2px;
             border-color: Theme.accent.with-alpha(0.85);
 
+            // Several files at once: a line where each clip ends, so they
+            // read as the clips they will be, back to back.
+            for end[i] in root.drop.ends: Rectangle {
+                x: end * root.px-per-second - 1px;
+                y: 0;
+                width: 2px;
+                height: parent.height;
+                background: Theme.accent.with-alpha(0.85);
+                visible: i < root.drop.ends.length - 1;
+            }
+
             Rectangle {
                 x: 0;
                 y: 0;
@@ -1959,6 +2007,54 @@ export component Lanes inherits Rectangle {
                 if parent.width > 30px: Text {
                     x: 7px;
                     y: 0;
+                    width: parent.width - 14px;
+                    height: parent.height;
+                    text: root.drop.label;
+                    color: Theme.clip-ink.with-alpha(0.85);
+                    font-size: Theme.fs-sm;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+
+        // The same drop between rows: a bar along the seam where the new row
+        // will open, and the clip the drop will make riding on it.
+        if root.drop.active && root.drop.new-row && landing.has-drag: Rectangle {
+            property <length> seam: root.drop.row < root.tracks.length
+                ? root.row-y(root.drop.row)
+                : root.row-y(root.tracks.length - 1)
+                    + root.tracks[root.tracks.length - 1].height;
+
+            x: 0;
+            y: self.seam - 1px;
+            width: root.width;
+            height: 2px;
+            background: Theme.accent.with-alpha(0.9);
+
+            Rectangle {
+                x: root.at(root.drop.start) - parent.x;
+                y: -10px;
+                width: Math.max(2px, root.drop.duration * root.px-per-second);
+                height: 22px;
+                border-radius: Theme.r-sm;
+                background: Paint.well(root.drop.kind).with-alpha(0.85);
+                border-width: 2px;
+                border-color: Theme.accent.with-alpha(0.85);
+
+                // Several files at once: a line where each clip ends, so they
+                // read as the clips they will be, back to back.
+                for end[i] in root.drop.ends: Rectangle {
+                    x: end * root.px-per-second - 1px;
+                    y: 0;
+                    width: 2px;
+                    height: parent.height;
+                    background: Theme.accent.with-alpha(0.85);
+                    visible: i < root.drop.ends.length - 1;
+                }
+
+                if parent.width > 30px: Text {
+                    x: 7px;
                     width: parent.width - 14px;
                     height: parent.height;
                     text: root.drop.label;
@@ -2194,6 +2290,58 @@ export component Lanes inherits Rectangle {
             height: root.height;
             background: Theme.accent;
             visible: self.x >= 0px && self.x <= root.width;
+        }
+
+        // ── the marks ────────────────────────────────────────────────────
+        //
+        // A line down from the ruler at each mark, with a small flag on the
+        // side the marked part lies: In opens to the right, Out to the left.
+        // The span on the ruler, drawn over it so the part reads at a glance
+        // with the lanes scrolled or the clips covering the wash below.
+        if Marks.mark-in >= 0 || Marks.mark-out >= 0: Rectangle {
+            property <length> from-x: Marks.mark-in >= 0 ? root.at(Marks.mark-in) : 0px;
+            property <length> to-x: Marks.mark-out >= 0 ? root.at(Marks.mark-out) : root.width;
+            x: Math.max(0px, self.from-x);
+            y: 0;
+            width: Math.max(0px, Math.min(root.width, self.to-x) - Math.max(0px, self.from-x));
+            height: root.ruler-height;
+            background: Theme.accent.with-alpha(0.28);
+        }
+        if Marks.mark-in >= 0: Rectangle {
+            x: root.at(Marks.mark-in);
+            y: 0;
+            width: 1px;
+            height: root.height;
+            background: Theme.accent.with-alpha(0.85);
+            visible: self.x >= -2px && self.x <= root.width;
+
+            Rectangle {
+                x: 1px;
+                y: 0;
+                width: 9px;
+                height: 13px;
+                border-top-right-radius: 2px;
+                border-bottom-right-radius: 2px;
+                background: Theme.accent;
+            }
+        }
+        if Marks.mark-out >= 0: Rectangle {
+            x: root.at(Marks.mark-out) - 1px;
+            y: 0;
+            width: 1px;
+            height: root.height;
+            background: Theme.accent.with-alpha(0.85);
+            visible: self.x >= -2px && self.x <= root.width;
+
+            Rectangle {
+                x: -9px;
+                y: 0;
+                width: 9px;
+                height: 13px;
+                border-top-left-radius: 2px;
+                border-bottom-left-radius: 2px;
+                background: Theme.accent;
+            }
         }
 
         // ── the playhead ─────────────────────────────────────────────────

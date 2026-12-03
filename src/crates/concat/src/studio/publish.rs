@@ -393,6 +393,8 @@ impl Studio {
                 start: plan.start,
                 duration: plan.duration,
                 row: plan.row,
+                new_row: plan.new_row,
+                ends: slint::ModelRc::new(VecModel::from(plan.pieces.clone())),
             },
             None => DropData::default(),
         });
@@ -477,6 +479,14 @@ impl Studio {
             .unwrap_or(0);
         editor.set_timeline_current_tab(active as i32);
         editor.set_playhead(self.playhead);
+        {
+            let marks = app.global::<Marks>();
+            marks.set_mark_in(self.mark_in.unwrap_or(-1.0));
+            marks.set_mark_out(self.mark_out.unwrap_or(-1.0));
+            marks.set_export_range(self.export_marks);
+            marks.set_export_from(crate::format::clock(self.export_from).into());
+            marks.set_export_to(crate::format::clock(self.export_to).into());
+        }
         sync(&models.key_marks, self.key_marks());
         editor.set_scroll_left(self.lanes.scroll_left);
         editor.set_seconds_per_pixel(self.lanes.seconds_per_pixel);
