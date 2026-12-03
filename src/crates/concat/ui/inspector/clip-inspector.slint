@@ -300,6 +300,8 @@ export component PresetStack inherits VerticalLayout {
 
     callback add(id: string);
     callback toggle(index: int);
+    /// A row's header pressed: it was picked, as well as folded or opened.
+    callback picked(index: int);
     callback move-by(index: int, delta: int);
     callback remove(index: int);
     /// One knob moved. The value lands on the echo; `commit` makes it real.
@@ -407,7 +409,7 @@ export component PresetStack inherits VerticalLayout {
 
                             head-touch := TouchArea {
                                 mouse-cursor: pointer;
-                                clicked => { link.open = !link.open; }
+                                clicked => { link.open = !link.open; root.picked(index); }
                             }
 
                             HorizontalLayout {

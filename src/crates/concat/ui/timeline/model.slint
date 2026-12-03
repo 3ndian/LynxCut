@@ -685,6 +685,14 @@ export struct SelectedClipData {
     text-height: float,
 }
 
+/// The centre of one of a clip's other Bulges, in fractions of the frame,
+/// and its place among the clip's Bulges, which a press on it names.
+export struct FxDotData {
+    x: float,
+    y: float,
+    index: int,
+}
+
 /// One picture under the playhead, as the monitor places it.
 ///
 /// Everything is a fraction of the output frame rather than a pixel: the
@@ -728,6 +736,31 @@ export struct StageItemData {
     mask-ry: float,
     mask-fx: float,
     mask-fy: float,
+    /// The selected clip's current Bulge effect, when it has one and is the
+    /// only one selected: its box and the ring where full strength ends as
+    /// path commands on a thousand-unit box over the frame, its grips'
+    /// centres in fractions of the frame - the middle, the width's, the
+    /// height's, the corner's, the turn's and the softness's - and a dot
+    /// for each of its other Bulges.
+    fx: bool,
+    /// Whether its grips are out, or put away by Escape, and which kind of
+    /// effect it is: 0 for a Bulge, 1 for a Stretch Line, which has three.
+    fx-open: bool,
+    fx-kind: int,
+    fx-path: string,
+    fx-cx: float,
+    fx-cy: float,
+    fx-wx: float,
+    fx-wy: float,
+    fx-hx: float,
+    fx-hy: float,
+    fx-kx: float,
+    fx-ky: float,
+    fx-rx: float,
+    fx-ry: float,
+    fx-sx: float,
+    fx-sy: float,
+    fx-dots: [FxDotData],
 }
 
 /// One snap guide across the stage while a picture is dragged: the line the

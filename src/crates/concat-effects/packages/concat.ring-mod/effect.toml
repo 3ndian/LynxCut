@@ -1,0 +1,21 @@
+[effect]
+id = "concat.ring-mod"
+name = "Ring Modulator"
+kind = "audio"
+category = "Voice"
+order = 45
+intensity = "frequency"
+aliases = ["ring modulator", "ringmod"]
+description = "A metallic, alien voice: the sound multiplied by a tone."
+
+[[param]]
+key = "frequency"
+label = "Frequency"
+min = 20
+max = 2000
+default = 300
+step = 10
+unit = "Hz"
+
+[ffmpeg]
+chain = "aeval=val(0)*sin(2*PI*{fixed(frequency, 0)}*t):c=same,alimiter=limit=0.94:level=false"

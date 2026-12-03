@@ -262,6 +262,7 @@ export global Editor {
     /// same as every other inspector control.
     callback chain-add(audio: bool, id: string);
     callback chain-toggle(audio: bool, index: int);
+    callback chain-picked(audio: bool, index: int);
     callback chain-move-by(audio: bool, index: int, delta: int);
     callback chain-remove(audio: bool, index: int);
     callback chain-set-param(audio: bool, index: int, key: string, value: float);

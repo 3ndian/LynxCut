@@ -120,6 +120,9 @@ pub struct MediaBin {
     /// The import under way was a drop: what it brings in goes on the
     /// timeline too.
     place_after_import: bool,
+    /// Where the lanes last saw the drag that brought them, if it was seen:
+    /// seconds and pixels down the stack.
+    place_at: Option<(f32, f32)>,
 }
 
 impl Default for MediaBin {
@@ -135,6 +138,7 @@ impl Default for MediaBin {
             thumbs: HashMap::new(),
             waves: Default::default(),
             place_after_import: false,
+            place_at: None,
         }
     }
 }
@@ -220,6 +224,12 @@ impl MediaBin {
             }
             MediaMsg::Dropped(paths) => {
                 self.place_after_import = studio.session.is_some();
+                self.place_at = studio
+                    .external_hover
+                    .take()
+                    .filter(|(_, _, when)| when.elapsed() < std::time::Duration::from_secs(10))
+                    .map(|(seconds, y, _)| (seconds, y));
+                log::debug!("files dropped from outside; pointer seen at {:?}", self.place_at);
                 self.update(MediaMsg::Import(paths), studio);
             }
             MediaMsg::Import(paths) => {
@@ -230,7 +240,18 @@ impl MediaBin {
                     move || {
                         paths
                             .iter()
-                            .map(|path| media::probe(&path.to_string_lossy()))
+                            .map(|path| {
+                                // A failure names its file, so a message
+                                // about several says which one.
+                                media::probe(&path.to_string_lossy()).map_err(|error| {
+                                    match path.file_name() {
+                                        Some(name) => {
+                                            format!("{}: {error}", name.to_string_lossy())
+                                        }
+                                        None => error,
+                                    }
+                                })
+                            })
                             .collect::<Vec<_>>()
                     },
                     |studio, _, _, results| studio.handle(Msg::Media(MediaMsg::Imported(results))),
@@ -238,6 +259,7 @@ impl MediaBin {
             }
             MediaMsg::Imported(results) => {
                 let place = std::mem::take(&mut self.place_after_import);
+                let place_at = self.place_at.take();
                 let mut commands = Vec::new();
                 let mut failures = Vec::new();
                 for result in results {
@@ -245,7 +267,10 @@ impl MediaBin {
                         Ok(summary) => commands.push(Command::AddMedia {
                             media: summary.to_new_media(),
                         }),
-                        Err(error) => failures.push(error),
+                        Err(error) => {
+                            log::warn!("import failed: {error}");
+                            failures.push(error);
+                        }
                     }
                 }
                 let added = commands.len();
@@ -261,13 +286,18 @@ impl MediaBin {
                             .collect();
                         if !fresh.is_empty() {
                             studio.close_source();
-                            let start = doc_view::tick(f64::from(studio.playhead.max(0.0)));
-                            studio.apply(Command::AddClipsInSequence {
-                                media: fresh,
-                                lane: None,
-                                start,
-                                ripple: false,
-                            });
+                            if let Some((seconds, y)) = place_at {
+                                studio.place_files_at(fresh, seconds, y);
+                            } else {
+                                let start =
+                                    doc_view::tick(f64::from(studio.playhead.max(0.0)));
+                                studio.apply(Command::AddClipsInSequence {
+                                    media: fresh,
+                                    lane: None,
+                                    start,
+                                    ripple: false,
+                                });
+                            }
                         }
                     }
                     // On a phone the files just brought in come back picked,
@@ -288,7 +318,11 @@ impl MediaBin {
                     }
                 }
                 if let Some(error) = failures.first() {
-                    studio.notify(&probe_error(error), true);
+                    let mut message = probe_error(error);
+                    if failures.len() > 1 {
+                        message.push_str(&format!(" (and {} more)", failures.len() - 1));
+                    }
+                    studio.notify(&message, true);
                 } else if added > 0 {
                     studio.notify(
                         &if added == 1 {

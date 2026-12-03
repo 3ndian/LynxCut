@@ -1,0 +1,13 @@
+[[case]]
+name = "default"
+chain = "aeval=val(0)*sin(2*PI*300*t):c=same,alimiter=limit=0.94:level=false"
+
+[[case]]
+name = "minimum"
+at = "min"
+chain = "aeval=val(0)*sin(2*PI*20*t):c=same,alimiter=limit=0.94:level=false"
+
+[[case]]
+name = "maximum"
+at = "max"
+chain = "aeval=val(0)*sin(2*PI*2000*t):c=same,alimiter=limit=0.94:level=false"

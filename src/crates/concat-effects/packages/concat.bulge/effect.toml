@@ -1,0 +1,91 @@
+format = 2
+
+[effect]
+id = "concat.bulge"
+name = "Bulge"
+version = 1
+kind = "effect"
+category = "Distort"
+shelves = ["Optical & Lens"]
+order = 53
+aliases = ["bulge"]
+description = "Swells, or sinks, one spot of the picture: an eye, a nose, a face. Set where it sits, how big it is and how softly it blends in."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = -100
+max = 100
+default = 50
+step = 1
+unit = "%"
+animate = true
+
+[[param]]
+key = "width"
+label = "Width"
+group = "Shape"
+min = 2
+max = 100
+default = 30
+step = 1
+unit = "%"
+animate = true
+
+[[param]]
+key = "height"
+label = "Height"
+group = "Shape"
+min = 2
+max = 100
+default = 30
+step = 1
+unit = "%"
+animate = true
+
+[[param]]
+key = "rotation"
+label = "Rotation"
+group = "Shape"
+min = -180
+max = 180
+default = 0
+step = 1
+unit = "°"
+animate = true
+
+[[param]]
+key = "softness"
+label = "Softness"
+group = "Shape"
+min = 0
+max = 100
+default = 50
+step = 1
+unit = "%"
+animate = true
+
+[[param]]
+key = "x"
+label = "Position X"
+group = "Position"
+min = 0
+max = 100
+default = 50
+step = 0.1
+unit = "%"
+animate = true
+
+[[param]]
+key = "y"
+label = "Position Y"
+group = "Position"
+min = 0
+max = 100
+default = 50
+step = 0.1
+unit = "%"
+animate = true
+
+[wgsl]
+entry = "effect.wgsl"

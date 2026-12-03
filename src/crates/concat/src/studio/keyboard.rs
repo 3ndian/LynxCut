@@ -191,7 +191,7 @@ impl Studio {
                 let at = self.playhead;
                 self.flush_commit();
                 self.selection = vec![id.to_owned()];
-                self.split_at(at, true);
+                self.split_strict(at);
             }
             "freeze" => self.freeze_at_playhead(),
             // The clip right-clicked, or the selection when it is one of

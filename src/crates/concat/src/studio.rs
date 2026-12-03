@@ -66,6 +66,8 @@ mod backdrop;
 mod beats;
 mod consolidate;
 use consolidate::MergeJob;
+mod bulges;
+use bulges::{BulgeGrip, FxFrame};
 mod masking;
 mod masks;
 use masking::{MaskFrame, MaskGrip};
@@ -597,6 +599,16 @@ pub enum Gesture {
         frame: MaskFrame,
         from: (f64, f64),
     },
+    /// A grip of one of the selected clip's Bulge or Stretch Line effects
+    /// dragged: the effect's id, the effect as the press found it placed in
+    /// the frame, and the press in frame pixels.
+    StageEffect {
+        clip: String,
+        effect: String,
+        grip: BulgeGrip,
+        frame: FxFrame,
+        from: (f64, f64),
+    },
     /// A brush on the stage: the stroke so far, in source fractions for
     /// the command it becomes and in stage fractions for the line drawn
     /// under the pointer meanwhile.
@@ -1114,6 +1126,10 @@ pub struct Studio {
     /// The export sheet's Start and End, in seconds.
     pub export_from: f32,
     pub export_to: f32,
+    /// Where a drag from another application last hovered the lanes: the
+    /// seconds and the pixels down the stack, and when. The window system
+    /// names the files only when they drop; this is where they land.
+    pub external_hover: Option<(f32, f32, std::time::Instant)>,
     pub playing: bool,
     transport: slint::Timer,
     /// Where J, K and L have the transport: its speed and direction.
@@ -1353,6 +1369,14 @@ pub struct Studio {
     /// `masks`. None, or an id the selected clip does not have, is its
     /// first.
     mask_focus: Option<String>,
+    /// Which Bulge of the selected clip has its grips out, by the effect's
+    /// id: where the person is looking, not a fact about the edit. None, or
+    /// an id the clip no longer has, means its newest.
+    fx_focus: Option<String>,
+    /// The clip whose effect grips Escape has put away, by id: they come
+    /// back on a press on one of its dots, a pick in the effects panel or
+    /// a new effect.
+    fx_hidden: Option<String>,
     /// Voice isolation splitting a file, by the parts' folder: whether its
     /// model is still downloading, and how far it has got. One at a time,
     /// like the analyses.
@@ -2991,6 +3015,7 @@ impl Studio {
             export_marks: false,
             export_from: 0.0,
             export_to: 0.0,
+            external_hover: None,
             // ~20px a second: a ten-second cut fits a pane at its default width.
             playing: false,
             transport: slint::Timer::default(),
@@ -3082,6 +3107,8 @@ impl Studio {
             stabilize_retry: HashSet::new(),
             failed_analyses: HashSet::new(),
             mask_focus: None,
+            fx_focus: None,
+            fx_hidden: None,
             enhance_jobs: HashMap::new(),
             enhance_scale: 0.0,
             enhance_strength: concat_host::enhance::DEFAULT_STRENGTH,

@@ -281,6 +281,70 @@ impl Studio {
         }
     }
 
+    /// What the lanes show while something from another application is
+    /// dragged over them: nothing is known of it, so a short placeholder
+    /// clip at the pointer - on the row under it, or on the new row an
+    /// edge would make - that moves with the mouse.
+    pub fn provisional_plan(&self, seconds: f32, y: f32) -> Option<DropPlan> {
+        let lanes = doc_view::lanes(self.doc()).len() as i32;
+        if lanes == 0 {
+            return None;
+        }
+        let start = self
+            .snapped(seconds.max(0.0), 8.0 * self.lanes.seconds_per_pixel, "")
+            .max(0.0);
+        let edge = self.edge_at(y);
+        Some(DropPlan {
+            kind: ClipKind::Video,
+            label: String::new(),
+            media: String::new(),
+            start,
+            duration: 4.0,
+            row: edge.unwrap_or_else(|| self.row_at(y).clamp(0, lanes - 1)),
+            new_row: edge.is_some(),
+            pieces: Vec::new(),
+        })
+    }
+
+    /// Files from another application, now in the bin, laid where the
+    /// drag last hovered: on the row under the pointer, or on a new row at
+    /// an edge, each over what is there.
+    pub fn place_files_at(&mut self, files: Vec<MediaId>, seconds: f32, y: f32) {
+        let lanes = doc_view::lanes(self.doc()).len() as i32;
+        if lanes == 0 || files.is_empty() {
+            return;
+        }
+        let start = doc_view::tick(f64::from(
+            self.snapped(seconds.max(0.0), 8.0 * self.lanes.seconds_per_pixel, "")
+                .max(0.0),
+        ));
+        let command = if let Some(edge) = self.edge_at(y) {
+            let above = if edge < lanes {
+                self.row_track(edge)
+            } else {
+                None
+            };
+            Command::AddClipOnNewLane {
+                media: files,
+                above,
+                start,
+            }
+        } else {
+            let row = self.row_at(y).clamp(0, lanes - 1);
+            let Some(lane) = self.row_track(row).filter(|lane| !self.lane_locked(*lane)) else {
+                return;
+            };
+            Command::AddClipsOverwrite {
+                media: files,
+                lane,
+                start,
+            }
+        };
+        if let Some(id) = self.apply_making(command) {
+            self.selection = vec![id];
+        }
+    }
+
     /// A file dropped between rows: a new row there, and the clip on it.
     fn place_on_new_row(&mut self, plan: &DropPlan) {
         let Some(media) = parse_media(&plan.media) else {
@@ -571,6 +635,10 @@ impl Studio {
 
     /// A catalogue filter or effect, applied to the selected clip's chain.
     pub fn apply_catalogue(&mut self, id: &str, video: bool) {
+        // A new effect is the one the grips go to: a Bulge added now is the
+        // current one, whichever was before.
+        self.fx_focus = None;
+        self.fx_hidden = None;
         let ids = self.edit_targets();
         let Some(first) = ids
             .first()

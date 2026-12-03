@@ -276,6 +276,7 @@ impl Studio {
             | Gesture::TextWidth { .. }
             | Gesture::TextHeight { .. }
             | Gesture::StageMask { .. }
+            | Gesture::StageEffect { .. }
             | Gesture::Paint { .. } => {}
         }
         self.gesture = gesture;
@@ -381,6 +382,7 @@ impl Studio {
             | Gesture::TextWidth { .. }
             | Gesture::TextHeight { .. }
             | Gesture::StageMask { .. }
+            | Gesture::StageEffect { .. }
             | Gesture::Paint { .. }) => {
                 self.echo = Some(echo);
                 self.gesture = other;

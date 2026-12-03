@@ -1,0 +1,13 @@
+[[case]]
+name = "default"
+chain = "volume=4.60,asoftclip=type=tanh,alimiter=limit=0.9:level=false"
+
+[[case]]
+name = "minimum"
+at = "min"
+chain = "volume=1.00,asoftclip=type=tanh,alimiter=limit=0.9:level=false"
+
+[[case]]
+name = "maximum"
+at = "max"
+chain = "volume=10.00,asoftclip=type=tanh,alimiter=limit=0.9:level=false"

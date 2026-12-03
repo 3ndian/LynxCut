@@ -308,6 +308,7 @@ export component Seat inherits Rectangle {
             jump-section: Editor.inspector-jump-section;
             chain-add(audio, id) => { Editor.chain-add(audio, id); }
             chain-toggle(audio, index) => { Editor.chain-toggle(audio, index); }
+            chain-picked(audio, index) => { Editor.chain-picked(audio, index); }
             chain-move-by(audio, index, delta) => { Editor.chain-move-by(audio, index, delta); }
             chain-remove(audio, index) => { Editor.chain-remove(audio, index); }
             chain-set-param(audio, index, key, value) => {

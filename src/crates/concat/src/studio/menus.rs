@@ -380,21 +380,48 @@ pub(super) fn match_commands(source: &Item, copy: ItemId, shift: TickDur) -> Vec
 impl Studio {
     // ── edits from menus and the tray ──
 
-    /// Split at `at`: every selected clip the instant runs through, or every
-    /// clip at all when nothing is selected.
-    pub fn split_at(&mut self, at: f32, only_selected: bool) {
+    /// Split for a right-clicked clip: only that clip, and nothing at all
+    /// when the playhead is not on it.
+    pub fn split_strict(&mut self, at: f32) {
         let at = doc_view::tick(f64::from(at));
         let victims: Vec<ItemId> = doc_view::items(self.doc())
             .into_iter()
             .filter(|(id, item)| {
                 cuts(item, at)
-                    && (!only_selected
-                        || self.selection.is_empty()
-                        || self.selection.contains(&id.to_string()))
+                    && self.selection.contains(&id.to_string())
                     && !self.lane_locked(item.lane)
             })
             .map(|(id, _)| id)
             .collect();
+        if !victims.is_empty() {
+            self.apply(Command::SplitClips { items: victims, at });
+        }
+    }
+
+    /// Split at `at`: every selected clip the instant runs through; with
+    /// none of the selected ones there, or nothing selected, every clip the
+    /// instant runs through, so the key always cuts what is under the playhead.
+    pub fn split_at(&mut self, at: f32, only_selected: bool) {
+        let at = doc_view::tick(f64::from(at));
+        let under: Vec<ItemId> = doc_view::items(self.doc())
+            .into_iter()
+            .filter(|(_, item)| cuts(item, at) && !self.lane_locked(item.lane))
+            .map(|(id, _)| id)
+            .collect();
+        // The selected clips the playhead runs through. When it runs
+        // through none of them - the clip selected is one already scrolled
+        // past - it is what is under the playhead that is meant, so the
+        // key never does nothing while there is something to cut.
+        let chosen: Vec<ItemId> = under
+            .iter()
+            .copied()
+            .filter(|id| self.selection.contains(&id.to_string()))
+            .collect();
+        let victims = if only_selected && !chosen.is_empty() {
+            chosen
+        } else {
+            under
+        };
         if !victims.is_empty() {
             self.apply(Command::SplitClips { items: victims, at });
         }

@@ -233,7 +233,7 @@ impl Studio {
             TrackSize::Auto => {
                 let tallest = doc_view::on_lane(self.doc(), lane)
                     .map(|(_, item)| match self.kind(item) {
-                        Kind::Video | Kind::Image | Kind::Other => LANE_LARGE,
+                        Kind::Video | Kind::Image | Kind::Other => LANE_MEDIUM,
                         Kind::Audio => LANE_MEDIUM,
                         // A title is its name strip alone; a layer has no
                         // picture at all; a shape's name says what it is.
@@ -261,6 +261,16 @@ impl Studio {
 
     pub fn row_at(&self, y: f32) -> i32 {
         row_at(&self.lane_heights(), y)
+    }
+
+    /// Seconds the export will run: the part between Start and End when
+    /// the sheet's switch is on, else the whole timeline.
+    pub fn export_seconds(&self) -> f32 {
+        if self.export_marks {
+            (self.export_to - self.export_from).max(0.0)
+        } else {
+            self.duration()
+        }
     }
 
     /// The part of the timeline an export takes, when the export sheet's

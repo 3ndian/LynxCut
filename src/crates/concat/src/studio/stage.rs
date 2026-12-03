@@ -201,6 +201,10 @@ impl Studio {
                     (item.mask_rx, item.mask_ry) = grips[4];
                     (item.mask_fx, item.mask_fy) = grips[5];
                 }
+                // A Bulge's box, grips and dots, on the one clip selected.
+                if selected && self.selection.len() == 1 {
+                    self.effect_fields(&id, clip, &mut item);
+                }
                 item
             })
             .collect()
@@ -344,6 +348,11 @@ impl Studio {
         }
         let kind = self.kind(&clip);
         let (width, height) = self.output_size();
+        // A grip or dot of a Bulge effect: the effect moves, not the picture.
+        if BulgeGrip::owns(grip) {
+            self.bulge_grip_pressed(&clip, id, grip, x, y);
+            return;
+        }
         // A grip of the mask: the mask is what moves, not the picture.
         if let Some(grip) = MaskGrip::of(grip) {
             let Some(frame) = self.mask_frame(&clip) else {
@@ -726,6 +735,22 @@ impl Studio {
                     }
                 });
             }
+            Gesture::StageEffect {
+                clip,
+                effect,
+                grip,
+                frame,
+                from,
+            } => {
+                let to = (x * f64::from(width), y * f64::from(height));
+                let next = frame.dragged(*grip, *from, to, snap);
+                let start = frame.at();
+                let effect = effect.clone();
+                self.echo_edit(clip, |clip| {
+                    let at = at_playhead(clip, playhead);
+                    bulges::write_changes(clip, &effect, &start, &next, at);
+                });
+            }
             Gesture::StageRotate {
                 clip,
                 rotation,
@@ -772,6 +797,7 @@ impl Studio {
             | Gesture::StageRotate { clip, .. }
             | Gesture::StageStretch { clip, .. }
             | Gesture::StageMask { clip, .. }
+            | Gesture::StageEffect { clip, .. }
             | Gesture::TextWidth { clip, .. }
             | Gesture::TextHeight { clip, .. } => vec![clip],
             Gesture::Paint {
@@ -855,6 +881,24 @@ impl Studio {
                     item,
                     patch: ItemPatch {
                         masks: Some(doc_view::masks_owned(&after.masks)),
+                        ..Default::default()
+                    },
+                });
+            }
+            // A Bulge's grips move its numbers, held or keyed: the effects
+            // carry their own keys, so the list is the whole of it.
+            if after.effects != before.effects {
+                commands.push(Command::UpdateClip {
+                    item,
+                    patch: ItemPatch {
+                        effects: Some(
+                            after
+                                .effects
+                                .iter()
+                                .filter_map(model::Entry::known)
+                                .cloned()
+                                .collect(),
+                        ),
                         ..Default::default()
                     },
                 });

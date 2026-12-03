@@ -1,0 +1,21 @@
+[effect]
+id = "concat.bitcrusher"
+name = "Bitcrusher"
+kind = "audio"
+category = "Tone"
+order = 43
+intensity = "crush"
+aliases = ["bitcrusher", "bit crusher"]
+description = "Coarse, digital grit: fewer bits and a lower sample rate."
+
+[[param]]
+key = "crush"
+label = "Crush"
+min = 0
+max = 100
+default = 50
+step = 1
+unit = "%"
+
+[ffmpeg]
+chain = "acrusher=bits={fixed(16 - crush / 100 * 13, 0)}:samples={fixed(1 + crush / 100 * 29, 0)}:mode=lin:mix=1,alimiter=limit=0.9:level=false"

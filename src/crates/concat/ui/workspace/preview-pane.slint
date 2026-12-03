@@ -564,6 +564,121 @@ component MaskItem inherits Rectangle {
     }
 }
 
+/// The selected clip's current Bulge or Stretch Line over it: its outline,
+/// and its grips - the middle to move it, the right one for a Bulge's width
+/// or a Stretch Line's band, the lower one for a Bulge's height or a
+/// Stretch Line's length, and, for a Bulge only, the corner for both, the
+/// round handle above to turn it and the hollow one inside the left edge to
+/// soften it. A hollow dot stands for each other effect, and for all of them
+/// once Escape has put the grips away; a press on one picks it. Numbered
+/// from 30 and from 100; see `bulges::BulgeGrip`.
+component FxItem inherits Rectangle {
+    in property <StageItemData> item;
+
+    callback grip-pressed(grip: int, x: float, y: float);
+    callback dragged(x: float, y: float, snap: bool);
+    callback released();
+
+    background: transparent;
+
+    if root.item.fx-open: Path {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        viewbox-width: 1000;
+        viewbox-height: 1000;
+        commands: root.item.fx-path;
+        stroke: Theme.stage;
+        stroke-width: 3px;
+    }
+    if root.item.fx-open: Path {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        viewbox-width: 1000;
+        viewbox-height: 1000;
+        commands: root.item.fx-path;
+        stroke: #ffffff;
+        stroke-width: 1.25px;
+    }
+
+    for dot in root.item.fx-dots: Grip {
+        turn: true;
+        at-x: dot.x * root.width;
+        at-y: dot.y * root.height;
+        stage-w: root.width; stage-h: root.height;
+        cursor: MouseCursor.pointer;
+        background: transparent;
+        border-width: 2px;
+        border-color: Theme.accent;
+        pressed(x, y) => { root.grip-pressed(100 + dot.index, x, y); }
+        dragged(x, y, snap) => { root.dragged(x, y, snap); }
+        released => { root.released(); }
+    }
+    if root.item.fx-open: Grip {
+        turn: true;
+        at-x: root.item.fx-cx * root.width;
+        at-y: root.item.fx-cy * root.height;
+        stage-w: root.width; stage-h: root.height;
+        cursor: MouseCursor.move;
+        pressed(x, y) => { root.grip-pressed(30, x, y); }
+        dragged(x, y, snap) => { root.dragged(x, y, snap); }
+        released => { root.released(); }
+    }
+    if root.item.fx-open: Grip {
+        at-x: root.item.fx-wx * root.width;
+        at-y: root.item.fx-wy * root.height;
+        stage-w: root.width; stage-h: root.height;
+        cursor: MouseCursor.ew-resize;
+        pressed(x, y) => { root.grip-pressed(31, x, y); }
+        dragged(x, y, snap) => { root.dragged(x, y, snap); }
+        released => { root.released(); }
+    }
+    if root.item.fx-open: Grip {
+        at-x: root.item.fx-hx * root.width;
+        at-y: root.item.fx-hy * root.height;
+        stage-w: root.width; stage-h: root.height;
+        cursor: MouseCursor.ns-resize;
+        pressed(x, y) => { root.grip-pressed(32, x, y); }
+        dragged(x, y, snap) => { root.dragged(x, y, snap); }
+        released => { root.released(); }
+    }
+    if root.item.fx-open && root.item.fx-kind == 0: Grip {
+        at-x: root.item.fx-kx * root.width;
+        at-y: root.item.fx-ky * root.height;
+        stage-w: root.width; stage-h: root.height;
+        cursor: MouseCursor.nwse-resize;
+        pressed(x, y) => { root.grip-pressed(33, x, y); }
+        dragged(x, y, snap) => { root.dragged(x, y, snap); }
+        released => { root.released(); }
+    }
+    if root.item.fx-open && root.item.fx-kind == 0: Grip {
+        turn: true;
+        at-x: root.item.fx-rx * root.width;
+        at-y: root.item.fx-ry * root.height;
+        stage-w: root.width; stage-h: root.height;
+        cursor: MouseCursor.grab;
+        pressed(x, y) => { root.grip-pressed(34, x, y); }
+        dragged(x, y, snap) => { root.dragged(x, y, snap); }
+        released => { root.released(); }
+    }
+    if root.item.fx-open && root.item.fx-kind == 0: Grip {
+        turn: true;
+        at-x: root.item.fx-sx * root.width;
+        at-y: root.item.fx-sy * root.height;
+        stage-w: root.width; stage-h: root.height;
+        cursor: MouseCursor.ew-resize;
+        background: transparent;
+        border-width: 2px;
+        border-color: Theme.accent;
+        pressed(x, y) => { root.grip-pressed(35, x, y); }
+        dragged(x, y, snap) => { root.dragged(x, y, snap); }
+        released => { root.released(); }
+    }
+}
+
 /// One snap line, dashed by hand: Slint's Path strokes have no dash pattern,
 /// so the line is a run of short rectangles along the axis it marks. Thin and
 /// in the accent, the same as the box it is guiding.
@@ -718,6 +833,17 @@ component StageOverlay inherits Rectangle {
         }
         // Over the clip's own box, so a mask grip on its edge wins.
         if entry.selected && entry.mask >= 0 && !root.painting && !root.picking: MaskItem {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            item: entry;
+            grip-pressed(grip, x, y) => { root.grip-pressed(entry.id, grip, x, y); }
+            dragged(x, y, snap) => { root.dragged(x, y, snap); }
+            released => { root.released(); }
+        }
+        // Over the mask's, so a Bulge's grip wins where they meet.
+        if entry.selected && entry.fx && !root.painting && !root.picking: FxItem {
             x: 0;
             y: 0;
             width: parent.width;

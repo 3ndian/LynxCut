@@ -1,0 +1,13 @@
+[[case]]
+name = "default"
+chain = "acrusher=bits=10:samples=16:mode=lin:mix=1,alimiter=limit=0.9:level=false"
+
+[[case]]
+name = "minimum"
+at = "min"
+chain = "acrusher=bits=16:samples=1:mode=lin:mix=1,alimiter=limit=0.9:level=false"
+
+[[case]]
+name = "maximum"
+at = "max"
+chain = "acrusher=bits=3:samples=30:mode=lin:mix=1,alimiter=limit=0.9:level=false"

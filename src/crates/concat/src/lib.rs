@@ -1412,6 +1412,14 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                                       y: f32| {
         let row = state.row_at(y);
         state.drop = state.plan(payload.as_str(), seconds, row, y);
+        // A drag from another application carries nothing this window can
+        // read: remember where it is, show a placeholder, and let the
+        // files' arrival put them there.
+        if state.drop.is_none() && payload.is_empty() {
+            log::debug!("drag from outside over the lanes: {seconds:.2} s, {y:.0} px");
+            state.external_hover = Some((seconds, y, std::time::Instant::now()));
+            state.drop = state.provisional_plan(seconds, y);
+        }
     }));
     editor.on_dropped(on_window!(|state,
                                   payload: SharedString,
@@ -1421,6 +1429,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         let row = state.row_at(y);
         if let Some(plan) = state.plan(payload.as_str(), seconds, row, y) {
             state.place(&plan);
+        } else if payload.is_empty() {
+            log::debug!("drop from outside on the lanes: {seconds:.2} s, {y:.0} px");
+            state.external_hover = Some((seconds, y, std::time::Instant::now()));
         }
     }));
     editor.on_band_selected(on_lanes!(
@@ -1656,6 +1667,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     }));
     editor.on_chain_toggle(on_window!(|state, audio: bool, index: i32| {
         state.chain_toggle(audio, index);
+    }));
+    editor.on_chain_picked(on_window!(|state, audio: bool, index: i32| {
+        state.chain_picked(audio, index);
     }));
     editor.on_chain_move_by(on_window!(|state, audio: bool, index: i32, delta: i32| {
         state.chain_move(audio, index, delta);
@@ -2078,6 +2092,18 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                 handled = true;
                 shell.studio.borrow().publish(&app, &shell.models);
                 return;
+            }
+            // Then it puts the selected clip's effect grips away.
+            if chord == "escape" && !typing(&app) {
+                let hid = {
+                    let mut state = shell.studio.borrow_mut();
+                    !state.sheet_open() && state.hide_fx_handles()
+                };
+                if hid {
+                    handled = true;
+                    shell.studio.borrow().publish(&app, &shell.models);
+                    return;
+                }
             }
             if on_start {
                 // The launch screen has no project to act on. Capture

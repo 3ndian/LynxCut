@@ -1,0 +1,21 @@
+[effect]
+id = "concat.overdrive"
+name = "Overdrive"
+kind = "audio"
+category = "Tone"
+order = 44
+intensity = "drive"
+aliases = ["overdrive"]
+description = "A warm, gritty crunch, like an amp turned up."
+
+[[param]]
+key = "drive"
+label = "Drive"
+min = 0
+max = 100
+default = 40
+step = 1
+unit = "%"
+
+[ffmpeg]
+chain = "volume={fixed(1 + drive / 100 * 9, 2)},asoftclip=type=tanh,alimiter=limit=0.9:level=false"
