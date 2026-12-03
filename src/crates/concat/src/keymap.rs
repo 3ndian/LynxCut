@@ -169,6 +169,20 @@ pub const ACTIONS: &[Action] = &[
         id: "shuttle-forward",
         defaults: &["l"],
     },
+    // The marks: where the part to export begins and ends, on the keys
+    // every editor uses; Alt+X lets go of both.
+    Action {
+        id: "mark-in",
+        defaults: &["i"],
+    },
+    Action {
+        id: "mark-out",
+        defaults: &["o"],
+    },
+    Action {
+        id: "clear-marks",
+        defaults: &["alt+x"],
+    },
     Action {
         id: "start",
         defaults: &["home"],
@@ -238,6 +252,9 @@ pub fn name(id: &str) -> String {
         "shuttle-back" => i18n::t("shortcuts.shuttleBack"),
         "shuttle-stop" => i18n::t("shortcuts.shuttleStop"),
         "shuttle-forward" => i18n::t("shortcuts.shuttleForward"),
+        "mark-in" => i18n::t("shortcuts.markIn"),
+        "mark-out" => i18n::t("shortcuts.markOut"),
+        "clear-marks" => i18n::t("shortcuts.clearMarks"),
         "start" => i18n::t("common.goToStart"),
         "end" => i18n::t("common.goToEnd"),
         "step-back" => i18n::t("shortcuts.stepBack"),

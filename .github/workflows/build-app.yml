@@ -332,8 +332,11 @@ jobs:
       # per cent slower on the platform with the fewest users. Every other
       # target keeps the profile as Cargo.toml writes it. Set before the
       # cache step, so these are part of its key (CARGO is in env-vars).
-      - name: Thin LTO (Intel macOS)
-        if: matrix.platform == 'macos' && matrix.arch == 'x86_64'
+      # LynxCut: the same thin-LTO build for Apple silicon too. The fat-LTO
+      # step is one thread and cannot be cached, which made every rebuild
+      # take about an hour whatever had changed; thin LTO runs in parallel.
+      - name: Thin LTO (macOS)
+        if: matrix.platform == 'macos'
         run: |
           {
             echo "CARGO_PROFILE_APP_LTO=thin"

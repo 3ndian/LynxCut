@@ -32,6 +32,8 @@ Pressing the other direction's key slows one step before it turns around. Up to 
 | `Q` | Delete left: cut the clip from its start up to the playhead |
 | `W` | Delete right: cut the clip from the playhead to its end |
 | `F` | Freeze frame at the playhead |
+| `I` / `O` | Mark In / Mark Out at the playhead: the part of the timeline an export takes |
+| `Alt` + `X` | Clear both marks |
 | `Delete` / `Backspace` | Delete selection |
 | `Shift` + `Delete` / `Backspace` | Ripple delete (close the gap) |
 | `Ctrl` + `Z` | Undo |
@@ -43,6 +45,8 @@ Pressing the other direction's key slows one step before it turns around. Up to 
 | `N` | Toggle snapping |
 | `M` | Mute / unmute the selected clip |
 | `S` | Toggle preview axis overlay |
+
+The Export sheet has an **Only part of the timeline** switch with **Start** and **End** times under it. They open on the In and Out marks when any are set (and the switch is on), otherwise on the whole timeline, and either can be typed over (`1:15`, `1:15.5` or `75`): the file is the part between them, exactly as it plays there. The marks show on the ruler as flags with the part shaded, are not saved with the project, and go when it is closed. Dragging a rectangle over empty timeline selects each clip as the rectangle touches it, and lets it go again if the rectangle moves back.
 
 `Q` and `W` cut the selected clips the playhead is over, as one undo step; with nothing selected they cut the one clip under the playhead, and ask you to select one when there are several. On a magnetic timeline the gap closes up, and after `Q` the playhead lands on the frame it was showing. Both are also in a clip's right-click menu, which is the **More** menu on a phone.
 

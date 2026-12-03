@@ -745,7 +745,16 @@ pub struct DropPlan {
     pub media: String,
     pub start: f32,
     pub duration: f32,
+    /// The row it lands on - or, with `new_row`, the edge it lands at: 0 is
+    /// above the top row, one past the last is under the bottom one.
     pub row: i32,
+    /// Dropped between two rows (or past either end): the clip gets a new
+    /// row of its own there, as in Resolve.
+    pub new_row: bool,
+    /// With several files dragged together: where each clip ends, in
+    /// seconds from `start`, so the ghost can show them back to back.
+    /// Empty for one.
+    pub pieces: Vec<f32>,
 }
 
 /// Every model the window is handed, kept for its lifetime rather than
@@ -1095,6 +1104,16 @@ pub struct Studio {
     /// The media bin had the last press: Ctrl+A selects its cards (#696).
     pub media_focused: bool,
     pub playhead: f32,
+    /// The In and Out marks (I and O), in seconds on the timeline. Not
+    /// saved with the project: they are for the next export.
+    pub mark_in: Option<f32>,
+    pub mark_out: Option<f32>,
+    /// An export takes only the part between Start and End; the export
+    /// sheet's switch.
+    pub export_marks: bool,
+    /// The export sheet's Start and End, in seconds.
+    pub export_from: f32,
+    pub export_to: f32,
     pub playing: bool,
     transport: slint::Timer,
     /// Where J, K and L have the transport: its speed and direction.
@@ -1949,6 +1968,7 @@ fn command_kind(command: &Command) -> &'static str {
         Command::Batch { .. } => "Several edits",
         Command::AddClip { .. }
         | Command::AddClipAtFirstFree { .. }
+        | Command::AddClipOnNewLane { .. }
         | Command::AddClipsInSequence { .. } => "Add to timeline",
         Command::AddTextClip { .. } => "Add text",
         Command::AddShapeClip { .. } => "Add shape",
@@ -2131,6 +2151,7 @@ fn command_words(command: &Command) -> String {
             format!("{kind} at {:.2} s{how}", secs(start))
         }
         Command::AddClipAtFirstFree { start, .. }
+        | Command::AddClipOnNewLane { start, .. }
         | Command::AddTextClip { start, .. }
         | Command::AddShapeClip { start, .. } => format!("{kind} at {:.2} s", secs(start)),
         Command::AddClipsInSequence { media, start, .. } => {
@@ -2961,6 +2982,11 @@ impl Studio {
             selection: Vec::new(),
             media_focused: false,
             playhead: 0.0,
+            mark_in: None,
+            mark_out: None,
+            export_marks: false,
+            export_from: 0.0,
+            export_to: 0.0,
             // ~20px a second: a ten-second cut fits a pane at its default width.
             playing: false,
             transport: slint::Timer::default(),

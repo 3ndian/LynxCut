@@ -381,7 +381,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                     } else if to_library {
                         studio.handle(Msg::Sounds(SoundsMsg::Import(paths)));
                     } else {
-                        studio.handle(Msg::Media(MediaMsg::Import(paths)));
+                        studio.handle(Msg::Media(MediaMsg::Dropped(paths)));
                     }
                 }
                 shell.studio.borrow_mut().refresh_art();
@@ -1411,7 +1411,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                                       seconds: f32,
                                       y: f32| {
         let row = state.row_at(y);
-        state.drop = state.plan(payload.as_str(), seconds, row);
+        state.drop = state.plan(payload.as_str(), seconds, row, y);
     }));
     editor.on_dropped(on_window!(|state,
                                   payload: SharedString,
@@ -1419,7 +1419,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                                   y: f32| {
         state.drop = None;
         let row = state.row_at(y);
-        if let Some(plan) = state.plan(payload.as_str(), seconds, row) {
+        if let Some(plan) = state.plan(payload.as_str(), seconds, row, y) {
             state.place(&plan);
         }
     }));
@@ -2425,6 +2425,19 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     app.on_settings_log_level_changed(on_window!(|state, index: i32| {
         state.handle(Msg::Settings(SettingsMsg::LogLevelChanged(index)));
     }));
+    // The export sheet's switch for taking a part, and its Start and End.
+    app.global::<Marks>()
+        .on_range_changed(on_window!(|state, on: bool| {
+            state.export_marks = on;
+        }));
+    app.global::<Marks>()
+        .on_from_edited(on_window!(|state, text: SharedString| {
+            state.export_from_typed(text.as_str());
+        }));
+    app.global::<Marks>()
+        .on_to_edited(on_window!(|state, text: SharedString| {
+            state.export_to_typed(text.as_str());
+        }));
     // About's "Copy recent log": the report and the end of this run's log,
     // gathered at the press so it holds what the app has just written.
     app.on_settings_refresh_log_tail(|| {
