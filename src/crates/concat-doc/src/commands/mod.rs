@@ -393,6 +393,17 @@ pub enum Command {
         /// Where; below zero is zero.
         start: Tick,
     },
+    /// `addClipsOverwrite`: files laid end to end from `start` on a lane,
+    /// each taking the place of whatever is there: clips under it are
+    /// removed, cut back to it, or cut in two around it.
+    AddClipsOverwrite {
+        /// The files, in order.
+        media: Vec<MediaId>,
+        /// The lane.
+        lane: LaneId,
+        /// Where; below zero is zero.
+        start: Tick,
+    },
     /// `addClipsInSequence`: several files end to end. On a lane named,
     /// each lands as [`Command::AddClip`] lands one; with none, the run
     /// goes on the lowest lane free for all of it, or a new one on top.
@@ -636,6 +647,13 @@ pub enum Command {
     /// `moveClips`: a drag of a selection, as one edit.
     MoveClips {
         /// Where each goes.
+        moves: Vec<ClipMove>,
+    },
+    /// `moveClipsOverwrite`: as `moveClips`, but a clip landing on others
+    /// takes their place instead of going to another lane: what is under
+    /// it is removed, cut back to it, or cut in two around it.
+    MoveClipsOverwrite {
+        /// The clips and where each goes.
         moves: Vec<ClipMove>,
     },
     /// `moveClipsToNewTrack`: clips onto a lane made for them, on top or
@@ -955,7 +973,7 @@ impl Command {
             Command::AddClip { .. }
             | Command::AddClipAtFirstFree { .. }
             | Command::AddClipOnNewLane { .. } => "Add clip",
-            Command::AddClipsInSequence { .. } => "Add clips",
+            Command::AddClipsInSequence { .. } | Command::AddClipsOverwrite { .. } => "Add clips",
             Command::AddTextClip { .. } => "Add title",
             Command::AddShapeClip { .. } => "Add shape",
             Command::AddLayerClip { .. } => "Add layer",
@@ -975,7 +993,9 @@ impl Command {
             Command::SetClipStabilize { .. } => "Stabilize",
             Command::SetClipVoice { .. } => "Isolate voice",
             Command::AddCutoutStroke { .. } => "Brush cutout",
-            Command::MoveClips { .. } | Command::MoveClipsToNewTrack { .. } => "Move clips",
+            Command::MoveClips { .. }
+            | Command::MoveClipsOverwrite { .. }
+            | Command::MoveClipsToNewTrack { .. } => "Move clips",
             Command::TrimClip { .. } => "Trim clip",
             Command::SplitClips { .. } => "Split clip",
             Command::DuplicateClips { .. } => "Duplicate",
@@ -1234,6 +1254,11 @@ impl Ed<'_> {
                 self.created_item(id);
                 Ok(())
             }
+            C::AddClipsOverwrite { media, lane, start } => {
+                let id = self.add_clips_overwrite(media, *lane, *start)?;
+                self.created_item(id);
+                Ok(())
+            }
             C::AddClipsInSequence {
                 media,
                 start,
@@ -1343,6 +1368,7 @@ impl Ed<'_> {
             C::SetClipVoice { item, voice } => self.set_voice(*item, voice.as_ref()),
             C::AddCutoutStroke { item, stroke } => self.add_stroke(*item, stroke),
             C::MoveClips { moves } => self.move_clips(moves),
+            C::MoveClipsOverwrite { moves } => self.move_clips_overwrite(moves),
             C::MoveClipsToNewTrack { moves, bottom } => self.move_to_new_lane(moves, *bottom),
             C::TrimClip {
                 item,

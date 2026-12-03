@@ -276,6 +276,95 @@ impl Ed<'_> {
         Ok(())
     }
 
+    /// `moveClipsOverwrite`: each clip to its place, over whatever is
+    /// there; the clips moved together never cut one another.
+    pub(crate) fn move_clips_overwrite(&mut self, moves: &[ClipMove]) -> Result<(), CommandError> {
+        let moving: Vec<ItemId> = moves.iter().map(|step| step.item).collect();
+        let mut landing = Vec::new();
+        for step in moves {
+            let Some(item) = self.d.items.get(step.item).cloned() else {
+                continue;
+            };
+            let home = self.sequence_of(item.lane)?;
+            let lane = step
+                .lane
+                .filter(|lane| self.d.lanes.get(*lane).is_some_and(|l| l.sequence == home))
+                .unwrap_or(item.lane);
+            landing.push((step.item, lane, floor_zero(step.start), item.len));
+        }
+        for (_, lane, start, len) in &landing {
+            self.clear_span(*lane, *start, *start + *len, &moving)?;
+        }
+        for (id, lane, start, _) in landing {
+            self.update(id, |item| {
+                item.lane = lane;
+                item.start = start;
+            })?;
+        }
+        Ok(())
+    }
+
+    /// `addClipsOverwrite`.
+    pub(crate) fn add_clips_overwrite(
+        &mut self,
+        media: &[MediaId],
+        lane: LaneId,
+        start: Tick,
+    ) -> Result<ItemId, CommandError> {
+        self.sequence_of(lane)?;
+        let mut at = floor_zero(start);
+        let mut last = None;
+        for file in media {
+            let item = self.cut(*file, lane, at)?;
+            let end = at + item.len;
+            self.clear_span(lane, at, end, &[])?;
+            last = Some(self.insert_item(item)?);
+            at = end;
+        }
+        last.ok_or_else(|| CommandError::Refused("There is nothing to place.".to_owned()))
+    }
+
+    /// Takes a span of a lane away from what is on it: a clip inside the
+    /// span goes, one over an edge is cut back to the span, and one that
+    /// holds the whole span is cut in two with the span's part gone. What
+    /// `except` names is left as it is.
+    pub(crate) fn clear_span(
+        &mut self,
+        lane: LaneId,
+        from: Tick,
+        to: Tick,
+        except: &[ItemId],
+    ) -> Result<(), CommandError> {
+        let hits: Vec<ItemId> = self
+            .d
+            .items
+            .index()
+            .overlapping(lane, from, to)
+            .into_iter()
+            .filter(|(id, _, _)| !except.contains(id))
+            .map(|(id, _, _)| id)
+            .collect();
+        for id in hits {
+            let Some(item) = self.d.items.get(id).cloned() else {
+                continue;
+            };
+            let end = item.start + item.len;
+            if end > to {
+                self.split_one(id, to, TickDur::ZERO)?;
+            }
+            let middle = if item.start < from {
+                match self.split_one(id, from, TickDur::ZERO)? {
+                    Some(tail) => tail,
+                    None => continue,
+                }
+            } else {
+                id
+            };
+            self.remove_clips(&[middle], false)?;
+        }
+        Ok(())
+    }
+
     /// `moveClipsToNewTrack`.
     pub(crate) fn move_to_new_lane(
         &mut self,

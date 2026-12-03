@@ -263,20 +263,15 @@ impl Studio {
             })
         } else if let Some(media) = self.dragged_selection(&plan.media) {
             // A card dragged out of a selection in the bin brings the whole
-            // selection, laid end to end from the drop, in the bin's order.
+            // selection, laid end to end from the drop, in the bin's order,
+            // each over what is there.
             // Only the dragged card used to land (reported on Reddit).
-            self.apply_making(Command::AddClipsInSequence {
-                media,
-                start,
-                lane: Some(lane),
-                ripple: true,
-            })
+            self.apply_making(Command::AddClipsOverwrite { media, lane, start })
         } else if let Some(media) = doc_view::parse::<MediaId>(&plan.media) {
-            self.apply_making(Command::AddClip {
-                media,
+            self.apply_making(Command::AddClipsOverwrite {
+                media: vec![media],
                 lane,
                 start,
-                ripple: true,
             })
         } else {
             None
@@ -316,13 +311,19 @@ impl Studio {
     /// count of rows under the bottom one.
     pub fn edge_at(&self, y: f32) -> Option<i32> {
         let heights = self.lane_heights();
-        // Half the band either side of a seam, in pixels. Narrow enough
-        // that the rest of a row is still a drop onto that row.
+        // Half the band either side of a seam, in pixels: at most six, and
+        // never more than a quarter of the shorter row beside the seam, so
+        // a small row keeps most of itself as a drop onto that row.
         const NEAR: f32 = 6.0;
         let mut seam = 0.0_f32;
         for (edge, height) in std::iter::once(0.0).chain(heights.iter().copied()).enumerate() {
             seam += height;
-            if (y - seam).abs() <= NEAR {
+            let shorter = [edge.checked_sub(1), Some(edge)]
+                .into_iter()
+                .flatten()
+                .filter_map(|row| heights.get(row).copied())
+                .fold(f32::MAX, f32::min);
+            if (y - seam).abs() <= NEAR.min(shorter * 0.25) {
                 return Some(edge as i32);
             }
         }

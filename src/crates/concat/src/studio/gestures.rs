@@ -190,7 +190,7 @@ impl Studio {
                     .collect();
                 let ids: Vec<ItemId> = before.iter().map(|(id, _)| *id).collect();
                 let command =
-                    doc_view::sweep_strays(&self.document, Command::MoveClips { moves }, &ids);
+                    doc_view::sweep_strays(&self.document, Command::MoveClipsOverwrite { moves }, &ids);
                 // The echo shows where the clips will land by the
                 // document's own rule, or back where they started when it
                 // would refuse the move.
@@ -309,7 +309,7 @@ impl Studio {
                 if moved_any(&moves, |id| doc_view::item(self.committed(), id)) {
                     let ids: Vec<ItemId> = moves.iter().map(|wanted| wanted.item).collect();
                     let command =
-                        doc_view::sweep_strays(&self.document, Command::MoveClips { moves }, &ids);
+                        doc_view::sweep_strays(&self.document, Command::MoveClipsOverwrite { moves }, &ids);
                     self.apply(command);
                 }
             }

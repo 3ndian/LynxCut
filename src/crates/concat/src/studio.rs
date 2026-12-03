@@ -1969,6 +1969,7 @@ fn command_kind(command: &Command) -> &'static str {
         Command::AddClip { .. }
         | Command::AddClipAtFirstFree { .. }
         | Command::AddClipOnNewLane { .. }
+        | Command::AddClipsOverwrite { .. }
         | Command::AddClipsInSequence { .. } => "Add to timeline",
         Command::AddTextClip { .. } => "Add text",
         Command::AddShapeClip { .. } => "Add shape",
@@ -1997,7 +1998,7 @@ fn command_kind(command: &Command) -> &'static str {
         Command::SetClipVoice { voice: Some(_), .. } => "Voice isolation",
         Command::SetClipVoice { .. } => "Voice isolation off",
         Command::AddCutoutStroke { .. } => "Smart brush stroke",
-        Command::MoveClips { .. } => "Move",
+        Command::MoveClips { .. } | Command::MoveClipsOverwrite { .. } => "Move",
         Command::MoveClipsToNewTrack { .. } => "Move to a new lane",
         Command::TrimClip { .. } => "Trim",
         Command::SplitClips { .. } => "Split",
@@ -2154,7 +2155,8 @@ fn command_words(command: &Command) -> String {
         | Command::AddClipOnNewLane { start, .. }
         | Command::AddTextClip { start, .. }
         | Command::AddShapeClip { start, .. } => format!("{kind} at {:.2} s", secs(start)),
-        Command::AddClipsInSequence { media, start, .. } => {
+        Command::AddClipsInSequence { media, start, .. }
+        | Command::AddClipsOverwrite { media, start, .. } => {
             format!("{kind} {} at {:.2} s", clips_of(media.len()), secs(start))
         }
         Command::AddLayerClip { start, package, .. }
@@ -2174,7 +2176,9 @@ fn command_words(command: &Command) -> String {
         | Command::ClearMaskKey { at, .. } => {
             format!("{kind} {:.2} s into the clip's content", secs(at))
         }
-        Command::MoveClips { moves } | Command::MoveClipsToNewTrack { moves, .. } => {
+        Command::MoveClips { moves }
+        | Command::MoveClipsOverwrite { moves }
+        | Command::MoveClipsToNewTrack { moves, .. } => {
             format!("{kind} {}", clips_of(moves.len()))
         }
         Command::TrimClip {

@@ -2337,6 +2337,121 @@ fn at_bottom(h: &Hist, lane: LaneId) -> bool {
     lanes(h).first() == Some(&lane)
 }
 
+fn spans_on(h: &Hist, lane: LaneId) -> Vec<(Tick, Tick)> {
+    let mut spans: Vec<(Tick, Tick)> = m(h)
+        .items
+        .index()
+        .on_lane(lane)
+        .map(|(_, start, end)| (start, end))
+        .collect();
+    spans.sort();
+    spans
+}
+
+#[test]
+fn a_clip_dropped_over_others_takes_their_place() {
+    let mut h = project();
+    let a = add_media(&mut h, video("a", 2.0));
+    let one = add_media(&mut h, video("one", 1.0));
+    let first = exec(
+        &mut h,
+        Command::AddClipAtFirstFree {
+            media: a,
+            start: Tick::ZERO,
+        },
+    );
+    let first: ItemId = created(&first);
+    let lane = item(&h, first).lane;
+    exec(
+        &mut h,
+        Command::AddClipAtFirstFree {
+            media: a,
+            start: secs(2.0),
+        },
+    );
+    // Over the end of the first and the start of the second.
+    exec(
+        &mut h,
+        Command::AddClipsOverwrite {
+            media: vec![a],
+            lane,
+            start: secs(1.0),
+        },
+    );
+    assert_eq!(
+        spans_on(&h, lane),
+        vec![
+            (Tick::ZERO, secs(1.0)),
+            (secs(1.0), secs(3.0)),
+            (secs(3.0), secs(4.0)),
+        ],
+        "the first cut back, the second cut back, the new one between"
+    );
+    // Into the middle of the new clip: it is cut in two around it.
+    exec(
+        &mut h,
+        Command::AddClipsOverwrite {
+            media: vec![one],
+            lane,
+            start: secs(1.5),
+        },
+    );
+    assert_eq!(
+        spans_on(&h, lane),
+        vec![
+            (Tick::ZERO, secs(1.0)),
+            (secs(1.0), secs(1.5)),
+            (secs(1.5), secs(2.5)),
+            (secs(2.5), secs(3.0)),
+            (secs(3.0), secs(4.0)),
+        ]
+    );
+    assert_eq!(lanes(&h).len(), 1, "no lane was made for it");
+}
+
+#[test]
+fn a_clip_moved_over_others_takes_their_place() {
+    let mut h = project();
+    let a = add_media(&mut h, video("a", 2.0));
+    let one = add_media(&mut h, video("one", 1.0));
+    let long = created::<ItemId>(&exec(
+        &mut h,
+        Command::AddClipAtFirstFree {
+            media: a,
+            start: Tick::ZERO,
+        },
+    ));
+    let lane = item(&h, long).lane;
+    let short = created::<ItemId>(&exec(
+        &mut h,
+        Command::AddClipAtFirstFree {
+            media: one,
+            start: secs(5.0),
+        },
+    ));
+    exec(
+        &mut h,
+        Command::MoveClipsOverwrite {
+            moves: vec![ClipMove {
+                item: short,
+                start: secs(0.5),
+                lane: Some(lane),
+            }],
+        },
+    );
+    assert_eq!(
+        spans_on(&h, lane),
+        vec![
+            (Tick::ZERO, secs(0.5)),
+            (secs(0.5), secs(1.5)),
+            (secs(1.5), secs(2.0)),
+        ],
+        "the long clip is cut in two around the moved one"
+    );
+    assert_eq!(item(&h, short).start, secs(0.5));
+    assert_eq!(lanes(&h).len(), 1);
+}
+
 #[test]
 fn a_batch_is_one_step() {
     let mut h = project();
