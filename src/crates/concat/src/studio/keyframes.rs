@@ -1103,6 +1103,8 @@ impl Studio {
                         unit: param.unit.as_str().into(),
                         min: param.min as f32,
                         max: param.max as f32,
+                slider_min: param.slider_min.unwrap_or(param.min) as f32,
+                slider_max: param.slider_max.unwrap_or(param.max) as f32,
                         step: step as f32,
                         default_value: param.default as f32,
                         value: value as f32,

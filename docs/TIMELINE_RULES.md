@@ -554,3 +554,34 @@ Left out on purpose or not reached:
   a press on the preview that misses them does not move the picture. Escape
   puts the grips away (then it drags as before). Owner's other idea, undo
   bringing the grips back after a stray move, is not needed then.
+
+## Patch 40 notes
+
+- **B20 (Built, unverified).** A manifest param may give `slider_min` and
+  `slider_max`, narrower than `min` and `max`: the slider covers the narrow
+  run, and the number (typed, scrubbed or nudged) can go the whole way. The
+  Bulge's Strength: slider -100 to 100, number -300 to 500. Only the effect
+  rows (the Rail ones) take it; other rows use the full range.
+- **N1 (Built, unverified).** In every number field, Shift with Left or Right
+  steps the number ten steps, as Shift with Up or Down does.
+- **B21 (Built, unverified).** The diagonal and side grips' cursors follow
+  the way the box is turned: the cursor is the one nearest the line from the
+  box's middle to the grip. (They were fixed to the unturned box.)
+
+## To do: numbers that go past the slider (owner, 2026-12-04)
+
+The Bulge's Strength now has a slider of -100 to 100 and a number of -300 to
+500 (B20). Do the same for other effects, in a reasonable way:
+- Go through the effect packages and, for each slider where more would be
+  useful (blur size, glow, zoom, shake, speed, volume gain and the like), give it
+  a wider `min`/`max` and a narrower `slider_min`/`slider_max`; keep the
+  slider the range most people use, and the default inside it.
+- Not every control: skip ones where past the slider means nothing (a
+  percentage of 100, an angle that wraps, an opacity).
+- Keep the keyframe graph and the preset values inside the wide range.
+- Show when the number is past the slider (the slider's chip sits at the end
+  and the number reads on, perhaps with the track's end lit differently), so
+  it is clear why the slider is not moving.
+- Make the Adjust panel and the clip's Layer fields (scale, volume) follow the
+  same rule where it fits.
+- A check in the manifest loader that the slider range lies inside min and max.

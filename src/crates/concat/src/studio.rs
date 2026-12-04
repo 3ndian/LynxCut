@@ -2472,6 +2472,8 @@ fn adjust_rows(chain: &[&Effect], at: Option<Tick>) -> Vec<AppliedParamData> {
                 unit: param.unit.as_str().into(),
                 min: param.min as f32,
                 max: param.max as f32,
+                slider_min: param.slider_min.unwrap_or(param.min) as f32,
+                slider_max: param.slider_max.unwrap_or(param.max) as f32,
                 step: if param.step > 0.0 {
                     param.step as f32
                 } else {
@@ -2639,6 +2641,8 @@ fn chain_rows(chain: &[&Effect]) -> (Vec<AppliedEntryData>, Vec<AppliedParamData
                 unit: "%".into(),
                 min: 0.0,
                 max: 100.0,
+                slider_min: 0.0,
+                slider_max: 100.0,
                 step: 1.0,
                 default_value: 100.0,
                 value: doc_view::param_or(entry, concat_effects::catalogue::INTENSITY, 100.0)
@@ -2672,6 +2676,8 @@ fn chain_rows(chain: &[&Effect]) -> (Vec<AppliedEntryData>, Vec<AppliedParamData
                 unit: param.unit.as_str().into(),
                 min: param.min as f32,
                 max: param.max as f32,
+                slider_min: param.slider_min.unwrap_or(param.min) as f32,
+                slider_max: param.slider_max.unwrap_or(param.max) as f32,
                 step: step as f32,
                 default_value: param.default as f32,
                 value: doc_view::param_or(entry, &param.key, param.default) as f32,

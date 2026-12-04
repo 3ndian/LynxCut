@@ -395,6 +395,9 @@ export component Param inherits VerticalLayout {
     in-out property <float> value;
     in property <float> minimum;
     in property <float> maximum;
+    /// The slider's own run, when it is not the number's.
+    in property <float> rail-minimum: root.minimum;
+    in property <float> rail-maximum: root.maximum;
     in property <float> step: 1;
     in property <float> default-value: root.minimum;
     in property <ParamFormat> fmt;
@@ -506,8 +509,8 @@ export component Param inherits VerticalLayout {
         Rail {
             horizontal-stretch: 1;
             value <=> root.value;
-            minimum: root.minimum;
-            maximum: root.maximum;
+            minimum: root.rail-minimum;
+            maximum: root.rail-maximum;
             step: root.step;
             default-value: root.default-value;
             enabled: root.enabled;

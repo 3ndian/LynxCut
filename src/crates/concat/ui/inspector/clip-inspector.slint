@@ -146,6 +146,10 @@ export struct AppliedParamData {
     unit: string,
     min: float,
     max: float,
+    /// What the slider covers: the same as min and max unless the manifest
+    /// gives a narrower run, the number's own going further.
+    slider-min: float,
+    slider-max: float,
     step: float,
     default-value: float,
     value: float,
@@ -548,6 +552,8 @@ export component PresetStack inherits VerticalLayout {
                                 value: p.value;
                                 minimum: p.min;
                                 maximum: p.max;
+                                rail-minimum: p.slider-min;
+                                rail-maximum: p.slider-max;
                                 step: p.step;
                                 default-value: p.default-value;
                                 fmt: p.fmt;

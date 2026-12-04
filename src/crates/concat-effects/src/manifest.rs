@@ -246,6 +246,12 @@ pub struct Param {
     /// Whether the control can carry keyframes.
     #[serde(default)]
     pub animate: bool,
+    /// The range the slider covers, when it is narrower than `min` to `max`:
+    /// the number beside it (typed, dragged or nudged) can go the whole way.
+    #[serde(default)]
+    pub slider_min: Option<f64>,
+    #[serde(default)]
+    pub slider_max: Option<f64>,
     /// For `enum`: the values the document may hold.
     #[serde(default)]
     pub values: Vec<f64>,

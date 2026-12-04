@@ -596,6 +596,19 @@ component FxItem inherits Rectangle {
 
     background: transparent;
 
+    /// The resize cursor along the line from the box's middle to the grip at
+    /// (`gx`, `gy`), in the frame's fractions: the way the box turns, the
+    /// cursor turns, to the nearest of the four there are.
+    pure function cursor-at(gx: float, gy: float) -> MouseCursor {
+        let dx = (gx - root.item.fx-cx) * root.width / 1px;
+        let dy = (gy - root.item.fx-cy) * root.height / 1px;
+        let step = Math.mod(Math.round(Math.atan2(dy, dx) / 1deg / 45) + 8, 4);
+        return step == 0 ? MouseCursor.ew-resize
+            : step == 1 ? MouseCursor.nwse-resize
+            : step == 2 ? MouseCursor.ns-resize
+            : MouseCursor.nesw-resize;
+    }
+
     if root.item.fx-open: Path {
         x: 0;
         y: 0;
@@ -643,7 +656,7 @@ component FxItem inherits Rectangle {
         at-y: root.item.fx-m0.y * root.height;
         stage-w: root.width; stage-h: root.height;
         opacity: root.seen(37);
-        cursor: MouseCursor.ew-resize;
+        cursor: root.item.fx-kind == 0 ? root.cursor-at(root.item.fx-m0.x,root.item.fx-m0.y) : MouseCursor.ew-resize;
         pressed(x, y) => { root.held = 37; root.grip-pressed(37, x, y); }
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
         released => { root.held = 0; root.released(); }
@@ -653,7 +666,7 @@ component FxItem inherits Rectangle {
         at-y: root.item.fx-m1.y * root.height;
         stage-w: root.width; stage-h: root.height;
         opacity: root.seen(38);
-        cursor: MouseCursor.ns-resize;
+        cursor: root.item.fx-kind == 0 ? root.cursor-at(root.item.fx-m1.x,root.item.fx-m1.y) : MouseCursor.ns-resize;
         pressed(x, y) => { root.held = 38; root.grip-pressed(38, x, y); }
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
         released => { root.held = 0; root.released(); }
@@ -663,7 +676,7 @@ component FxItem inherits Rectangle {
         at-y: root.item.fx-m2.y * root.height;
         stage-w: root.width; stage-h: root.height;
         opacity: root.seen(39);
-        cursor: MouseCursor.nwse-resize;
+        cursor: root.item.fx-kind == 0 ? root.cursor-at(root.item.fx-m2.x,root.item.fx-m2.y) : MouseCursor.nwse-resize;
         pressed(x, y) => { root.held = 39; root.grip-pressed(39, x, y); }
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
         released => { root.held = 0; root.released(); }
@@ -673,7 +686,7 @@ component FxItem inherits Rectangle {
         at-y: root.item.fx-m3.y * root.height;
         stage-w: root.width; stage-h: root.height;
         opacity: root.seen(40);
-        cursor: MouseCursor.nesw-resize;
+        cursor: root.item.fx-kind == 0 ? root.cursor-at(root.item.fx-m3.x,root.item.fx-m3.y) : MouseCursor.nesw-resize;
         pressed(x, y) => { root.held = 40; root.grip-pressed(40, x, y); }
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
         released => { root.held = 0; root.released(); }
@@ -683,7 +696,7 @@ component FxItem inherits Rectangle {
         at-y: root.item.fx-m4.y * root.height;
         stage-w: root.width; stage-h: root.height;
         opacity: root.seen(41);
-        cursor: MouseCursor.nesw-resize;
+        cursor: root.item.fx-kind == 0 ? root.cursor-at(root.item.fx-m4.x,root.item.fx-m4.y) : MouseCursor.nesw-resize;
         pressed(x, y) => { root.held = 41; root.grip-pressed(41, x, y); }
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
         released => { root.held = 0; root.released(); }
@@ -717,7 +730,7 @@ component FxItem inherits Rectangle {
         at-y: root.item.fx-wy * root.height;
         stage-w: root.width; stage-h: root.height;
         opacity: root.seen(31);
-        cursor: MouseCursor.ew-resize;
+        cursor: root.item.fx-kind == 0 ? root.cursor-at(root.item.fx-wx,root.item.fx-wy) : MouseCursor.ew-resize;
         pressed(x, y) => { root.held = 31; root.grip-pressed(31, x, y); }
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
         released => { root.held = 0; root.released(); }
@@ -727,7 +740,7 @@ component FxItem inherits Rectangle {
         at-y: root.item.fx-hy * root.height;
         stage-w: root.width; stage-h: root.height;
         opacity: root.seen(32);
-        cursor: MouseCursor.ns-resize;
+        cursor: root.item.fx-kind == 0 ? root.cursor-at(root.item.fx-hx,root.item.fx-hy) : MouseCursor.ns-resize;
         pressed(x, y) => { root.held = 32; root.grip-pressed(32, x, y); }
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
         released => { root.held = 0; root.released(); }
@@ -737,7 +750,7 @@ component FxItem inherits Rectangle {
         at-y: root.item.fx-ky * root.height;
         stage-w: root.width; stage-h: root.height;
         opacity: root.seen(33);
-        cursor: MouseCursor.nwse-resize;
+        cursor: root.item.fx-kind == 0 ? root.cursor-at(root.item.fx-kx,root.item.fx-ky) : MouseCursor.nwse-resize;
         pressed(x, y) => { root.held = 33; root.grip-pressed(33, x, y); }
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
         released => { root.held = 0; root.released(); }
