@@ -210,6 +210,86 @@ export component App inherits Window {
     // and keeps the platform's bar above the phone's screen; see platform.rs.
     no-frame: root.own-window-buttons && !root.phone;
     background: Theme.page;
+    if root.native-menu: MenuBar {
+        Menu {
+            title: I18n.t("titleBar.file");
+            for item in root.menu-file-0: MenuItem {
+                title: item.label;
+                enabled: item.enabled;
+                checkable: item.checkable;
+                checked: item.checked;
+                activated => { root.app-menu-selected(item.id); }
+            }
+            MenuSeparator {}
+            for item in root.menu-file-1: MenuItem {
+                title: item.label;
+                enabled: item.enabled;
+                checkable: item.checkable;
+                checked: item.checked;
+                activated => { root.app-menu-selected(item.id); }
+            }
+            MenuSeparator {}
+            for item in root.menu-file-2: MenuItem {
+                title: item.label;
+                enabled: item.enabled;
+                checkable: item.checkable;
+                checked: item.checked;
+                activated => { root.app-menu-selected(item.id); }
+            }
+        }
+        Menu {
+            title: I18n.t("titleBar.edit");
+            for item in root.menu-edit-0: MenuItem {
+                title: item.label;
+                enabled: item.enabled;
+                checkable: item.checkable;
+                checked: item.checked;
+                activated => { root.app-menu-selected(item.id); }
+            }
+            MenuSeparator {}
+            for item in root.menu-edit-1: MenuItem {
+                title: item.label;
+                enabled: item.enabled;
+                checkable: item.checkable;
+                checked: item.checked;
+                activated => { root.app-menu-selected(item.id); }
+            }
+            MenuSeparator {}
+            for item in root.menu-edit-2: MenuItem {
+                title: item.label;
+                enabled: item.enabled;
+                checkable: item.checkable;
+                checked: item.checked;
+                activated => { root.app-menu-selected(item.id); }
+            }
+        }
+        Menu {
+            title: I18n.t("titleBar.view");
+            for item in root.menu-view-0: MenuItem {
+                title: item.label;
+                enabled: item.enabled;
+                checkable: item.checkable;
+                checked: item.checked;
+                activated => { root.app-menu-selected(item.id); }
+            }
+            MenuSeparator {}
+            for item in root.menu-view-1: MenuItem {
+                title: item.label;
+                enabled: item.enabled;
+                checkable: item.checkable;
+                checked: item.checked;
+                activated => { root.app-menu-selected(item.id); }
+            }
+            MenuSeparator {}
+            for item in root.menu-view-2: MenuItem {
+                title: item.label;
+                enabled: item.enabled;
+                checkable: item.checkable;
+                checked: item.checked;
+                activated => { root.app-menu-selected(item.id); }
+            }
+        }
+    }
     default-font-family: Theme.font;
     default-font-size: Theme.fs;
     // One line rather than a weight on every Text: everything inherits the
@@ -340,6 +420,18 @@ export component App inherits Window {
     in property <[MenuItemData]> app-menu-items;
     in property <length> app-menu-height;
     in property <int> app-menu-token;
+    /// The system's menu bar stands in for the strip's File, Edit and View:
+    /// on a Mac. Each menu is three runs of rows, ruled off from each other.
+    in property <bool> native-menu;
+    in property <[MenuItemData]> menu-file-0;
+    in property <[MenuItemData]> menu-file-1;
+    in property <[MenuItemData]> menu-file-2;
+    in property <[MenuItemData]> menu-edit-0;
+    in property <[MenuItemData]> menu-edit-1;
+    in property <[MenuItemData]> menu-edit-2;
+    in property <[MenuItemData]> menu-view-0;
+    in property <[MenuItemData]> menu-view-1;
+    in property <[MenuItemData]> menu-view-2;
     callback menu-opened(index: int);
     callback app-menu-selected(id: string);
 
@@ -730,6 +822,7 @@ export component App inherits Window {
             // carries the two verbs that are not.
             if !root.phone: TitleBar {
                 macos: root.macos;
+                native-menu: root.native-menu;
                 minimal: root.on-start;
                 deep: root.on-start;
                 project-name: root.project-name;

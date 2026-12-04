@@ -114,6 +114,8 @@ export component TitleBar inherits Rectangle {
     /// Leaves room for the traffic lights and drops nothing else; on other
     /// platforms the strip starts at the left edge.
     in property <bool> macos: true;
+    /// The system menu bar carries File, Edit and View, so the strip does not.
+    in property <bool> native-menu;
     /// The launch screen's face: the theme toggle and the window buttons,
     /// and nothing else. The menus act on a project, the panel picker and
     /// Export act on an edit, and on this screen there is neither — a strip
@@ -229,7 +231,7 @@ export component TitleBar inherits Rectangle {
                 clicked => { root.home(); }
             }
         }
-        if !root.minimal && !root.covered: file := MenuLabel {
+        if !root.minimal && !root.covered && !root.native-menu: file := MenuLabel {
             label: I18n.t("titleBar.file");
             current: root.menu == 0;
             clicked => {
@@ -242,7 +244,7 @@ export component TitleBar inherits Rectangle {
                 }
             }
         }
-        if !root.minimal && !root.covered: edit := MenuLabel {
+        if !root.minimal && !root.covered && !root.native-menu: edit := MenuLabel {
             label: I18n.t("titleBar.edit");
             current: root.menu == 1;
             clicked => {
@@ -255,7 +257,7 @@ export component TitleBar inherits Rectangle {
                 }
             }
         }
-        if !root.minimal && !root.covered: view := MenuLabel {
+        if !root.minimal && !root.covered && !root.native-menu: view := MenuLabel {
             label: I18n.t("titleBar.view");
             current: root.menu == 2;
             clicked => {

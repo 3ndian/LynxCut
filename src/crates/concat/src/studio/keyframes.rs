@@ -2097,8 +2097,41 @@ impl Studio {
         let bar = self.menu_bar();
         app.set_app_menu_height(Self::menu_height(&bar));
         sync(&models.bar, bar);
+        if platform::MACOS {
+            for (model, rows) in models.native_menu.iter().zip(self.native_menu()) {
+                sync(model, rows);
+            }
+        }
         app.set_app_menu_token(self.menu_bar_token);
         app.set_open_menu(self.open_menu);
+    }
+
+    /// The three menus as the system's menu bar shows them: each cut into
+    /// the three runs the in-window menus rule off (File, Edit, View all
+    /// have three), so the bar can put its own separators between. Without
+    /// a project only what does not act on one stays on.
+    fn native_menu(&self) -> Vec<Vec<MenuItemData>> {
+        let mut out = Vec::with_capacity(9);
+        for index in 0..3 {
+            let mut runs: Vec<Vec<MenuItemData>> = vec![Vec::new()];
+            for mut row in self.menu_for(index) {
+                if matches!(row.kind, MenuRow::Separator) {
+                    runs.push(Vec::new());
+                    continue;
+                }
+                if self.session.is_none() && !matches!(row.id.as_str(), "open" | "settings") {
+                    row.enabled = false;
+                }
+                // The bar draws no hint of its own for a key the keymap owns.
+                row.shortcut = "".into();
+                if let Some(run) = runs.last_mut() {
+                    run.push(row);
+                }
+            }
+            runs.resize_with(3, Vec::new);
+            out.extend(runs.into_iter().take(3));
+        }
+        out
     }
 
     /// Asks the workers for anything the launch screen or the bin is
@@ -2485,6 +2518,11 @@ impl Studio {
     }
 
     fn menu_bar(&self) -> Vec<MenuItemData> {
+        self.menu_for(self.open_menu)
+    }
+
+    /// The rows of one menu: 0 File, 1 Edit, 2 View; nothing for any other.
+    fn menu_for(&self, index: i32) -> Vec<MenuItemData> {
         let row =
             |id: &str, label: String, glyph: Glyph, shortcut: &str, enabled: bool| MenuItemData {
                 id: id.into(),
@@ -2523,7 +2561,7 @@ impl Studio {
         });
         let has_selection_media = !self.media.selected.is_empty();
 
-        match self.open_menu {
+        match index {
             0 => vec![
                 row(
                     "add-selected",

@@ -849,6 +849,8 @@ pub struct Models {
     pub library_views: Rc<VecModel<LibraryViewData>>,
     pub menu: Rc<VecModel<MenuItemData>>,
     pub bar: Rc<VecModel<MenuItemData>>,
+    /// The system menu bar's nine runs: File, Edit, View, three each.
+    pub native_menu: Vec<Rc<VecModel<MenuItemData>>>,
     /// The sheets' option lists: what is installed, and who can speak.
     pub caption_models: Rc<VecModel<SharedString>>,
     /// The captions sheet's languages; see `CaptionsPane::language_rows`.
@@ -940,6 +942,7 @@ impl Models {
             library_views: Rc::new(VecModel::default()),
             menu: Rc::new(VecModel::default()),
             bar: Rc::new(VecModel::default()),
+            native_menu: (0..9).map(|_| Rc::new(VecModel::default())).collect(),
             caption_models: Rc::new(VecModel::default()),
             caption_languages: Rc::new(VecModel::default()),
             speech_models: Rc::new(VecModel::default()),
@@ -3065,6 +3068,10 @@ impl Studio {
         // to; a saved dock this build cannot read is the default instead.
         let board_dir = prefs.sound_board_dir.clone();
         let saved = prefs.layout.as_ref().filter(|_| prefs.remembers_layout());
+        let library_nav = saved
+            .and_then(|layout| layout.library_nav)
+            .filter(|width| width.is_finite())
+            .map_or(156.0, |width| width.clamp(120.0, 800.0));
         let dock = saved
             .and_then(|layout| layout.wide.as_ref())
             .and_then(Dock::from_saved)
@@ -3161,10 +3168,7 @@ impl Studio {
             project_name: t("common.untitledProject"),
             dock,
             dock_aside,
-            library_nav: saved
-                .and_then(|layout| layout.library_nav)
-                .filter(|width| width.is_finite())
-                .map_or(156.0, |width| width.clamp(120.0, 800.0)),
+            library_nav,
             compact: false,
             speech_docked: false,
             workspace: (0.0, 0.0),

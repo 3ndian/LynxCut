@@ -22,6 +22,7 @@ use slint::winit_030::winit::window::{Window as WinitWindow, WindowId};
 use slint::winit_030::{CustomApplicationHandler, EventResult};
 
 use crate::gpu::Gpu;
+use crate::i18n;
 
 /// The interface scale the person chose, as a percent of the display's
 /// own; 0 follows the display. See [`apply_ui_scale`].
@@ -646,6 +647,20 @@ pub fn report_startup_failure(error: &str) {
         .set_description(description)
         .set_buttons(rfd::MessageButtons::Ok)
         .show();
+}
+
+/// Asks, in a dialog of the system's own, whether to save before the app
+/// quits - the system's Quit cannot be taken back, so there is no Cancel.
+/// `true` for Save. Asked with nothing of the studio borrowed, because the
+/// dialog runs its own loop.
+pub fn ask_save_before_quit(project: &str) -> bool {
+    let answer = rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Warning)
+        .set_title(i18n::t("quit.title"))
+        .set_description(i18n::tf("quit.body", &[&project]))
+        .set_buttons(rfd::MessageButtons::YesNo)
+        .show();
+    matches!(answer, rfd::MessageDialogResult::Yes)
 }
 
 /// Whether the strip should draw its own window buttons: everywhere the

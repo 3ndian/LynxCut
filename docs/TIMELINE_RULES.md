@@ -1118,3 +1118,35 @@ second place for the same thing.
   is always room. Chosen by the user from the mock-up.
 - **Cut jumps.** Next/previous cut, Home and End bring an off-screen playhead
   to the middle of the lanes (`keep_in_view`); playback still pages as before.
+
+## Mac menu bar (H2) - built in patch 73, uncompiled, not yet tried
+
+- On macOS `App.native-menu` is true and a Slint `MenuBar` (File, Edit, View) stands in for the
+  strip's three labels, which the title bar then leaves out; the home button, panel picker and
+  Settings stay. Elsewhere nothing changes: no `MenuBar`, the strip's menus as before.
+- The rows come from the same `Studio::menu_for(index)` the strip's menus use, so labels, checks
+  and enabled state cannot drift apart. Each menu is cut into its three runs (the in-window menus
+  rule them off), published as nine models (`menu-file-0` ... `menu-view-2`) with `sync`, which
+  writes only rows that changed. `MenuBar` takes static `MenuSeparator`s between the runs.
+- Every row activates `app-menu-selected(id)`, the one door the strip's menus and the shortcuts use.
+- No project open: every row but Open and Settings is disabled.
+- Not done, by choice: key hints in the native rows. Slint's `MenuItem.shortcut` takes a compile-time
+  key; the keymap is the user's to rebind. Keys keep working through the app's own routing, and no
+  native shortcut is set, so nothing is handled twice.
+- Risks to check on a Mac: (1) Cmd+Q from the system's own app menu may quit without the app's
+  save-on-close path (the Cmd+Q KeyBinding goes to "close-window"); (2) a checkable row toggling
+  itself before Rust republishes; (3) Hide / Services / the app name in the first menu are the
+  system's and say what the bundle says.
+
+## Retime decisions (user, 2026-12-04)
+- **RT5.** Cmd+R works on one selected clip. With several selected it is ignored.
+- **RT6.** A retime drag that meets the next clip stops there, Magnetic or not. The user clears
+  that clip, or moves the first to a clear row, to go on. (Replaces the idea of pushing clips along.)
+
+## Quitting with unsaved changes (patch 74, uncompiled)
+- Cmd+Q and the Dock's Quit are the system's: muda's app menu has a predefined Quit that ends the
+  process, and there is no hook to refuse it. So in the loop-ending hook, with changes no Save has
+  written (and the setting not saving every change), a system dialog asks "Save changes to X
+  before quitting?" Yes saves; No keeps the changes in the recovery copy offered at the next
+  open. There is no Cancel, because the quit is already under way. File > Close project, Cmd+W
+  and the window's close button still use the in-app sheet, which does have Cancel.

@@ -60,7 +60,7 @@ placing an effect, handles on tiny clips (patch 60).
 9. **Roll trim, T key, slip and slide** (T2, T5).
 10. **Layout**: row heights saved with the project, zones, named layouts
     (L1-L7); Option-copy onto a new row (L6).
-11. **Native Mac menu bar** (H2 plan; waiting for go-ahead).
+11. **Native Mac menu bar** (H2; built in patch 73, uncompiled, not yet tried on a Mac).
 12. **Empty-timeline start screen.**
 13. **Small:** effect thumbnails animate on hover; snap line for transitions
     and captions; phone layout for the patch 24-27 timeline changes.
@@ -86,3 +86,9 @@ name and icon files; macOS signing and notarising; Windows signing.
   column stays one width, and a tap on the current page folds its categories.
 - Option-drag on a preview Bulge handle to add a second bulge: a second bulge
   is its own clip, made by duplicating the first (patch 61).
+
+## Save and close checks (user to run; 2026-12-04)
+1. Edit, Cmd+S: "Project saved" shows; quit; reopen: the edit is there.
+2. Edit, do not save, Cmd+Q: the dialog asks. Yes: reopen shows the edit. No: reopen offers the recovery copy.
+3. Edit, do not save, File > Close project (or Cmd+W): the in-app sheet asks, with Cancel.
+4. Make a project folder read-only, edit, Cmd+S: an error notice shows and the project stays marked unsaved.

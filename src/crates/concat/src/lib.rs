@@ -416,6 +416,21 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
             let terminating = std::cell::Cell::new(false);
             // Whether the studio was free to borrow: `stop_exports` borrows it.
             let free = std::cell::Cell::new(false);
+            // Changes no Save has written: asked about now, with the studio
+            // not borrowed, since the dialog runs a loop of its own. The
+            // answer is acted on below.
+            let ask = std::cell::Cell::new(None::<bool>);
+            let question = std::cell::RefCell::new(None::<String>);
+            Shell::with(|shell, _| {
+                *question.borrow_mut() = shell
+                    .studio
+                    .try_borrow()
+                    .ok()
+                    .and_then(|studio| studio.quit_question());
+            });
+            if let Some(project) = question.take() {
+                ask.set(Some(platform::ask_save_before_quit(&project)));
+            }
             Shell::with(|shell, _| {
                 let Ok(mut studio) = shell.studio.try_borrow_mut() else {
                     closing("by Quit");
@@ -428,7 +443,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                 if studio.session.is_some() {
                     closing("by Quit");
                     terminating.set(true);
-                    if let Err(error) = studio.close_project_unasked() {
+                    if let Err(error) = studio.quit_answered(ask.get().unwrap_or(false)) {
                         log::error!(
                             "close: saving {} before quitting failed: {error}; Concat quits without it",
                             studio.project_name
@@ -698,6 +713,19 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
             .set_styles(ModelRc::from(models.voice_styles.clone()));
         app.set_voiceover_devices(ModelRc::from(models.voiceover_devices.clone()));
         app.set_app_menu_items(ModelRc::from(models.bar.clone()));
+        // The system's menu bar, on a Mac: nine runs of rows, set once and
+        // kept in step by `publish`.
+        app.set_native_menu(platform::MACOS);
+        let native = &models.native_menu;
+        app.set_menu_file_0(ModelRc::from(native[0].clone()));
+        app.set_menu_file_1(ModelRc::from(native[1].clone()));
+        app.set_menu_file_2(ModelRc::from(native[2].clone()));
+        app.set_menu_edit_0(ModelRc::from(native[3].clone()));
+        app.set_menu_edit_1(ModelRc::from(native[4].clone()));
+        app.set_menu_edit_2(ModelRc::from(native[5].clone()));
+        app.set_menu_view_0(ModelRc::from(native[6].clone()));
+        app.set_menu_view_1(ModelRc::from(native[7].clone()));
+        app.set_menu_view_2(ModelRc::from(native[8].clone()));
         app.set_transcribers(ModelRc::from(models.transcribers.clone()));
         app.set_voices(ModelRc::from(models.voices.clone()));
         app.set_versions(ModelRc::from(models.versions.clone()));

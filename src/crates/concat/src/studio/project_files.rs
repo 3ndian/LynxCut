@@ -467,6 +467,23 @@ impl Studio {
         })
     }
 
+    /// The name of the open project when quitting would leave changes no Save
+    /// has written - the case the system's Quit (Cmd+Q) must ask about.
+    pub fn quit_question(&self) -> Option<String> {
+        (self.session.is_some() && self.dirty && !self.prefs.saves_every_change())
+            .then(|| self.project_name.clone())
+    }
+
+    /// The system ending the app, once the person has answered: saved first
+    /// when they said so, and where that fails, or they declined, kept in the
+    /// recovery copy as [`Studio::close_project_unasked`] does.
+    pub fn quit_answered(&mut self, save: bool) -> Result<(), String> {
+        if save && self.save_and_release(false).is_ok() {
+            return Ok(());
+        }
+        self.close_project_unasked()
+    }
+
     /// [`Studio::close_project`] without the notice: the project saved, then
     /// let go, or left open when the save fails.
     fn save_and_release(&mut self, unasked: bool) -> Result<(), String> {

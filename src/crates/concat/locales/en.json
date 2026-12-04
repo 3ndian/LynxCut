@@ -723,6 +723,8 @@
   "shortcuts.stepBack": "Step back a frame",
   "shortcuts.stepForward": "Step forward a frame",
   "shortcuts.unboundNow": "{0} is unbound now",
+  "quit.body": "Save changes to {0} before quitting? If you choose No, they are kept in a recovery copy that is offered the next time you open it.",
+  "quit.title": "Save changes?",
   "sounds.addedMany": "Added {0} sounds to your library",
   "sounds.addedOne": "Added a sound to your library",
   "sounds.all": "All",
