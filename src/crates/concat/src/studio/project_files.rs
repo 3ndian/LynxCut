@@ -348,10 +348,32 @@ impl Studio {
         else {
             return;
         };
+        // The rows that are anything but plain: a size picked, a height
+        // dragged, a lock. Sorted, so the same view compares equal and is
+        // not written again.
+        let mut rows: Vec<crate::prefs::SavedRow> = self
+            .lanes
+            .lane_view
+            .iter()
+            .filter(|(_, row)| row.locked || row.custom.is_some() || row.size != TrackSize::Auto)
+            .map(|(lane, row)| crate::prefs::SavedRow {
+                lane: lane.clone(),
+                size: match row.size {
+                    TrackSize::Auto => 0,
+                    TrackSize::Small => 1,
+                    TrackSize::Medium => 2,
+                    TrackSize::Large => 3,
+                },
+                custom: row.custom,
+                locked: row.locked,
+            })
+            .collect();
+        rows.sort_by(|a, b| a.lane.cmp(&b.lane));
         let view = crate::prefs::ProjectView {
             playhead: self.playhead,
             scroll_left: self.lanes.scroll_left,
             seconds_per_pixel: self.lanes.seconds_per_pixel,
+            rows,
         };
         if self.prefs.set_project_view(&path, view) {
             self.prefs.save(&self.host.dirs);
@@ -368,11 +390,34 @@ impl Studio {
         else {
             return;
         };
-        let Some(view) = self.prefs.project_views.get(&path).copied() else {
+        let Some(view) = self.prefs.project_views.get(&path).cloned() else {
             return;
         };
         if view.seconds_per_pixel.is_finite() && view.seconds_per_pixel > 0.0 {
             self.lanes.seconds_per_pixel = view.seconds_per_pixel;
+        }
+        // The rows as they were drawn: sizes, dragged heights and locks,
+        // for the lanes this project still has.
+        let lanes: std::collections::HashSet<String> = doc_view::lanes(self.doc())
+            .into_iter()
+            .map(|lane| lane.to_string())
+            .collect();
+        for row in &view.rows {
+            if !lanes.contains(&row.lane) {
+                continue;
+            }
+            let entry = self.lanes.lane_view.entry(row.lane.clone()).or_default();
+            entry.size = match row.size {
+                1 => TrackSize::Small,
+                2 => TrackSize::Medium,
+                3 => TrackSize::Large,
+                _ => TrackSize::Auto,
+            };
+            entry.custom = row
+                .custom
+                .filter(|height| height.is_finite())
+                .map(|height| height.clamp(28.0, 320.0));
+            entry.locked = row.locked;
         }
         let end = self.duration().max(0.0);
         let playhead = if view.playhead.is_finite() {

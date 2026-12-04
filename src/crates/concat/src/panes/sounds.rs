@@ -92,6 +92,27 @@ pub enum SoundsMsg {
     Fetching(String, f32),
     /// A Concat sound's download is done.
     Fetched(String, Result<PathBuf, Halt>),
+    /// A folder of the board picked in the column: its row in the list of
+    /// folders, or -1 for All.
+    Folder(i32),
+    /// "Show folder": the board's folder in the file manager.
+    Reveal,
+    /// "Choose folder...", and the folder it gave.
+    ChooseFolder,
+    BoardChosen(PathBuf),
+    /// "Export...", and the folder to write into.
+    Export,
+    ExportTo(PathBuf),
+    /// The export's worker is done: how many sounds, and where.
+    Exported(Result<usize, String>, PathBuf),
+    /// "Import folder...", and the folder it gave.
+    ImportFolder,
+    ImportFrom(PathBuf),
+    /// The folder import's worker is done: each sound's copy, or none when
+    /// it was already there.
+    FolderImported(Vec<Result<Option<Sound>, String>>),
+    /// The board's files the cache did not know have been read.
+    Analysed(Vec<Sound>),
 }
 
 /// The page's state.
@@ -109,6 +130,10 @@ pub struct SoundsPane {
     pub concat: ConcatState,
     /// The category shown: 0 All, then a row of [`CATEGORIES`].
     pub category: usize,
+    /// The board's folder shown; none for All.
+    pub folder: Option<String>,
+    /// Files being read for the cards.
+    analysing: bool,
     /// Downloads running, by card: how far, and what to do once in.
     fetching: HashMap<String, (f32, Then)>,
     /// Stops the downloads when the window goes.
@@ -123,12 +148,15 @@ pub struct SoundsPane {
 
 impl SoundsPane {
     /// The library as it is on this machine's disk.
-    pub fn open(dirs: &concat_host::AppDirs) -> SoundsPane {
+    pub fn open(dirs: &concat_host::AppDirs, board: Option<&str>) -> SoundsPane {
         // The manifest as last fetched, if it ever was: the shelf is
         // there from the first frame, and no request is made for it.
         let catalogue = sounds::cached_catalogue(dirs);
         SoundsPane {
-            library: Library::open(dirs),
+            library: board
+                .map(PathBuf::from)
+                .filter(|folder| folder.is_dir())
+                .map_or_else(|| Library::open(dirs), Library::at),
             concat: if catalogue.is_some() {
                 ConcatState::Ready
             } else {
@@ -144,7 +172,128 @@ impl SoundsPane {
     /// this runs the studio's copy of the pane is a blank it must not read.
     pub fn update(&mut self, msg: SoundsMsg, studio: &mut Studio) {
         match msg {
-            SoundsMsg::Shown(on) => self.shown = on,
+            SoundsMsg::Shown(on) => {
+                self.shown = on;
+                // Whatever was put in the folder in the Finder meanwhile.
+                if on {
+                    self.rescan();
+                }
+            }
+            SoundsMsg::Folder(row) => {
+                self.folder = usize::try_from(row)
+                    .ok()
+                    .and_then(|row| self.library.folders().get(row).cloned());
+            }
+            SoundsMsg::Reveal => {
+                let dir = self.library.dir.clone();
+                let opened = std::fs::create_dir_all(&dir)
+                    .map_err(|error| error.to_string())
+                    .and_then(|()| crate::platform::open_link(&dir.to_string_lossy()));
+                if let Err(error) = opened {
+                    studio.notify(&error, true);
+                }
+            }
+            SoundsMsg::ChooseFolder => {
+                let (title, start) = (
+                    t("sounds.chooseFolder"),
+                    self.library.dir.to_string_lossy().into_owned(),
+                );
+                crate::host::after_dialog(
+                    move || crate::platform::pick_folder(&title, &start),
+                    |studio, _, _, path| studio.handle(Msg::Sounds(SoundsMsg::BoardChosen(path))),
+                );
+            }
+            SoundsMsg::BoardChosen(path) => {
+                studio.prefs.sound_board_dir = Some(path.to_string_lossy().into_owned());
+                studio.prefs.save(&studio.host.dirs);
+                self.library = Library::at(path.clone());
+                self.folder = None;
+                self.waves.borrow_mut().clear();
+                self.rescan();
+                studio.notify(&tf("sounds.boardMoved", &[&path.display()]), false);
+            }
+            SoundsMsg::Export => {
+                let title = t("sounds.exportSounds");
+                crate::host::after_dialog(
+                    move || crate::platform::pick_folder(&title, ""),
+                    |studio, _, _, path| studio.handle(Msg::Sounds(SoundsMsg::ExportTo(path))),
+                );
+            }
+            SoundsMsg::ExportTo(path) => {
+                // A folder of its own inside the one picked, named for what
+                // is in it, so an export never spills into a folder of
+                // other things.
+                let name = self.folder.as_deref().unwrap_or("Sound board");
+                let target = path.join(name);
+                let (library, category) = (self.library.clone(), self.folder.clone());
+                let shown = target.clone();
+                crate::host::spawn_long(
+                    move || library.export(category.as_deref(), &target),
+                    move |studio, _, _, result| {
+                        studio.handle(Msg::Sounds(SoundsMsg::Exported(result, shown)));
+                    },
+                );
+            }
+            SoundsMsg::Exported(result, target) => match result {
+                Ok(0) => studio.notify(&t("sounds.exportedNone"), false),
+                Ok(count) => {
+                    studio.notify(&tf("sounds.exported", &[&count, &target.display()]), false);
+                }
+                Err(error) => studio.notify(&error, true),
+            },
+            SoundsMsg::ImportFolder => {
+                let title = t("sounds.importFolder");
+                crate::host::after_dialog(
+                    move || crate::platform::pick_folder(&title, ""),
+                    |studio, _, _, path| studio.handle(Msg::Sounds(SoundsMsg::ImportFrom(path))),
+                );
+            }
+            SoundsMsg::ImportFrom(path) => {
+                let plan = sounds::plan_folder(&path);
+                if plan.is_empty() {
+                    studio.notify(&t("sounds.folderHasNone"), false);
+                    return;
+                }
+                self.importing = true;
+                let dir = self.library.dir.clone();
+                crate::host::spawn_long(
+                    move || {
+                        plan.iter()
+                            .map(|(source, target)| sounds::import_one(&dir, source, target))
+                            .collect::<Vec<_>>()
+                    },
+                    |studio, _, _, results| {
+                        studio.handle(Msg::Sounds(SoundsMsg::FolderImported(results)));
+                    },
+                );
+            }
+            SoundsMsg::FolderImported(results) => {
+                self.importing = false;
+                let (mut added, mut skipped, mut failure) = (Vec::new(), 0, None);
+                for result in results {
+                    match result {
+                        Ok(Some(sound)) => added.push(sound),
+                        Ok(None) => skipped += 1,
+                        Err(error) => failure = Some(error),
+                    }
+                }
+                let count = added.len();
+                if let Err(error) = self.library.add_many(added) {
+                    studio.notify(&error, true);
+                } else if let Some(error) = failure {
+                    studio.notify(&error, true);
+                } else {
+                    studio.notify(&tf("sounds.folderImported", &[&count, &skipped]), false);
+                }
+            }
+            SoundsMsg::Analysed(mut read) => {
+                self.analysing = false;
+                // Read for another folder, if the board was moved meanwhile.
+                read.retain(|sound| self.library.dir.join(&sound.file).is_file());
+                if let Err(error) = self.library.add_many(read) {
+                    studio.notify(&error, true);
+                }
+            }
             SoundsMsg::LoadConcat => {
                 let Some(dirs) = self.dirs.clone() else {
                     return;
@@ -296,6 +445,48 @@ impl SoundsPane {
         }
     }
 
+    /// Reads the board's folder again, and starts reading for their cards
+    /// the files the cache does not know. A folder shown that is no longer
+    /// there is put away.
+    pub fn rescan(&mut self) {
+        self.library = Library::at(self.library.dir.clone());
+        if self
+            .folder
+            .as_ref()
+            .is_some_and(|shown| !self.library.folders().contains(shown))
+        {
+            self.folder = None;
+        }
+        let pending = self.library.pending();
+        if pending.is_empty() || self.analysing {
+            return;
+        }
+        self.analysing = true;
+        let dir = self.library.dir.clone();
+        crate::host::spawn_long(
+            move || {
+                pending
+                    .iter()
+                    .map(|file| sounds::read_or_stub(&dir, file))
+                    .collect::<Vec<_>>()
+            },
+            |studio, _, _, read| studio.handle(Msg::Sounds(SoundsMsg::Analysed(read))),
+        );
+    }
+
+    /// The board's folders, for the column.
+    pub fn folders(&self) -> Vec<String> {
+        self.library.folders()
+    }
+
+    /// Which row of [`SoundsPane::folders`] is shown, or -1 for All.
+    pub fn folder_row(&self) -> i32 {
+        self.folder
+            .as_ref()
+            .and_then(|shown| self.library.folders().iter().position(|name| name == shown))
+            .map_or(-1, |row| row as i32)
+    }
+
     /// The name and the file a card stands for, when it is on disk: a
     /// sound of the user's own, or one of Concat's already downloaded.
     pub fn file_of(&self, card: &str) -> Option<(String, PathBuf)> {
@@ -391,6 +582,11 @@ impl SoundsPane {
         self.library
             .sounds
             .iter()
+            .filter(|sound| {
+                self.folder
+                    .as_ref()
+                    .is_none_or(|shown| sound.category.eq_ignore_ascii_case(shown))
+            })
             .map(|sound| {
                 let card = format!("{MINE}{}", sound.id);
                 SoundCardData {

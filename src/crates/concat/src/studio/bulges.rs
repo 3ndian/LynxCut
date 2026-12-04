@@ -1149,7 +1149,8 @@ impl Studio {
         let (width, height) = self.output_size();
         // Handling an effect shows its sliders: the inspector goes to the
         // Effects tab.
-        self.inspector_jump = (self.inspector_jump.0 + 1, "Effects", "");
+        self.inspector_jump = (self.inspector_jump.0 + 1, "Layer", "Effects");
+        self.wants_inspector = true;
         self.fx_focus = Some(effect.clone());
         self.fx_hidden = None;
         self.handles_shown = true;

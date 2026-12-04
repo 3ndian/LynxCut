@@ -243,6 +243,21 @@ impl TimelinePane {
         }
     }
 
+    /// Brings the playhead to the middle of the lanes when a jump (the next
+    /// or previous cut, Home, End) has left it off screen, so the cut shows
+    /// with what comes before and after it. A playhead already on screen
+    /// moves nothing; the centred kind is `recentre`'s.
+    pub fn keep_in_view(&mut self, playhead: f32) {
+        let screen = self.width * self.seconds_per_pixel;
+        if self.centred || self.width <= 0.0 || screen <= 0.0 {
+            return;
+        }
+        let right = self.scroll_left + screen;
+        if playhead > right - screen * 0.02 || playhead < self.scroll_left {
+            self.scroll_left = (playhead - screen / 2.0).max(0.0);
+        }
+    }
+
     /// The anchor point for a zoom that has no pointer position (e.g. keyboard
     /// shortcut or tray buttons): the playhead if on screen, else the center of
     /// the visible timeline.

@@ -259,12 +259,30 @@ pub struct SavedLayout {
     pub width: Option<f32>,
     pub height: Option<f32>,
     pub maximized: bool,
+    /// How wide the library's navigation column was dragged, in logical
+    /// pixels.
+    pub library_nav: Option<f32>,
+}
+
+/// How the timeline drew one row of a project: the size setting it was
+/// given (0 auto, 1 small, 2 medium, 3 large), a height dragged out at its
+/// lower edge, and whether it was locked.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SavedRow {
+    /// The row's lane, as the document names it.
+    pub lane: String,
+    pub size: u8,
+    pub custom: Option<f32>,
+    pub locked: bool,
 }
 
 /// Where a project was left: the playhead and the timeline's view of it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ProjectView {
+    /// The rows that are not at their plain size, in lane order of name.
+    pub rows: Vec<SavedRow>,
     /// The playhead, in seconds.
     pub playhead: f32,
     /// Seconds at the lanes' left edge.
@@ -456,6 +474,10 @@ pub struct Preferences {
     /// by project path, so opening one again lands where it was closed.
     #[serde(default)]
     pub project_views: BTreeMap<String, ProjectView>,
+    /// The folder the sound board lives in, when the person chose one;
+    /// `None` is the app's own.
+    #[serde(default)]
+    pub sound_board_dir: Option<String>,
     /// What this run knows of the file; see [`OnDisk`].
     #[serde(skip)]
     disk: OnDisk,

@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Jareer Abdullah
 
-//! The user's own sound library: the Audio page's Mine shelf.
+//! The user's own sound board: the Audio page's own shelf.
 //!
-//! A sound brought in here is copied into `<library>/audio/` (see
-//! [`AppDirs::library`]), so it is there in every project and survives the
-//! original being moved or deleted. Beside the copies is `library.json`,
-//! the index: each sound's name, its file, how long it is and a small
-//! envelope of it - sixty-four bars, read once at import - so the shelf
-//! draws every card without decoding anything when it opens.
+//! The board is a folder (by default `<library>/audio/`, see
+//! [`AppDirs::library`]; or one the person chose), and the folder is the
+//! truth: every sound file in it is on the board, and a folder inside it is a
+//! category - the first folder of a sound's path - so a person makes a
+//! category by making a folder, and none is there until they do. A sound
+//! brought in is copied into it, so it is there in every project and survives
+//! the original being moved or deleted. Beside the files is `library.json`,
+//! a cache: each sound's name, its file, how long it is and a small
+//! envelope of it - sixty-four bars, read once - so the shelf draws every
+//! card without decoding anything when it opens. A file the cache does not
+//! know yet (put there in the Finder) is listed at once and read on a
+//! worker; see [`Library::pending`].
 //!
 //! Beside them, Concat's own sounds: a manifest read from the assets
 //! repository when the shelf is first asked for, and each sound fetched
@@ -45,12 +51,14 @@ pub struct Sound {
     /// What the card says: the file's name without its extension, at
     /// first.
     pub name: String,
-    /// The copy's file name inside the library folder.
+    /// The file's path inside the board's folder, `/` between folders:
+    /// `Whoosh/air.wav`, or `air.wav` for one in no folder.
     pub file: String,
     /// Seconds.
     pub duration: f64,
-    /// A shelf of the user's choosing; empty for none. Kept for the day
-    /// the shelf offers categories of one's own.
+    /// The first folder of its path; empty for a sound in none. Worked out
+    /// from the path every time the board is read, never trusted from the
+    /// cache.
     #[serde(default)]
     pub category: String,
     /// The envelope: [`BARS`] peaks, each `0..=1`, quantised to hundredths.
@@ -89,18 +97,53 @@ impl Library {
         Library::at(Self::dir_in(dirs))
     }
 
-    /// The library in `dir`; see [`Library::open`].
+    /// The library in `dir`; see [`Library::open`]. The folder is read for
+    /// its sound files; the cache lends what it knows of each, newest first.
     pub fn at(dir: PathBuf) -> Library {
         let index: Index = std::fs::read(dir.join("library.json"))
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
-        let sounds = index
+        let mut known: std::collections::HashMap<String, Sound> = index
             .sounds
             .into_iter()
-            .filter(|sound| is_plain_name(&sound.file) && dir.join(&sound.file).is_file())
+            .filter(|sound| is_safe_path(&sound.file))
+            .map(|sound| (sound.file.clone(), sound))
             .collect();
+        let mut sounds: Vec<Sound> = scan(&dir)
+            .into_iter()
+            .map(|file| {
+                let mut sound = known.remove(&file).unwrap_or_else(|| unlisted(&dir, &file));
+                sound.category = category_of(&file);
+                sound
+            })
+            .collect();
+        newest_first(&mut sounds);
         Library { dir, sounds }
+    }
+
+    /// The files on the board the cache knows nothing of: listed, but not
+    /// yet read for their length and envelope.
+    pub fn pending(&self) -> Vec<String> {
+        self.sounds
+            .iter()
+            .filter(|sound| sound.duration <= 0.0 && sound.bars.is_empty())
+            .map(|sound| sound.file.clone())
+            .collect()
+    }
+
+    /// The categories there are: the folders with a sound in them, by name.
+    /// A folder with nothing in it is not one.
+    pub fn folders(&self) -> Vec<String> {
+        let mut folders: Vec<String> = self
+            .sounds
+            .iter()
+            .filter(|sound| !sound.category.is_empty())
+            .map(|sound| sound.category.clone())
+            .collect();
+        folders.sort_by_key(|name| name.to_lowercase());
+        folders.dedup();
+        folders
     }
 
     /// The copy of `sound` on disk.
@@ -130,10 +173,54 @@ impl Library {
     }
 
     /// Takes in a sound [`prepare`] made, and writes the index.
-    pub fn add(&mut self, sound: Sound) -> Result<(), String> {
+    pub fn add(&mut self, mut sound: Sound) -> Result<(), String> {
+        sound.category = category_of(&sound.file);
         self.sounds.retain(|held| held.id != sound.id);
         self.sounds.insert(0, sound);
+        newest_first(&mut self.sounds);
         self.save()
+    }
+
+    /// [`Library::add`] for several, writing the cache once.
+    pub fn add_many(&mut self, sounds: Vec<Sound>) -> Result<(), String> {
+        for mut sound in sounds {
+            sound.category = category_of(&sound.file);
+            self.sounds.retain(|held| held.id != sound.id);
+            self.sounds.push(sound);
+        }
+        newest_first(&mut self.sounds);
+        self.save()
+    }
+
+    /// Copies the board - or the sounds of one folder of it - into `dest`,
+    /// folders and all, and marks `dest` as a board so that importing it
+    /// again puts each folder back where it was. A file already there of the
+    /// same size is left. Returns how many were copied.
+    pub fn export(&self, category: Option<&str>, dest: &Path) -> Result<usize, String> {
+        let mut copied = 0;
+        for sound in &self.sounds {
+            if category.is_some_and(|wanted| !sound.category.eq_ignore_ascii_case(wanted)) {
+                continue;
+            }
+            let from = self.path_of(sound);
+            let to = dest.join(&sound.file);
+            if let (Ok(a), Ok(b)) = (std::fs::metadata(&from), std::fs::metadata(&to))
+                && a.len() == b.len()
+            {
+                continue;
+            }
+            if let Some(parent) = to.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|error| format!("could not create {}: {error}", parent.display()))?;
+            }
+            std::fs::copy(&from, &to)
+                .map_err(|error| format!("could not copy {}: {error}", from.display()))?;
+            copied += 1;
+        }
+        std::fs::create_dir_all(dest)
+            .and_then(|()| std::fs::write(dest.join(BOARD_MARK), b""))
+            .map_err(|error| format!("could not write in {}: {error}", dest.display()))?;
+        Ok(copied)
     }
 
     /// Deletes the copy and forgets the sound. A copy already gone is not
@@ -165,6 +252,217 @@ pub fn is_sound(path: &Path) -> bool {
         })
 }
 
+/// The file that says a folder was written by [`Library::export`].
+pub const BOARD_MARK: &str = ".lynxsounds";
+
+/// How deep a folder is read for sounds: enough for `Whoosh/Air/x.wav` and
+/// a little more, not so deep that a stray drive is walked.
+const DEPTH: usize = 4;
+
+/// The first folder of a board path, or nothing for a file in none.
+pub fn category_of(file: &str) -> String {
+    file.split_once('/')
+        .map(|(folder, _)| folder.to_owned())
+        .unwrap_or_default()
+}
+
+/// A path under the board with nothing in it that could walk out of the
+/// folder: no leading slash, no `..`, no drive, no empty part.
+pub fn is_safe_path(path: &str) -> bool {
+    !path.is_empty()
+        && !path.contains(['\\', ':'])
+        && path
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
+/// Every sound file under `root`, as board paths. Names beginning with a dot
+/// are the system's or ours and are passed over, so is the cache.
+pub fn scan(root: &Path) -> Vec<String> {
+    fn walk(root: &Path, at: &Path, depth: usize, found: &mut Vec<String>) {
+        let Ok(entries) = std::fs::read_dir(at) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') || name.starts_with("library.json") {
+                continue;
+            }
+            let path = entry.path();
+            if path.is_dir() {
+                if depth < DEPTH {
+                    walk(root, &path, depth + 1, found);
+                }
+            } else if is_sound(&path)
+                && let Ok(relative) = path.strip_prefix(root)
+            {
+                let parts: Vec<String> = relative
+                    .components()
+                    .map(|part| part.as_os_str().to_string_lossy().into_owned())
+                    .collect();
+                found.push(parts.join("/"));
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(root, root, 0, &mut found);
+    found.sort();
+    found
+}
+
+/// The id a board path has: the same every time the board is read.
+fn id_of(file: &str) -> String {
+    format!(
+        "{:012x}",
+        crate::media::fnv1a(file.as_bytes()) & 0xffff_ffff_ffff
+    )
+}
+
+/// A sound found on the board that nothing is known of yet: named and
+/// dated from its file, its length and envelope left for [`analyse`].
+fn unlisted(dir: &Path, file: &str) -> Sound {
+    let modified = std::fs::metadata(dir.join(file))
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |since| since.as_secs());
+    Sound {
+        id: id_of(file),
+        name: Path::new(file)
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_else(|| file.to_owned()),
+        file: file.to_owned(),
+        duration: 0.0,
+        category: category_of(file),
+        bars: Vec::new(),
+        added: modified,
+    }
+}
+
+/// Newest first, and by name among those of a second.
+fn newest_first(sounds: &mut [Sound]) {
+    sounds.sort_by(|a, b| {
+        b.added
+            .cmp(&a.added)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+}
+
+/// Reads a file already on the board for what its card needs. Slow - a
+/// decode of the whole file - so a worker's.
+pub fn analyse(dir: &Path, file: &str) -> Result<Sound, String> {
+    if !is_safe_path(file) {
+        return Err(format!("{file} is not a place on the board"));
+    }
+    let path = dir.join(file);
+    let summary = crate::media::probe(&path.to_string_lossy())?;
+    if summary.audio.is_none() {
+        return Err(format!("{} has no sound in it", path.display()));
+    }
+    let duration = summary.duration.unwrap_or(0.0).max(0.01);
+    let mut sound = unlisted(dir, file);
+    sound.duration = duration;
+    sound.bars = envelope(&path, duration).unwrap_or_default();
+    Ok(sound)
+}
+
+/// [`analyse`], and for a file that cannot be read a sound of no length,
+/// so the board lists it - the person can see it and take it out - and does
+/// not try it again every time the page opens.
+pub fn read_or_stub(dir: &Path, file: &str) -> Sound {
+    analyse(dir, file).unwrap_or_else(|_| {
+        let mut sound = unlisted(dir, file);
+        sound.duration = 0.01;
+        sound
+    })
+}
+
+/// Copies one sound of a folder being imported onto the board at `target`
+/// (a board path), reading it for its card. `Ok(None)` when a file of that
+/// name and size is already there, which is left as it is.
+pub fn import_one(dir: &Path, source: &Path, target: &str) -> Result<Option<Sound>, String> {
+    if !is_safe_path(target) || !is_sound(source) {
+        return Err(format!("{} is not a sound file", source.display()));
+    }
+    let size = std::fs::metadata(source)
+        .map_err(|error| format!("{}: {error}", source.display()))?
+        .len();
+    let mut file = target.to_owned();
+    if let Ok(held) = std::fs::metadata(dir.join(&file)) {
+        if held.len() == size {
+            return Ok(None);
+        }
+        // Another sound of the same name: this one takes a number.
+        let (folder, name) = file.rsplit_once('/').unwrap_or(("", file.as_str()));
+        let stem = Path::new(name)
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let extension = Path::new(name)
+            .extension()
+            .map(|extension| extension.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let at = dir.join(folder);
+        let numbered = free_name(&at, &stem, &extension);
+        file = if folder.is_empty() {
+            numbered
+        } else {
+            format!("{folder}/{numbered}")
+        };
+    }
+    let to = dir.join(&file);
+    if let Some(parent) = to.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("could not create {}: {error}", parent.display()))?;
+    }
+    std::fs::copy(source, &to)
+        .map_err(|error| format!("could not copy {}: {error}", source.display()))?;
+    analyse(dir, &file).map(Some)
+}
+
+/// The sounds of a folder the person picked to bring in, each with the board
+/// path it should land on. A folder written by [`Library::export`] goes back
+/// as it was; any other folder becomes a category of its own name.
+pub fn plan_folder(source: &Path) -> Vec<(PathBuf, String)> {
+    let kept = source.join(BOARD_MARK).is_file();
+    let name = source
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    scan(source)
+        .into_iter()
+        .map(|relative| {
+            let target = if kept || name.is_empty() {
+                relative.clone()
+            } else {
+                format!("{}/{relative}", clean_component(&name))
+            };
+            (source.join(&relative), target)
+        })
+        .collect()
+}
+
+/// A folder or file name with what a file system will not take replaced.
+fn clean_component(name: &str) -> String {
+    let clean: String = name
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let clean = clean.trim().trim_matches('.').to_owned();
+    if clean.is_empty() {
+        "Sounds".to_owned()
+    } else {
+        clean
+    }
+}
+
 /// A file name with nothing in it that could walk out of a folder.
 fn is_plain_name(name: &str) -> bool {
     !name.is_empty()
@@ -183,6 +481,12 @@ fn is_plain_name(name: &str) -> bool {
 /// has one by it, and a file that is not sound is refused before anything
 /// is copied.
 pub fn prepare(dir: &Path, source: &Path) -> Result<Sound, String> {
+    prepare_in(dir, "", source)
+}
+
+/// [`prepare`], into the folder `category` of the board; none for the
+/// board's own. The folder is made when it is not there.
+pub fn prepare_in(dir: &Path, category: &str, source: &Path) -> Result<Sound, String> {
     if !is_sound(source) {
         return Err(format!("{} is not a sound file", source.display()));
     }
@@ -190,8 +494,13 @@ pub fn prepare(dir: &Path, source: &Path) -> Result<Sound, String> {
     if summary.audio.is_none() {
         return Err(format!("{} has no sound in it", source.display()));
     }
-    std::fs::create_dir_all(dir)
-        .map_err(|error| format!("could not create {}: {error}", dir.display()))?;
+    let folder = if category.is_empty() {
+        dir.to_path_buf()
+    } else {
+        dir.join(clean_component(category))
+    };
+    std::fs::create_dir_all(&folder)
+        .map_err(|error| format!("could not create {}: {error}", folder.display()))?;
     let stem = source
         .file_stem()
         .map(|stem| stem.to_string_lossy().into_owned())
@@ -200,25 +509,23 @@ pub fn prepare(dir: &Path, source: &Path) -> Result<Sound, String> {
         .extension()
         .map(|extension| extension.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
-    let file = free_name(dir, &stem, &extension);
-    let target = dir.join(&file);
+    let name = free_name(&folder, &stem, &extension);
+    let target = folder.join(&name);
     std::fs::copy(source, &target)
         .map_err(|error| format!("could not copy {}: {error}", source.display()))?;
-    let duration = summary.duration.unwrap_or(0.0);
+    let file = if category.is_empty() {
+        name
+    } else {
+        format!("{}/{name}", clean_component(category))
+    };
+    let duration = summary.duration.unwrap_or(0.0).max(0.01);
     let bars = envelope(&target, duration).unwrap_or_default();
-    let added = now();
-    Ok(Sound {
-        id: format!(
-            "{:012x}",
-            crate::media::fnv1a(format!("{file}|{added}").as_bytes()) & 0xffff_ffff_ffff
-        ),
-        name: stem,
-        file,
-        duration,
-        category: String::new(),
-        bars,
-        added,
-    })
+    let mut sound = unlisted(dir, &file);
+    sound.name = stem;
+    sound.duration = duration;
+    sound.bars = bars;
+    sound.added = now();
+    Ok(sound)
 }
 
 /// `stem.extension` in `dir`, or `stem 2.extension` and on, whichever is

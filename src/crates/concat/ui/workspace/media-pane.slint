@@ -73,6 +73,8 @@ component LibraryTab inherits Rectangle {
     /// lines and only ever needed one, so the second is where the mark goes.
     in property <Glyph> glyph;
     in property <bool> current;
+    /// The current page's categories are showing under it (the chevron).
+    in property <bool> open: true;
     /// One line, the mark beside the label, for the strip's two rows.
     in property <bool> compact;
     /// A row of the library's left rail: the mark and the word on one line,
@@ -148,7 +150,7 @@ component LibraryTab inherits Rectangle {
         VerticalLayout {
             alignment: center;
             Icon {
-                glyph: root.current ? Glyph.chevron-down : Glyph.chevron-right;
+                glyph: (root.current && root.open) ? Glyph.chevron-down : Glyph.chevron-right;
                 size: 10px;
                 tint: root.tint;
             }
@@ -358,6 +360,50 @@ component CategoryRow inherits Rectangle {
     Tip {
         text: root.label;
         active: touch.has-hover && name.preferred-width > name.width + 0.5px;
+    }
+}
+
+// A quiet row of text under a mark: what the sound board does besides take
+// sounds in - show its folder, move it, export it, import a folder.
+component BoardAction inherits Rectangle {
+    in property <string> label;
+    in property <Glyph> glyph;
+
+    callback clicked();
+
+    height: 28px;
+    border-radius: Theme.r-sm;
+    background: touch.has-hover ? Theme.field : Colors.transparent;
+
+    animate background { duration: 100ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 8px;
+
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                glyph: root.glyph;
+                size: 14px;
+                tint: touch.has-hover ? Theme.fg : Theme.fg-muted;
+            }
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            color: touch.has-hover ? Theme.fg : Theme.fg-muted;
+            font-size: Theme.fs-sm;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
     }
 }
 
@@ -1849,7 +1895,10 @@ export component MediaPane inherits Rectangle {
     in property <MediaFilter> filter: MediaFilter.all;
     /// See Editor.media-jump-token: turn to the Media page.
     in property <int> jump-token;
-    changed jump-token => { root.tab = 0; }
+    changed jump-token => {
+        root.tab = 0;
+        root.folded = false;
+    }
     /// Captions, on the Captions page; see Editor.captions.
     in property <CaptionsSheetData> captions;
     in property <[string]> caption-models;
@@ -1858,6 +1907,7 @@ export component MediaPane inherits Rectangle {
     in property <int> captions-jump-token;
     changed captions-jump-token => {
         root.tab = 9;
+        root.folded = false;
     }
     /// The Captions page is up: Rust lists the clips with sound and the
     /// languages only while it is, as it does for the phone's sheet.
@@ -1959,9 +2009,40 @@ export component MediaPane inherits Rectangle {
     callback pane-removed();
 
     property <int> tab;
+    /// The current page's categories are folded away: a tap on the page's own
+    /// row, as a tap on a group heading does for its rows. Another page, or a
+    /// jump to one, opens it again.
+    property <bool> folded;
+    /// How tall the open page's rows are, as the column last laid them out.
+    property <length> open-h;
+    /// Where a page's title sits in the column, top to bottom.
+    pure function rank(page: int) -> int {
+        if (page == 0) { return 0; }
+        if (page == 8) { return 1; }
+        if (page == 1) { return 2; }
+        if (page == 9) { return 3; }
+        if (page == 2) { return 4; }
+        if (page == 3) { return 5; }
+        if (page == 4) { return 6; }
+        if (page == 5) { return 7; }
+        if (page == 7) { return 8; }
+        return 9;
+    }
+    /// Opens a page. The one open closes, so a title below it would jump up
+    /// by that many rows: the column scrolls back by the same, and the title
+    /// pressed stays under the pointer (as far as the column can scroll).
+    function go(page: int) {
+        if (!root.folded && root.rank(page) > root.rank(root.tab)) {
+            nav-scroll.shift(root.open-h);
+        }
+        root.tab = page;
+    }
     /// The Audio page is up, or not: a drop of sound files on the window
     /// goes into the library while it is.
-    changed tab => { Sounds.shown(root.tab == 8); }
+    changed tab => {
+        root.folded = false;
+        Sounds.shown(root.tab == 8);
+    }
     /// The Audio page's shelf: 0 = Mine, 10 = Voices, 11 = Styles. 1 was
     /// Concat's own sounds, off the page until their list is published (#60).
     property <int> audio-category;
@@ -1983,6 +2064,8 @@ export component MediaPane inherits Rectangle {
     /// The one navigation column: every page, and under the current one
     /// its categories. In-out, because it is dragged by its right edge.
     in-out property <length> nav-w: 156px;
+    /// The divider was let go: the width is worth keeping.
+    callback nav-changed(width: length);
     /// Narrow enough to be a real squeeze, wide enough that a page name
     /// still says which page.
     in property <length> min-nav: 120px;
@@ -2067,7 +2150,7 @@ export component MediaPane inherits Rectangle {
             Rectangle {
                 width: root.nav;
 
-                PaneScroll {
+                nav-scroll := PaneScroll {
                     x: 0;
                     y: 0;
                     width: parent.width;
@@ -2084,9 +2167,13 @@ export component MediaPane inherits Rectangle {
                             glyph: Glyph.film;
                             label: I18n.t("common.media");
                             current: root.tab == 0;
-                            clicked => { root.tab = 0; }
+                            open: !root.folded;
+                            clicked => {
+                                if (root.tab == 0) { root.folded = !root.folded; } else { root.go(0); }
+                            }
                         }
-                        if root.tab == 0: VerticalLayout {
+                        if root.tab == 0 && !root.folded: VerticalLayout {
+                            changed height => { root.open-h = self.height; }
                             spacing: 0px;
                             CategoryRow {
                                 height: 24px;
@@ -2150,24 +2237,38 @@ export component MediaPane inherits Rectangle {
                             glyph: Glyph.music;
                             label: I18n.t("common.audio");
                             current: root.tab == 8;
-                            clicked => { root.tab = 8; }
+                            open: !root.folded;
+                            clicked => {
+                                if (root.tab == 8) { root.folded = !root.folded; } else { root.go(8); }
+                            }
                         }
                         // Audio: the user's own sounds and voices.
-                        if root.tab == 8: VerticalLayout {
+                        if root.tab == 8 && !root.folded: VerticalLayout {
+                            changed height => { root.open-h = self.height; }
                             spacing: 0px;
                             CategoryHeading {
                                 height: 26px;
-                                title: I18n.t("sounds.sounds");
+                                title: I18n.t("sounds.board");
                                 open: root.sounds-open;
                                 toggled => { root.sounds-open = !root.sounds-open; }
                             }
                             if root.sounds-open: CategoryRow {
                                 height: 24px;
                                 level: 3;
-                                label: I18n.t("sounds.mine");
-                                count: Sounds.mine.length;
-                                current: root.audio-category == 0;
-                                clicked => { root.audio-category = 0; }
+                                label: I18n.t("sounds.all");
+                                current: root.audio-category == 0 && Sounds.folder < 0;
+                                clicked => { root.audio-category = 0; Sounds.folder-changed(-1); }
+                            }
+                            // One row per folder inside the board folder; none are premade.
+                            if root.sounds-open: VerticalLayout {
+                                spacing: 0px;
+                                for name[i] in Sounds.folders: CategoryRow {
+                                    height: 24px;
+                                    level: 3;
+                                    label: name;
+                                    current: root.audio-category == 0 && Sounds.folder == i;
+                                    clicked => { root.audio-category = 0; Sounds.folder-changed(i); }
+                                }
                             }
                             CategoryHeading {
                                 height: 26px;
@@ -2197,9 +2298,13 @@ export component MediaPane inherits Rectangle {
                             glyph: Glyph.text-mark;
                             label: I18n.t("common.text");
                             current: root.tab == 1;
-                            clicked => { root.tab = 1; }
+                            open: !root.folded;
+                            clicked => {
+                                if (root.tab == 1) { root.folded = !root.folded; } else { root.go(1); }
+                            }
                         }
-                        if root.tab == 1: VerticalLayout {
+                        if root.tab == 1 && !root.folded: VerticalLayout {
+                            changed height => { root.open-h = self.height; }
                             spacing: 0px;
                             CategoryRow {
                                 height: 24px;
@@ -2221,10 +2326,14 @@ export component MediaPane inherits Rectangle {
                             glyph: Glyph.captions;
                             label: I18n.t("captions.captions");
                             current: root.tab == 9;
-                            clicked => { root.tab = 9; }
+                            open: !root.folded;
+                            clicked => {
+                                if (root.tab == 9) { root.folded = !root.folded; } else { root.go(9); }
+                            }
                         }
                         // Words from a clip's voice, or from a script, laid down as titles; and SubRip in and out. The one shelf there is, so its row is always the current one.
-                        if root.tab == 9: VerticalLayout {
+                        if root.tab == 9 && !root.folded: VerticalLayout {
+                            changed height => { root.open-h = self.height; }
                             spacing: 0px;
                             CategoryRow {
                                 height: 24px;
@@ -2239,10 +2348,14 @@ export component MediaPane inherits Rectangle {
                             glyph: Glyph.sticker;
                             label: I18n.t("mediaPane.stickers");
                             current: root.tab == 2;
-                            clicked => { root.tab = 2; }
+                            open: !root.folded;
+                            clicked => {
+                                if (root.tab == 2) { root.folded = !root.folded; } else { root.go(2); }
+                            }
                         }
                         // Stickers: the one shelf there is, Shapes, so its row is always the current one. Pictures and animated stickers are shelves for another day.
-                        if root.tab == 2: VerticalLayout {
+                        if root.tab == 2 && !root.folded: VerticalLayout {
+                            changed height => { root.open-h = self.height; }
                             spacing: 0px;
                             CategoryRow {
                                 height: 24px;
@@ -2257,9 +2370,13 @@ export component MediaPane inherits Rectangle {
                             glyph: Glyph.transition;
                             label: I18n.t("mediaPane.transitions");
                             current: root.tab == 3;
-                            clicked => { root.tab = 3; }
+                            open: !root.folded;
+                            clicked => {
+                                if (root.tab == 3) { root.folded = !root.folded; } else { root.go(3); }
+                            }
                         }
-                        if root.tab == 3: VerticalLayout {
+                        if root.tab == 3 && !root.folded: VerticalLayout {
+                            changed height => { root.open-h = self.height; }
                             spacing: 0px;
                             // Every shelf at once, first and the default.
                             CategoryRow {
@@ -2281,10 +2398,14 @@ export component MediaPane inherits Rectangle {
                             glyph: Glyph.sparkle;
                             label: I18n.t("common.effects");
                             current: root.tab == 4;
-                            clicked => { root.tab = 4; }
+                            open: !root.folded;
+                            clicked => {
+                                if (root.tab == 4) { root.folded = !root.folded; } else { root.go(4); }
+                            }
                         }
                         // The picture's shelves and the sound's, from the catalogue's own groups, on one page called Effects.
-                        if root.tab == 4: VerticalLayout {
+                        if root.tab == 4 && !root.folded: VerticalLayout {
+                            changed height => { root.open-h = self.height; }
                             spacing: 0px;
                             CategoryHeading {
                                 height: 26px;
@@ -2341,10 +2462,14 @@ export component MediaPane inherits Rectangle {
                             glyph: Glyph.filter;
                             label: I18n.t("mediaPane.filters");
                             current: root.tab == 5;
-                            clicked => { root.tab = 5; }
+                            open: !root.folded;
+                            clicked => {
+                                if (root.tab == 5) { root.folded = !root.folded; } else { root.go(5); }
+                            }
                         }
                         // Filters are colour looks, the way every video editor's users understand the word. What a voice or a room does to the sound is on the Effects page.
-                        if root.tab == 5: VerticalLayout {
+                        if root.tab == 5 && !root.folded: VerticalLayout {
+                            changed height => { root.open-h = self.height; }
                             spacing: 0px;
                             // Every shelf at once, first and the default.
                             CategoryRow {
@@ -2366,10 +2491,14 @@ export component MediaPane inherits Rectangle {
                             glyph: Glyph.sun;
                             label: I18n.t("mediaPane.adjustments");
                             current: root.tab == 7;
-                            clicked => { root.tab = 7; }
+                            open: !root.folded;
+                            clicked => {
+                                if (root.tab == 7) { root.folded = !root.folded; } else { root.go(7); }
+                            }
                         }
                         // Adjustments: the layer that grades everything beneath it, and the user's own tables beside it.
-                        if root.tab == 7: VerticalLayout {
+                        if root.tab == 7 && !root.folded: VerticalLayout {
+                            changed height => { root.open-h = self.height; }
                             spacing: 0px;
                             CategoryRow {
                                 height: 24px;
@@ -2391,9 +2520,13 @@ export component MediaPane inherits Rectangle {
                             glyph: Glyph.slot;
                             label: I18n.t("mediaPane.templates");
                             current: root.tab == 6;
-                            clicked => { root.tab = 6; }
+                            open: !root.folded;
+                            clicked => {
+                                if (root.tab == 6) { root.folded = !root.folded; } else { root.go(6); }
+                            }
                         }
-                        if root.tab == 6: VerticalLayout {
+                        if root.tab == 6 && !root.folded: VerticalLayout {
+                            changed height => { root.open-h = self.height; }
                             spacing: 0px;
                             CategoryRow {
                                 height: 24px;
@@ -2402,6 +2535,9 @@ export component MediaPane inherits Rectangle {
                                 clicked => {  }
                             }
                         }
+                        // Room to scroll: a title pressed near the end can stay
+                        // where it is while the rows above it close.
+                        Rectangle { height: nav-scroll.height; }
                     }
                 }
             }
@@ -2427,6 +2563,7 @@ export component MediaPane inherits Rectangle {
                         root.nav-w = Math.max(root.min-nav,
                             Math.min(root.width / 2, root.press-nav + delta));
                     }
+                    released => { root.nav-changed(root.nav-w); }
                 }
 
             pages := PaneScroll {
@@ -2580,6 +2717,29 @@ export component MediaPane inherits Rectangle {
                         label: I18n.t("sounds.importSounds");
                         busy: Sounds.importing;
                         clicked => { Sounds.import(); }
+                    }
+                    VerticalLayout {
+                        spacing: 0px;
+                        BoardAction {
+                            glyph: Glyph.import;
+                            label: I18n.t("sounds.importFolder");
+                            clicked => { Sounds.import-folder(); }
+                        }
+                        BoardAction {
+                            glyph: Glyph.export;
+                            label: Sounds.folder >= 0 ? I18n.t("sounds.exportFolder") : I18n.t("sounds.exportBoard");
+                            clicked => { Sounds.export-board(); }
+                        }
+                        BoardAction {
+                            glyph: Glyph.folder;
+                            label: I18n.t("sounds.showFolder");
+                            clicked => { Sounds.reveal(); }
+                        }
+                        BoardAction {
+                            glyph: Glyph.arrow-up-right;
+                            label: I18n.t("sounds.chooseFolder");
+                            clicked => { Sounds.choose-folder(); }
+                        }
                     }
                     if Sounds.mine.length > 0: Text {
                         text: I18n.t("sounds.mineHint");

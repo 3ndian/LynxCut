@@ -161,8 +161,7 @@ Status key: **Built** (in the app), **Proposed** (not built yet).
   two pixels thick and lights up under the pointer. Dragging it sets that
   row's height freely (28 to 320 px); double-click hands the row back to
   its Small/Medium/Large/Auto setting, and picking a size from the row's
-  menu also replaces a dragged height. Heights are not saved with the
-  project yet. The three-zone layout of L1 (a divider that moves the whole
+  menu also replaces a dragged height. Heights are kept (patch 67, L9). The three-zone layout of L1 (a divider that moves the whole
   effects band or audio zone) is still to do: for now each row is sized on
   its own, so making all audio rows small gives the same result by hand.
 
@@ -1031,3 +1030,91 @@ The bake, end to end, in the order it is built. Each step stands on the one befo
 - Removed: `rail-w`, `row-h`, `sidebar-w`, `min-sidebar`, `sidebar`, and the
   `*-open` flags of the headings that went; the Captions jump no longer sets
   `captions-open` (it only turns to the page).
+
+## Patch 67
+
+- **L9. Rows remember their size, per project.** Each row's size setting, a
+  dragged height and its lock are kept with the project's place (the same
+  settings entry that keeps the playhead, scroll and zoom, `ProjectView.rows`),
+  written on Save, autosave and close, and put back when the project opens.
+  Rows are matched by lane id; one that no longer exists is skipped. Only rows
+  that differ from the plain default are written. Not kept inside the project
+  file, so a project moved to another computer opens with plain rows.
+  A new project starts with every row at its plain (Auto) size. To do, if
+  wanted: a "use these row sizes for new projects" default, and the zone
+  layout of L1/L2.
+- **L10. The library column's width is remembered** between sessions with
+  the dock layout (Settings > General's "remember layout"): kept 600 ms after
+  the divider is let go (`SavedLayout.library_nav`), restored at start. 156 px
+  if never dragged; 120 px floor.
+- **L11. Tap the current page to fold its categories.** The page's chevron
+  points down while its categories show; a tap on its row folds them away (the
+  page's cards stay), a tap again, another page, or a jump to a page opens
+  them. Replaces the idea of pinned page names: with the categories folded the
+  pages are all in view without scrolling.
+- **Decided against:** the fold-to-icons rail (the mock-up's third pane); the
+  column stays one width, dragged.
+
+## Sound board (agreed 2026-12-04, not built)
+
+What the owner asked: a place for sound effects the user adds, kept in a
+folder of their choosing, with import and export of the whole list or part of
+it, and a button to show the folder in the Finder.
+
+Reading the code first: the Audio page's **Mine** shelf already is this - a
+library in the app's data folder (`AppDirs::library()/audio`, `library.json`
+index, copy-in on import or drop, play, drag to the lanes, plus, remove, and a
+`category` field "kept for the day the shelf offers categories of one's own",
+`concat-host/src/sounds.rs`). So the Sound board is that shelf grown, not a
+second place for the same thing.
+
+- **SB1. Name and categories.** Mine becomes "Sound board" (Audio > Sound
+  board in the library column). Categories are the folders inside the board
+  folder: All, then one row per folder that holds a sound. None are premade and
+  none show empty; a user who makes a `Whoosh` folder gets a Whoosh row.
+  (Replaces the earlier plan of a `category` field.)
+- **SB2. Folder.** (Built, patch 68: Choose folder..., Show folder, Export,
+  Import folder on the page itself rather than in Settings.) Default stays the app's data folder (not the install
+  folder, which an update replaces). Settings gets "Sound board folder":
+  Choose..., and Show in Finder (`opener`, already a dependency). Choosing a
+  folder that already holds a `library.json` uses it as it is (a Dropbox or
+  second drive works); otherwise it offers to move the sounds over.
+- **SB3. Export.** A button on the shelf: All, one category, or the sounds
+  picked. It writes a plain folder - the sound files and a small
+  `soundboard.json` (names, categories, lengths) - no archive format, since
+  the build has no zip crate and Finder zips a folder in one click.
+- **SB4. Import.** Pick such a folder, or any folder of sound files: files are
+  copied in, names and categories kept when the json is there, a sound already
+  in the board (same name and length) is skipped and counted.
+- **SB5. Picking sounds** (for a partial export, and for delete): cards get
+  a Cmd/Shift-click selection like the media bin's.
+- Not in this: the built-in "Concat" shelf stays hidden until our own sounds
+  exist (separate decision: a starter pack of CC0 sounds); sharing between
+  people beyond the folder; licence fields.
+
+## Retime mode (agreed, not built)
+
+- **RT1.** Select a clip and press Cmd+R: the clip enters retime mode (shown on
+  the clip). Press again, or Escape, to leave.
+- **RT2.** In retime mode, dragging a clip edge from its upper half shows a
+  retime cursor and changes the speed (the edge moves, the content stretches).
+  Dragging from the lower half of the edge trims as usual.
+- **RT3.** Resolve-style speed ramps come after this; preview and export must
+  agree on the result.
+- **RT4. Cue.** A clip in retime mode is marked: a coloured edge and a small
+  "R" badge with its speed. Leaving the mode (Cmd+R on the selected clip, or
+  Escape) removes the mark but keeps the speed; any clip not at 100% keeps a
+  quiet speed badge, so a retimed clip is always recognisable.
+
+## Library column: titles stay put (agreed direction, not built)
+
+- **L12.** Opening a page must not move the title the user just pressed. Keep
+  the pressed row at the same height on screen (the column's scroll position is
+  adjusted by however far the rows above it changed), and open one page at a
+  time so rows above never grow while the user is navigating.
+- **L12 built (patch 71, uncompiled).** Mode B: pressing a page below the open
+  one scrolls the column back by the closed page's height (`go`, `open-h`,
+  `PaneScroll.shift`), and the column ends in a screen of blank space so there
+  is always room. Chosen by the user from the mock-up.
+- **Cut jumps.** Next/previous cut, Home and End bring an off-screen playhead
+  to the middle of the lanes (`keep_in_view`); playback still pages as before.

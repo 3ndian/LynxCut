@@ -35,9 +35,11 @@ placing an effect, handles on tiny clips (patch 60).
 
 ## 3. Planned features, in the order to do them
 
-0. **Library pane: one navigation column** (L8, patch 66) - Built. Still to
-   do: fold the column to icons, pin page names while a long list scrolls,
-   remember the dragged width, a "List spacing" setting if wanted.
+0. **Library pane: one navigation column** (L8, L10, L11; patches 66-67) -
+   Built: tap a page to fold its categories, dragged width remembered.
+   Optional later: a "List spacing" setting.
+0a. **Rows remember size, height and lock per project** (L9, patch 67) - Built.
+   To do if wanted: row sizes as a default for new projects; zone layout (L1/L2).
 
 1. **Captions** (high priority). Auto-generate, styles, word highlight, edit.
    Needs a short plan first: speech engine, where text lives, preview and
@@ -46,7 +48,10 @@ placing an effect, handles on tiny clips (patch 60).
    Ease, audio following with pitch kept. (Speed ramps section; the curve
    graph and presets are Built.)
 3. **Effect presets**: save a clip's effects and grade as a named preset (N3).
-4. **Sound library** (`AUDIO_LIBRARY.md`): browse, preview, drag to timeline.
+4. **Sound board** (SB1-SB5; built in patch 68, uncompiled, not yet tried):
+   the board folder is the truth and its sub-folders are the categories - a folder the user chooses, Show in Finder, export and import of
+   all or part as a plain folder. A starter pack of CC0 sounds is a separate,
+   later decision (`AUDIO_LIBRARY.md` is the old built-in-shelf plan).
 5. **Numbers past the slider** for other effects (To do, 2026-12-04).
 6. **Masks**: on effects-lane clips (needs the compositor to draw a treatment
    through a matte), keyframing a mask, and the mask's own hit box (H1).
@@ -77,5 +82,7 @@ name and icon files; macOS signing and notarising; Windows signing.
 
 ## 7. Decided against
 
+- Fold the library column to icons, and pinned page names (patch 67): the
+  column stays one width, and a tap on the current page folds its categories.
 - Option-drag on a preview Bulge handle to add a second bulge: a second bulge
   is its own clip, made by duplicating the first (patch 61).

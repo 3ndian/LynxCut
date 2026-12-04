@@ -135,6 +135,7 @@ impl Studio {
         layout.compact = Some(compact.to_saved());
         let maximized = crate::platform::is_maximized(window);
         layout.maximized = maximized;
+        layout.library_nav = Some(self.library_nav);
         // A maximised, full-screen or minimised window's size is not the
         // one to come back to; the last ordinary size is kept instead.
         let size = window.size().to_logical(window.scale_factor());

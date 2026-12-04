@@ -110,6 +110,8 @@ export component RowSplitter inherits Rectangle {
 export component HairlineSplitter inherits Rectangle {
     callback pressed();
     callback moved(delta: length);
+    /// The pointer let go of the line.
+    callback released();
 
     /// How far either side of the line a press still takes hold of it.
     /// Three pixels for a pointer; a finger asks for more.
@@ -133,6 +135,9 @@ export component HairlineSplitter inherits Rectangle {
             if (event.kind == PointerEventKind.down) {
                 root.origin = self.absolute-position.x + self.mouse-x;
                 root.pressed();
+            }
+            if (event.kind == PointerEventKind.up) {
+                root.released();
             }
         }
         moved => {

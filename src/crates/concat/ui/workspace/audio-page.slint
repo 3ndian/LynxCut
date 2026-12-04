@@ -67,8 +67,22 @@ export global Sounds {
     /// keep as a voice, and then the New voice sheet on it.
     callback voice-import();
 
-    /// The Mine shelf: the user's own sounds, newest first.
+    /// The Mine shelf: the user's own sounds, newest first - those of the
+    /// folder picked, when one is.
     in property <[SoundCardData]> mine;
+    /// The sound board's folders (each one with a sound in it), and the one
+    /// shown: its row, or -1 for All.
+    in property <[string]> folders;
+    in property <int> folder: -1;
+    callback folder-changed(row: int);
+    /// "Show folder": the board's folder in the file manager.
+    callback reveal();
+    /// "Choose folder...": keep the board somewhere else.
+    callback choose-folder();
+    /// "Export...": the board, or the folder shown, written out as a folder.
+    callback export-board();
+    /// "Import folder...": a folder of sounds brought onto the board.
+    callback import-folder();
     /// Sounds are being copied in.
     in property <bool> importing;
     /// The Concat shelf: Concat's own sounds, narrowed to the category

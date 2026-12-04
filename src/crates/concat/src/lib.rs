@@ -493,6 +493,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     studio.watch_packages();
     let dark = studio.prefs.dark.unwrap_or(true);
     app.global::<Theme>().set_dark(dark);
+    app.global::<Editor>().set_library_nav_w(studio.library_nav);
     motion_tiles::install(&app);
     // Windows puts a dialog's OK before its Cancel; macOS and Linux after.
     app.global::<Theme>().set_ok_first(cfg!(windows));
@@ -685,6 +686,8 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
             .set_sample_details(ModelRc::from(models.speech_sample_details.clone()));
         app.global::<Sounds>()
             .set_mine(ModelRc::from(models.sounds_mine.clone()));
+        app.global::<Sounds>()
+            .set_folders(ModelRc::from(models.sound_folders.clone()));
         app.global::<Sounds>()
             .set_voices_saved(ModelRc::from(models.voices_saved.clone()));
         app.global::<Sounds>()
@@ -1850,6 +1853,22 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         sounds.on_shown(on_window!(|state, on: bool| {
             state.handle(Msg::Sounds(SoundsMsg::Shown(on)));
         }));
+        // The sound board: its folders, and the folder as a person sees it.
+        sounds.on_folder_changed(on_window!(|state, row: i32| {
+            state.handle(Msg::Sounds(SoundsMsg::Folder(row)));
+        }));
+        sounds.on_reveal(on_window!(|state| {
+            state.handle(Msg::Sounds(SoundsMsg::Reveal));
+        }));
+        sounds.on_choose_folder(on_window!(|state| {
+            state.handle(Msg::Sounds(SoundsMsg::ChooseFolder));
+        }));
+        sounds.on_export_board(on_window!(|state| {
+            state.handle(Msg::Sounds(SoundsMsg::Export));
+        }));
+        sounds.on_import_folder(on_window!(|state| {
+            state.handle(Msg::Sounds(SoundsMsg::ImportFolder));
+        }));
         // Voices: Text to speech on the voice or style clicked.
         // Concat's own sounds: the list asked for by a click, never at
         // startup.
@@ -2728,6 +2747,13 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     app.on_captions_export_srt(on_window!(|state| {
         state.handle(Msg::Captions(CaptionsMsg::ExportSrt));
     }));
+    // The library's column was dragged to a new width: kept with the layout.
+    editor.on_library_nav_changed(on_window!(|state, width: f32| {
+        if width.is_finite() && (state.library_nav - width).abs() > 0.5 {
+            state.library_nav = width;
+            state.remember_layout_soon();
+        }
+    }));
     // The same answers from the library's Captions page, on a desk.
     editor.on_captions_shown(on_window!(|state, shown: bool| {
         state.handle(Msg::Captions(CaptionsMsg::Shown(shown)));
@@ -2879,16 +2905,22 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                         "start" => {
                             state.pause();
                             state.seek(0.0);
+                            let at = state.playhead;
+                            state.lanes.keep_in_view(at);
                         }
                         "end" => {
                             state.pause();
                             let end = state.duration();
                             state.seek(end);
+                            let at = state.playhead;
+                            state.lanes.keep_in_view(at);
                         }
                         edit @ ("prev-edit" | "next-edit") => {
                             state.pause();
                             let at = state.edit_point(edit == "next-edit");
                             state.seek(at);
+                            let at = state.playhead;
+                            state.lanes.keep_in_view(at);
                         }
                         "delete" => state.delete_selected(),
                         // The selected clips, as the tray's button splits, or

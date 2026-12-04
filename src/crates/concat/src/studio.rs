@@ -865,6 +865,8 @@ pub struct Models {
     pub speech_sample_details: Rc<VecModel<SharedString>>,
     /// The Audio page's shelves.
     pub sounds_mine: Rc<VecModel<crate::ui::SoundCardData>>,
+    /// The sound board's folders, for the library column.
+    pub sound_folders: Rc<VecModel<SharedString>>,
     pub voices_saved: Rc<VecModel<crate::ui::VoiceCardData>>,
     pub sounds_concat: Rc<VecModel<crate::ui::SoundCardData>>,
     pub voices_builtin: Rc<VecModel<crate::ui::VoiceCardData>>,
@@ -950,6 +952,7 @@ impl Models {
             speech_sample_waves: Rc::new(VecModel::default()),
             speech_sample_details: Rc::new(VecModel::default()),
             sounds_mine: Rc::new(VecModel::default()),
+            sound_folders: Rc::new(VecModel::default()),
             voices_saved: Rc::new(VecModel::default()),
             sounds_concat: Rc::new(VecModel::default()),
             voices_builtin: Rc::new(VecModel::default()),
@@ -1210,6 +1213,9 @@ pub struct Studio {
     /// the wide one while it is compact. Swapped with `dock` as the
     /// window crosses `COMPACT_WIDTH`, so each keeps its shape.
     pub dock_aside: Dock,
+    /// How wide the library's navigation column is, in logical pixels:
+    /// the width it was left at, from the settings.
+    pub library_nav: f32,
     /// Whether `dock` is the compact one.
     pub compact: bool,
     /// Whether `dock` held the Text to speech pane when last looked at, so
@@ -3057,6 +3063,7 @@ impl Studio {
         let prefs = Preferences::load(&host.dirs);
         // The panels where the last session left them, while Settings says
         // to; a saved dock this build cannot read is the default instead.
+        let board_dir = prefs.sound_board_dir.clone();
         let saved = prefs.layout.as_ref().filter(|_| prefs.remembers_layout());
         let dock = saved
             .and_then(|layout| layout.wide.as_ref())
@@ -3154,6 +3161,10 @@ impl Studio {
             project_name: t("common.untitledProject"),
             dock,
             dock_aside,
+            library_nav: saved
+                .and_then(|layout| layout.library_nav)
+                .filter(|width| width.is_finite())
+                .map_or(156.0, |width| width.clamp(120.0, 800.0)),
             compact: false,
             speech_docked: false,
             workspace: (0.0, 0.0),
@@ -3189,7 +3200,7 @@ impl Studio {
             project_sheet: crate::panes::project::ProjectPane::default(),
             captions: crate::panes::captions::CaptionsPane::default(),
             speech: crate::panes::speech::SpeechPane::with_saved(&host.dirs),
-            sounds: crate::panes::sounds::SoundsPane::open(&host.dirs),
+            sounds: crate::panes::sounds::SoundsPane::open(&host.dirs, board_dir.as_deref()),
             source: None,
             meters: crate::meters::MeterFeed::default(),
             voiceover: crate::panes::voiceover::VoiceoverPane::default(),

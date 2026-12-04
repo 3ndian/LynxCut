@@ -119,6 +119,8 @@ export component Seat inherits Rectangle {
             importing: Editor.importing;
             filter: Editor.media-filter;
             jump-token: Editor.media-jump-token;
+            nav-w <=> Editor.library-nav-w;
+            nav-changed(width) => { Editor.library-nav-changed(width); }
             captions: Editor.captions-sheet;
             caption-models: Editor.caption-models;
             caption-languages: Editor.caption-languages;

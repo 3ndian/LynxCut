@@ -111,6 +111,12 @@ export component PaneScroll inherits Rectangle {
     property <length> press-at;
     property <length> press-y;
 
+    /// Scrolls the content up by `by` (down the page when negative); the
+    /// column's own limits still hold.
+    public function shift(by: length) {
+        root.offset = root.at + by;
+    }
+
     clip: true;
 
     wheel := TouchArea {

@@ -2056,6 +2056,16 @@ impl Studio {
         app.set_new_voice(self.speech.new_voice_data());
         // The Audio page.
         sync(&models.sounds_mine, self.sounds.mine());
+        sync(
+            &models.sound_folders,
+            self.sounds
+                .folders()
+                .iter()
+                .map(|name| SharedString::from(name.as_str()))
+                .collect::<Vec<_>>(),
+        );
+        app.global::<crate::ui::Sounds>()
+            .set_folder(self.sounds.folder_row());
         sync(&models.sounds_concat, self.sounds.concat_rows());
         {
             use crate::panes::sounds::ConcatState;
