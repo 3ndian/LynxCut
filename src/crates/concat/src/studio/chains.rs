@@ -239,6 +239,7 @@ impl Studio {
                             .get(&link.package)
                             .map(|package| {
                                 package
+                                    .manifest
                                     .params
                                     .iter()
                                     .map(|param| (param.key.clone(), param.default))
