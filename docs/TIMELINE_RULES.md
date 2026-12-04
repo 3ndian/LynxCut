@@ -988,3 +988,19 @@ The bake, end to end, in the order it is built. Each step stands on the one befo
   zip; this file keeps the reasons and the history.
 - **S4.** The trim helpers take and give `f32` seconds, as the drag's own
   numbers are (patch 62 build error, E0308).
+
+## Patch 64
+
+- **E3. Press inside an effect to take it.** An effect with grips (Bulge,
+  Stretch Line, the point effects) is moved by a press anywhere inside the
+  box it draws, even when its clip is not selected: the press selects the
+  clip, brings the grips out, and starts the move (`Studio::effect_under`,
+  tried in `stage_pressed` after the selected clip's own box). One
+  top-down walk of the stack: at each clip its effect box, then its own
+  picture; the first hit wins, so a picture above an effect covers it (a
+  press there takes the picture, as on screen), and a clip's newest effect
+  comes first. Not
+  while playing, not on a locked or hidden lane, and not on a clip whose
+  grips were put away with Escape, so Escape still frees the picture to drag.
+  Rule from here: any new effect with a place gets this by having grips; no
+  per-effect code. A masks's shape is not covered yet.

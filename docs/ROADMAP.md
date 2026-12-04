@@ -20,6 +20,7 @@ owner can move an item to Verified. Say "X works" and it moves.
 | Item | State | Notes |
 |---|---|---|
 | Effect one frame off while playing; Bulge first frame (B11, B12) | Open | Traces in patch 60; waiting for `LYNXCUT_TRACE=1` output of one play-through and one step-through across a cut. Also touches export. |
+| Press inside an effect takes it (E3, patch 64) | Built | Effects with grips; masks not yet. |
 | Playhead shows the frame before it (Owner's list 5) | Built | Touches preview, cut, scrub, export boundaries. May be tied to the bug above. |
 
 ## 2. Built, waiting for the owner to try (and report)

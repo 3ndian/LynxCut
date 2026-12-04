@@ -313,6 +313,20 @@ impl Studio {
             self.bulge_grip_pressed(&clip, &id, BulgeGrip::FIRST, x, y);
             return;
         }
+        // The same for an effect on a clip that is not selected: a press
+        // inside its box selects the clip, brings the grips out and moves
+        // the effect, with no tap on the clip first.
+        if !additive
+            && let Some((id, effect)) = self.effect_under(x, y)
+            && let Some(clip) = self.clip(&id).cloned()
+        {
+            self.flush_commit();
+            self.selection = vec![id.clone()];
+            self.transition_selected = None;
+            self.fx_focus = Some(effect);
+            self.bulge_grip_pressed(&clip, &id, BulgeGrip::FIRST, x, y);
+            return;
+        }
         let (x, y) = (f64::from(x), f64::from(y));
         // As on the lanes: what the inspector holds for the current
         // selection lands before the selection changes under it - and a
@@ -344,7 +358,10 @@ impl Studio {
         // With an effect's grips out on the clip, a press that misses them
         // is a miss, not a move of the picture: Escape puts the grips away
         // and then the clip can be dragged.
-        if already && self.sole_selection().as_deref() == Some(id.as_str()) && self.handles_open(&id) {
+        if already
+            && self.sole_selection().as_deref() == Some(id.as_str())
+            && self.handles_open(&id)
+        {
             self.gesture = Gesture::None;
             return;
         }

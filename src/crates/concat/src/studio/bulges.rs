@@ -986,6 +986,59 @@ impl Studio {
             .then_some(id)
     }
 
+    /// The clip and effect whose box a press at `x`, `y` (fractions of the
+    /// frame) lands inside, whether or not that clip is selected: the
+    /// topmost thing under the pointer at the playhead, going down the
+    /// stack: a clip's effect box before its own picture, its newest effect
+    /// first, and a picture over the point hides whatever is below it, so
+    /// a press on that picture is not an effect's (None). A press there selects the clip,
+    /// brings the effect's grips out and moves it, so nothing has to be
+    /// tapped first. Not while playing, on a locked or hidden lane, or on a
+    /// clip whose grips were put away with Escape.
+    pub(super) fn effect_under(&self, x: f32, y: f32) -> Option<(String, String)> {
+        if self.playing {
+            return None;
+        }
+        let doc = self.doc();
+        let playhead = doc_view::tick(f64::from(self.shown_time()));
+        let frame = self.output_size();
+        let at = (
+            f64::from(x) * f64::from(frame.0),
+            f64::from(y) * f64::from(frame.1),
+        );
+        // Top of the stack down: what is hit first is what the press takes.
+        // A picture over the point covers any effect below it, as on screen.
+        for (id, clip) in doc_view::items(doc).into_iter().rev() {
+            let picture = self.kind(clip).is_visual();
+            if !(picture || self.kind(clip) == Kind::Layer)
+                || self.lane_locked(clip.lane)
+                || !doc_view::lane(doc, clip.lane).is_some_and(|lane| lane.visible)
+                || clip.start > playhead
+                || playhead >= doc_view::end(clip)
+            {
+                continue;
+            }
+            let id = id.to_string();
+            if self.fx_hidden.as_deref() != Some(id.as_str())
+                && let Some(effect) = self
+                    .handled(clip)
+                    .into_iter()
+                    .rev()
+                    .find(|effect| self.fx_frame(clip, effect).contains(at))
+            {
+                return Some((id, effect.id.to_string()));
+            }
+            if picture
+                && self
+                    .footprint(clip)
+                    .contains(f64::from(x), f64::from(y), frame)
+            {
+                return None;
+            }
+        }
+        None
+    }
+
     /// Whether clip `id` has an effect's grips out on the preview just now.
     pub(super) fn handles_open(&self, id: &str) -> bool {
         self.handles_shown
