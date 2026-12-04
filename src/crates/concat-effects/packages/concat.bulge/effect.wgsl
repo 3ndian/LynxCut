@@ -26,16 +26,12 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
     let radii = max(vec2<f32>(params.width * size.x, params.height * size.y) / 200.0, vec2<f32>(1.0));
     let e = local / radii;
     let r = length(e);
-    let soft = max(params.softness / 100.0, 0.001);
-    // The fade runs from where full strength ends (the grip's place: the
-    // middle at 100) out to the rim. Up to half softness it is the plain
-    // rim-edged fade this effect always had; past half the reach grows
-    // outside the rim, to three times past it at 100, so the slider's whole
-    // range is still the grip's whole range.
-    let t = min(soft, 1.0);
-    let inner = 1.0 - t;
-    let extra = max(t - 0.5, 0.0);
-    let outer = max(1.0 + 8.0 * extra * extra, inner + 0.001);
+    // The effect lies inside the oval (r below 1) and nowhere outside it.
+    // Softness is how much of that, from the rim in, the pull fades over: 0
+    // is a hard cut-out, 100 a lens with no flat middle.
+    let soft = clamp(params.softness / 100.0, 0.001, 1.0);
+    let inner = 1.0 - soft;
+    let outer = 1.0;
     let w = 1.0 - smoothstep(inner, outer, r);
     // Nothing holds the frame's own edge still: a swell carries the picture
     // off the screen as it grows, and draws from nearer the middle, so it
@@ -77,11 +73,11 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
     }
     let src_local = e * scale * radii;
     let back = vec2<f32>(ca * src_local.x - sa * src_local.y, sa * src_local.x + ca * src_local.y);
-    // A point that would draw from outside the frame's edge, which a sink can
-    // do, draws from itself instead, over a short band, rather than from the
-    // edge's last row of pixels smeared outwards.
+    // A point that would draw from beyond the frame's edge, which a sink can
+    // do, is transparent, rather than the edge's last row of pixels smeared
+    // outwards.
     let src_uv = centre + back / size;
     let outside = max(max(-src_uv.x, src_uv.x - 1.0), max(-src_uv.y, src_uv.y - 1.0));
-    let kept = 1.0 - smoothstep(0.0, 0.05, outside);
-    return sample(mix(uv, src_uv, kept));
+    let kept = 1.0 - smoothstep(0.0, 0.004, outside);
+    return sample(clamp(src_uv, vec2<f32>(0.0), vec2<f32>(1.0))) * kept;
 }

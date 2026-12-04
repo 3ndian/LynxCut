@@ -723,7 +723,10 @@ impl Studio {
             .iter()
             .filter_map(|clip_id| {
                 let clip = self.clip(clip_id)?;
-                let entry = doc_view::new_effect(id);
+                let mut entry = doc_view::new_effect(id);
+                if video {
+                    super::bulges::start_round(&mut entry, self.output_size());
+                }
                 let patch = if video {
                     let mut effects = doc_view::chain_owned(&clip.effects);
                     effects.push(entry);

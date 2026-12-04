@@ -39,6 +39,23 @@ pub(super) fn has_grips(package: &str) -> bool {
     package == BULGE || package == STRETCH || package == TWIRL
 }
 
+/// How much of the frame's shorter side a new Bulge or Twirl spans.
+const START_SPAN: f64 = 50.0;
+
+/// Gives a new Bulge or Twirl a round shape: its width and height are each
+/// a percent of their own side, so they are set so the two come to the same
+/// number of pixels, `START_SPAN` percent of the shorter side, whatever the
+/// frame's shape. Anything else is left as it is.
+pub(super) fn start_round(effect: &mut Effect, (w, h): (u32, u32)) {
+    if effect.package != BULGE && effect.package != TWIRL {
+        return;
+    }
+    let (w, h) = (f64::from(w.max(1)), f64::from(h.max(1)));
+    let across = START_SPAN * h.min(w);
+    doc_view::set_param(effect, "width", (across / w).clamp(2.0, 100.0));
+    doc_view::set_param(effect, "height", (across / h).clamp(2.0, 100.0));
+}
+
 /// A bulge's numbers at one instant, in the package's own units: percent
 /// of the picture, degrees.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -66,7 +83,8 @@ impl BulgeAt {
             width: number("width", 30.0),
             height: number("height", 30.0),
             rotation: number("rotation", 0.0),
-            softness: number("softness", 50.0),
+            // The Bulge's own default is a smooth 70; the Twirl's is 50.
+            softness: number("softness", if effect.package == BULGE { 70.0 } else { 50.0 }),
         }
     }
 
@@ -285,15 +303,19 @@ impl BulgeFrame {
             out.push_str(&format!("{verb} {} ", self.path_point(self.point(local))));
         }
         out.push_str("Z ");
+        // The rim, where the effect ends (the oval the box holds), and the
+        // ring inside it where full strength ends.
         let inner = 1.0 - (self.bulge.softness / 100.0).min(0.85);
-        for index in 0..48 {
-            let angle = f64::from(index) / 48.0 * std::f64::consts::TAU;
-            let (sin, cos) = angle.sin_cos();
-            let verb = if index == 0 { "M" } else { "L" };
-            let local = (hx * inner * cos, hy * inner * sin);
-            out.push_str(&format!("{verb} {} ", self.path_point(self.point(local))));
+        for (ring, scale) in [1.0, inner].into_iter().enumerate() {
+            for index in 0..48 {
+                let angle = f64::from(index) / 48.0 * std::f64::consts::TAU;
+                let (sin, cos) = angle.sin_cos();
+                let verb = if index == 0 { "M" } else { "L" };
+                let local = (hx * scale * cos, hy * scale * sin);
+                out.push_str(&format!("{verb} {} ", self.path_point(self.point(local))));
+            }
+            out.push_str(if ring == 0 { "Z " } else { "Z" });
         }
-        out.push('Z');
         out
     }
 

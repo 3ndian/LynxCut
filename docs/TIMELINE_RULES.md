@@ -585,3 +585,105 @@ The Bulge's Strength now has a slider of -100 to 100 and a number of -300 to
 - Make the Adjust panel and the clip's Layer fields (scale, volume) follow the
   same rule where it fits.
 - A check in the manifest loader that the slider range lies inside min and max.
+
+## Scratch recorder, design (2026-12-04; supersedes SC2 where they differ)
+
+- **SC8 (where).** A Scratch panel in the right-hand panel (a tab beside
+  Layer, Adjust and Effects, shown for a selected video clip), not an effect and
+  not on the timeline: a small preview of the clip at the jog pad's position, a
+  jog pad, Record, Play back, Clear, a Feel (sensitivity) slider, a position-over-
+  time graph, and Add to timeline.
+- **SC9 (what is captured).** The path, not a picture: samples of (time, position
+  in the clip, finger down or up) taken as the pad is dragged, relative motion
+  (sideways distance times Feel), with the finger-up stretches marked silent and
+  still-finger stretches marked as holds.
+- **SC10 (the end clip).** A normal linked video and audio clip, baked from the
+  path, with the recipe kept beside it so it can be reopened and re-baked. Baked
+  rather than a live speed curve because the engine's speed curves cannot go
+  backward or hold (they are monotone); a baked clip plays, sounds and exports
+  the same everywhere with no engine change.
+  - Picture: for each output frame time, the source frame at the path's position
+    (the nearest frame, as the preview showed it), written as a high-quality cache
+    file at the project's frame rate.
+  - Sound: what was heard is what is kept: the recording takes the sound the
+    scrub engine played, in time with the path; a re-bake renders the same engine
+    offline from the path (holds repeat the slice, finger-up is silent).
+  - Lands where the playhead was when recording began, on the first row with room,
+    named Scratch; the original is untouched.
+- **SC11 (the graph).** Drawn live while recording and editable afterwards
+  (drag a point, flatten a stretch into a hold, clear a stretch); an edit re-bakes.
+- **SC12 (build order).** 1: the panel, the jog pad, path capture, live sound and
+  the graph (no clip made yet). 2: bake picture and sound and add to the timeline.
+  3: graph editing and reopening a recipe.
+
+- **SC13 (Scratch is solo).** The recorder plays only the selected clip's own
+  sound and picture, never the rest of the timeline: a hold repeats that clip's
+  own slice only. It works on one selected video clip (a single continuous clip,
+  not a compound or a multi-selection); the Scratch tab shows only then.
+- **SC14 (clicks stay silent).** Clicking the ruler or timeline stays silent
+  as now; sound while dragging is the scrub setting; the recorder always has sound.
+- **SC15 (where, as mocked).** A fourth tab after Effects (Layer, Adjust,
+  Effects, Scratch). Two layouts were mocked: A Compact (preview, pad, graph) and
+  B Deck (preview with speed readout, round jog platter, graph); owner to pick.
+
+- **SC16 (layout chosen: A, Compact).** Owner picked A with Clear on the left and
+  Record on the right, above the pad. Feel is renamed Reach and shown as "pad =
+  N s" (how much of the clip one pad-width covers). Scrub grain default 30 ms
+  (20 ms sounded buzzy). Three iterations mocked: A1 clean, A2 curve drawn on the
+  pad with a clip-range strip, A3 the recording state (red outline, Stop,
+  Add to timeline dimmed).
+
+- **SC17 (the flow, owner's idea, agreed 2026-12-04).**
+  1. **Cue:** a small playhead strip under the panel's preview (also the clip-range
+     strip of mock A2). Dragging it moves the position and plays the sound while
+     dragging, as the scrub does, to find the spot. It starts where the main
+     playhead is, if that is inside the clip, else at the start.
+  2. **Record:** tapping Record starts the take's clock. The take begins at the first
+     touch of the drag area, and idle time before it and after the last touch is
+     trimmed off, so there is no dead time. It goes on until Stop, or Add to
+     timeline (which stops it and adds). Fingers may lift and return any number of
+     times; lifted is silent, still is a hold.
+  3. **During a take** the strip is a read-out only (it follows the pad).
+  4. **After Stop:** Play back runs the take (picture and sound) for review; Clear
+     throws it away (left button); Add to timeline lays the baked clip (may be
+     used more than once); recording again starts a new take from the cue.
+
+- **SC18 (amends SC17, 2026-12-04).** Finding your place is never recorded: before
+  Record is tapped, the cue strip and the pad both only move the position (with
+  sound), and a Play button plays the clip from the cue at normal speed. Tapping
+  Record arms the take (the pad's outline goes red, the button reads Stop); the
+  take begins at the first touch of the pad after that, and idle stretches at
+  either end are trimmed. Stop (or Add to timeline) ends it, and nothing plays by
+  itself. After a take, Play plays the take, picture and sound; with no take it
+  plays the clip from the cue. Clear throws the take away.
+  Buttons: Clear (left), Play (middle), Record or Stop (right), above the pad.
+
+- **SC19 (amends SC17 and SC18, 2026-12-04).** A take starts when Record is
+  tapped, not at the first touch, and nothing is trimmed from its start: the owner
+  does not know how much footage is needed before the scratch begins, so the
+  picture and sound before the first touch are kept (the cued frame held, silent
+  until the first touch). The cue has a Play button and J, K, L for finding the
+  place (before Record); during a take only the pad is used.
+
+## Patch 41 notes
+
+- **B22 (Built, unverified; revised in patch 42).** The Bulge lies inside the
+  oval its box holds and nowhere outside it: softness is 0 to 100 only (0 a hard
+  cut-out, 100 a lens with no flat middle; the old fade, inner = 1 - softness,
+  rim = 1), default 70 for a new Bulge (smooth, not hard, not too soft; the Twirl
+  stays 50). The earlier extension past 100 (reach beyond the rim) is gone: it is
+  what made the effect run far past the handles. Strength: slider -100 to 100,
+  number -300 to 500 (a plain straight pull to 100, growing past it). A point
+  that would draw from beyond the frame's edge (a big sink) is transparent, not a
+  smeared edge. The preview draws the box, the rim oval (where the effect ends)
+  and the inner ring (where full strength ends).
+
+- **B23 (Built, unverified; patch 43).** A Bulge or Twirl added to a clip starts
+  as a circle, 50% of the frame's shorter side across (so 540 px on 1080p, in
+  any aspect or orientation), centred. Width and height are each a percent of
+  their own side, so the two are set to equal pixels at the moment it is added
+  (`bulges::start_round`); each can then be changed alone by its grip or number.
+  Only the size grips stay as they are at any strength: the strength grip is
+  the one that answers to strength. To do: strength grip marker past the
+  slider's end (beyond 100 / -100). A Bulge laid as a layer (not on a clip)
+  still starts at the package's 30 x 30; make that round too.
