@@ -524,7 +524,7 @@ impl Studio {
                 )
             });
         let spec = concat_host::preview::FrameSpec {
-            time: f64::from(self.playhead),
+            time: f64::from(self.shown_time()),
             width,
             height,
             moving: false,
@@ -791,7 +791,10 @@ impl Studio {
             ) else {
                 return;
             };
-            let source_time = doc_view::source_second(&clip, doc_view::secs(at));
+            // The still is the frame in view, the one before the playhead,
+            // though the hold is laid at the playhead itself.
+            let seen = f64::from(self.shown_time()).max(doc_view::start_s(&clip));
+            let source_time = doc_view::source_second(&clip, seen);
             match media::freeze_still(session.path(), &media.path, &id.to_string(), source_time) {
                 Ok(still) => Some(still),
                 Err(error) => {

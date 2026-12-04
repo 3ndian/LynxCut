@@ -220,15 +220,21 @@ component Header inherits Rectangle {
 
     callback flag-changed(visible: bool, muted: bool, locked: bool);
     callback sized(size: TrackSize);
+    /// The lower edge was dragged: the row's new height.
+    callback resized(height: length);
+    callback resize-reset();
     callback removed();
 
+    // The row's lower edge, drawn two pixels thick so it looks like
+    // something to take hold of, and lit in the accent under the pointer.
     Rectangle {
         x: 0;
-        y: parent.height - 1px;
+        y: parent.height - 2px;
         width: parent.width;
-        height: 1px;
-        background: Theme.line;
+        height: 2px;
+        background: edge.has-hover || edge.pressed ? Theme.accent : Theme.line;
     }
+
 
     row := TouchArea {
         HorizontalLayout {
@@ -321,6 +327,33 @@ component Header inherits Rectangle {
             }
         }
     }
+
+    // Last, so it is over the row's own touch area.
+    edge := TouchArea {
+        x: 0;
+        y: parent.height - 7px;
+        width: parent.width;
+        height: 7px;
+        mouse-cursor: MouseCursor.ns-resize;
+
+        property <length> grab;
+
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                self.grab = self.mouse-y;
+            }
+        }
+        // Where the pointer is in the header, which does not move while its
+        // own row grows: the header's top is fixed, so this is absolute and
+        // not a delta from the press. The edge goes where the pointer is,
+        // by the same spot of the grip it was taken at.
+        moved => {
+            if (self.pressed) {
+                root.resized(self.y + self.mouse-y - self.grab + self.height);
+            }
+        }
+        double-clicked => { root.resize-reset(); }
+    }
 }
 
 export component TrackHeaders inherits Rectangle {
@@ -340,6 +373,8 @@ export component TrackHeaders inherits Rectangle {
 
     callback flag-changed(index: int, visible: bool, muted: bool, locked: bool);
     callback sized(index: int, size: TrackSize);
+    callback resized(index: int, height: length);
+    callback resize-reset(index: int);
     callback removed(index: int);
 
     clip: true;
@@ -378,6 +413,8 @@ export component TrackHeaders inherits Rectangle {
                 root.flag-changed(index, visible, muted, locked);
             }
             sized(size) => { root.sized(index, size); }
+            resized(height) => { root.resized(index, height); }
+            resize-reset => { root.resize-reset(index); }
             removed => { root.removed(index); }
         }
 

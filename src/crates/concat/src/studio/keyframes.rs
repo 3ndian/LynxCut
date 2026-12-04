@@ -2786,11 +2786,23 @@ impl Studio {
 
     pub fn set_lane_size(&mut self, row: i32, size: TrackSize) {
         if let Some(lane) = self.row_track(row) {
+            let view = self.lanes.lane_view.entry(lane.to_string()).or_default();
+            view.size = size;
+            // A size picked from the menu replaces a height dragged out.
+            view.custom = None;
+        }
+    }
+
+    /// A row's lower edge was dragged: the row is `height` pixels tall, held
+    /// between a strip with room for its switches and a good deal taller
+    /// than any preset. `None` hands it back to its size setting.
+    pub fn set_lane_height(&mut self, row: i32, height: Option<f32>) {
+        if let Some(lane) = self.row_track(row) {
             self.lanes
                 .lane_view
                 .entry(lane.to_string())
                 .or_default()
-                .size = size;
+                .custom = height.map(|h| h.clamp(28.0, 320.0));
         }
     }
 

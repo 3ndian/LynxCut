@@ -200,6 +200,76 @@ impl Studio {
         });
     }
 
+    /// The reset button on an effect's header (rule X1). `mode` 0 sets every
+    /// value back to its default at the playhead - a keyed knob gets a key
+    /// there, an unkeyed one goes back to the package's own - and leaves the
+    /// other keys alone; 1 sets everything back, keys and all; 2 drops every
+    /// key and leaves each knob at the value it shows at the playhead.
+    pub fn chain_reset(&mut self, audio: bool, index: i32, mode: i32) {
+        let Some(at) = self
+            .edit_targets()
+            .first()
+            .and_then(|id| self.clip(id))
+            .map(|clip| doc_view::content_at(clip, doc_view::tick(f64::from(self.playhead))))
+        else {
+            return;
+        };
+        self.chain_edit(audio, &[index], move |chain, own| {
+            let link = &mut chain[own[0]];
+            match mode {
+                1 => {
+                    let changed = !link.params.is_empty();
+                    link.params.clear();
+                    changed
+                }
+                2 => {
+                    let mut changed = false;
+                    for param in link.params.values_mut() {
+                        if !param.keys.is_empty() {
+                            param.value = Some(doc_view::keys_at(&param.keys, at).unwrap_or(0.0));
+                            param.keys.clear();
+                            changed = true;
+                        }
+                    }
+                    changed
+                }
+                _ => {
+                    let defaults: std::collections::BTreeMap<String, f64> =
+                        concat_effects::Catalogue::builtin()
+                            .get(&link.package)
+                            .map(|package| {
+                                package
+                                    .params
+                                    .iter()
+                                    .map(|param| (param.key.clone(), param.default))
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                    let keys: Vec<String> = link.params.keys().cloned().collect();
+                    let mut changed = false;
+                    for key in keys {
+                        if doc_view::param_keyed(link, &key) {
+                            if let Some(default) = defaults.get(&key) {
+                                doc_view::set_param_key(
+                                    link,
+                                    &key,
+                                    at,
+                                    *default,
+                                    concat_doc::model::Ease::LINEAR,
+                                );
+                                changed = true;
+                            }
+                        } else {
+                            doc_view::clear_param(link, &key);
+                            changed = true;
+                        }
+                    }
+                    changed
+                }
+            }
+        });
+    }
+
     /// One knob of one link, on the echo. `clip_commit` makes it real.
     pub fn chain_set_param(&mut self, audio: bool, index: i32, key: &str, value: f32) {
         self.edit_links(audio, index, |link, _| {

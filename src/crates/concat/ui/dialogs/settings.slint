@@ -77,6 +77,8 @@ export struct SettingsData {
     playhead-stops: bool,
     /// the shuttle's pitch follows its speed
     shuttle-pitch: bool,
+    /// sound while the playhead is dragged along the timeline
+    scrub-audio: bool,
     /// large files get a smaller copy for playback
     proxies: bool,
     /// a launch opens with the panels and the window where the last
@@ -697,6 +699,7 @@ export component SettingsDialog inherits Sheet {
     callback scale-changed(index: int);
     callback playhead-stops-changed(on: bool);
     callback shuttle-pitch-changed(on: bool);
+    callback scrub-audio-changed(on: bool);
     callback proxies-changed(on: bool);
     callback remember-layout-changed(on: bool);
     callback gpu-changed(on: bool);
@@ -1038,6 +1041,19 @@ export component SettingsDialog inherits Sheet {
                     on: root.data.shuttle-pitch;
                     open: false;
                     switched(on) => { root.shuttle-pitch-changed(on); }
+                }
+
+                // Off, dragging the playhead along the timeline is silent.
+                // On, it sounds at the drag's own speed, and only while the
+                // mouse moves.
+                DialogSection {
+                    ruled: false;
+                    title: I18n.t("settings.scrubAudio");
+                    hint: I18n.t("settings.scrubAudioHint");
+                    switchable: true;
+                    on: root.data.scrub-audio;
+                    open: false;
+                    switched(on) => { root.scrub-audio-changed(on); }
                 }
 
                 // Off, playback reads the files themselves. On, a file

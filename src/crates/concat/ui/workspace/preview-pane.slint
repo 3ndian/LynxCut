@@ -617,6 +617,18 @@ component FxItem inherits Rectangle {
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
         released => { root.released(); }
     }
+    // Under the middle dot, so that where the two meet the dot wins and
+    // the picture can still be moved.
+    if root.item.fx-open && root.item.fx-pull: Grip {
+        turn: true;
+        at-x: root.item.fx-pux * root.width;
+        at-y: root.item.fx-puy * root.height;
+        stage-w: root.width; stage-h: root.height;
+        cursor: MouseCursor.ns-resize;
+        pressed(x, y) => { root.grip-pressed(36, x, y); }
+        dragged(x, y, snap) => { root.dragged(x, y, snap); }
+        released => { root.released(); }
+    }
     if root.item.fx-open: Grip {
         turn: true;
         at-x: root.item.fx-cx * root.width;
@@ -821,7 +833,7 @@ component StageOverlay inherits Rectangle {
         y: 0;
         width: root.width;
         height: root.height;
-        if entry.selected && !root.picking: StageItem {
+        if entry.selected && !entry.fx-only && !root.picking: StageItem {
             x: 0;
             y: 0;
             width: parent.width;

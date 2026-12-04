@@ -1372,6 +1372,12 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     editor.on_track_sized(on_window!(|state, row: i32, size: TrackSize| {
         state.set_lane_size(row, size);
     }));
+    editor.on_track_resized(on_lanes!(|state, row: i32, height: f32| {
+        state.set_lane_height(row, Some(height));
+    }));
+    editor.on_track_resize_reset(on_lanes!(|state, row: i32| {
+        state.set_lane_height(row, None);
+    }));
     editor.on_track_removed(on_window!(|state, row: i32| {
         state.ask_remove_track(row);
     }));
@@ -1676,6 +1682,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     }));
     editor.on_chain_remove(on_window!(|state, audio: bool, index: i32| {
         state.chain_remove(audio, index);
+    }));
+    editor.on_chain_reset(on_window!(|state, audio: bool, index: i32, mode: i32| {
+        state.chain_reset(audio, index, mode);
     }));
     editor.on_chain_set_param(on_lanes!(
         |state, audio: bool, index: i32, key: SharedString, value: f32| {
@@ -2483,6 +2492,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     }));
     app.on_settings_shuttle_pitch_changed(on_window!(|state, on: bool| {
         state.handle(Msg::Settings(SettingsMsg::ShuttlePitchChanged(on)));
+    }));
+    app.on_settings_scrub_audio_changed(on_window!(|state, on: bool| {
+        state.handle(Msg::Settings(SettingsMsg::ScrubAudioChanged(on)));
     }));
     app.on_settings_proxies_changed(on_window!(|state, on: bool| {
         state.handle(Msg::Settings(SettingsMsg::ProxiesChanged(on)));

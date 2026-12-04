@@ -10,6 +10,20 @@ Status key: **Built** (in the app), **Proposed** (not built yet).
 
 ## Playhead
 
+- **P0 (Built, unverified).** The playhead shows the frame before it, as in
+  Resolve. A playhead on a frame boundary shows the frame that ends there; one
+  inside a frame shows that frame; at the very start, the first frame. So a
+  cut at the playhead (Cmd+B) leaves the frame in view on the near side of
+  the cut. The monitor, which clips' handles show, and Save frame use this
+  frame; cuts, splits, trims, timecode, and every animated value and key
+  (handles included) still use the playhead itself, because a handle must
+  read the same instant its key is written at. Decided 2026-12-03: they stay at the playhead; only the picture and
+  which clips show use the frame in view. An animated effect's picture can
+  therefore be one frame behind its handle. On
+  the ruler a short bar on its bottom edge, one frame wide at the zoom (at
+  least 3 px), sits on the near side of the playhead and marks the frame
+  being viewed.
+
 - **P1 (Built).** The playhead moves only by: clicking or dragging on the
   ruler, the transport and keyboard controls (including the playhead jump
   keys, J/K/L and the arrow keys), and the Scrub station. Clicking a clip
@@ -57,6 +71,15 @@ Status key: **Built** (in the app), **Proposed** (not built yet).
 - **M6 (Proposed).** Dropping a title or effect on a line between rows
   makes a new row like M3.
 
+## Duplicating
+
+- **D1 (Built, unverified).** Holding Option when a drag starts on a clip
+  drags a copy: the clip grabbed stays put, the copy follows the pointer
+  (shown in the echo) and is laid where it is let go, by the same overwrite
+  rule as a move. One undo removes the copy. Option read from the window's
+  key presses, so it should be down before the press. Every selected clip
+  is copied.
+
 ## Trimming
 
 - **T1 (Built).** Dragging a clip's edge trims that clip only (ripple
@@ -75,6 +98,15 @@ Status key: **Built** (in the app), **Proposed** (not built yet).
   overwriting) instead of stopping. Roll stops at whichever side has less
   footage left, with the same cue. Nothing is changed until the mouse is
   released, and one undo reverts the whole drag.
+
+- **T5 (Agreed, not built).** At a cut between two touching clips the
+  pointer's side picks the edit, as in Resolve: hovering just left of the
+  cut trims clip A's tail only; hovering just right of it trims clip B's
+  head only. A roll (the cut moves, A and B change together, total length
+  stays) happens when the pointer sits on the cut itself, or while a
+  modifier key is held, and only when footage exists on both sides; with no
+  spare footage the drag falls back to a plain trim (T3 cue). Needs the
+  roll command of T2.
 
 - **T4 (Built, unverified).** An animated GIF loops. Dropped on the
   timeline it appears once at its own length. Dragging either edge past
@@ -116,6 +148,20 @@ Status key: **Built** (in the app), **Proposed** (not built yet).
 
 ## Rows and layout
 
+- **L6 (Built, unverified).** Dragging a clip until it is halfway into the
+  space above the top row or below the bottom row lights that edge of the
+  lanes (accent glow); letting go there makes a row for it (one undo). The
+  clips already there are not touched. With Option held (copy) the copy
+  goes to an existing row, no new row yet.
+- **L7 (Built, unverified).** The lower edge of every row's header is drawn
+  two pixels thick and lights up under the pointer. Dragging it sets that
+  row's height freely (28 to 320 px); double-click hands the row back to
+  its Small/Medium/Large/Auto setting, and picking a size from the row's
+  menu also replaces a dragged height. Heights are not saved with the
+  project yet. The three-zone layout of L1 (a divider that moves the whole
+  effects band or audio zone) is still to do: for now each row is sized on
+  its own, so making all audio rows small gives the same result by hand.
+
 - **L1 (Proposed).** Three zones: a thin effects/titles band on top (one
   row by default), the video rows (three shown by default; empty ones are
   placeholders that become real rows when something is placed), and one
@@ -123,6 +169,11 @@ Status key: **Built** (in the app), **Proposed** (not built yet).
 - **L2 (Proposed).** Draggable dividers between zones; their positions are
   saved with the project and remembered as the default for new timelines;
   named layout presets.
+- **L2b (Agreed, not built).** The lines under the rows on the left side of
+  the timeline are drawn a little thicker so they look grabbable. Dragging
+  the line between video and audio moves that divider up or down; dragging
+  the line between the video rows and the effects/adjustment band sets how
+  many of its rows show.
 - **L3 (Proposed).** The video zone always has a fixed-height spare strip
   above its top row (a new-layer drop target). The video zone scrolls on
   its own and auto-scrolls when a drag nears its edge; the other zones
@@ -142,6 +193,28 @@ Status key: **Built** (in the app), **Proposed** (not built yet).
   lives). Decide together with L1-L4.
 
 ## Bulge effect
+
+- **B8 (Built, unverified).** Wider ranges that the handles follow.
+  Strength -300 to 500 (a swell of 100 is five times the size at the centre
+  and keeps growing without turning inside out; a sink is gentler).
+  Softness stays 0 to 100 so the grip covers all of it, but 100 is now far
+  softer than before: the fade reaches three times past the rim.
+- **B9 (Built, unverified).** An effect laid as a layer (everything from
+  the Effects shelf) shows its grips when that layer's clip is selected on
+  the timeline, over the whole frame. This was why Bulge showed no handles:
+  they were only drawn for a selected picture's own effect chain.
+- **B11 (Built, unverified).** Strength gets an on-picture pull
+  arrow inside the oval, from the centre dot: drag up to strengthen, down to
+  weaken, past the centre to sink (the arrow then points down). Its length
+  follows the value and a small label shows it. Full set of grips: Turn
+  (round, above the top), Strength (arrow), Move (centre dot), Width and
+  Height (squares on the right and bottom edges), Corner (both sizes), and
+  Softness (hollow dot on the left with the dashed ring where full strength
+  ends). Strength range stays -300 to 500, so the arrow is drawn with a soft
+  limit and the number is the truth.
+- **B10 (Rule).** A grip must always cover the whole range of the slider it
+  stands for. Widen one and the other in the same change. Strength has no
+  grip yet; polish idea: a ring that grows with it.
 
 - **B1 (Built, unverified).** A new effect, "Bulge" (Fisheye stays as it
   is). A bulge is an oval on the clip's picture, not the whole frame. The
@@ -198,11 +271,15 @@ Status key: **Built** (in the app), **Proposed** (not built yet).
 
 ## All effects
 
-- **X1 (Proposed).** Every effect has Reset actions in its panel header:
-  Reset values (back to defaults at the playhead, keyframes kept), Reset
-  everything (values and all keyframes), and Delete keyframes (keeps the
-  current look as a fixed value). Double-clicking a single slider resets
-  only that control. One undo step each.
+- **X1 (Built, unverified).** Every effect in the Filters, Effects and
+  audio effect lists has one reset button (a circular arrow) in its header,
+  beside the order arrows and the trash. It opens a small menu: Reset values
+  here (every value back to its default at the playhead; a keyframed knob
+  gets a default-valued key there, other keys stay), Reset everything
+  (values and all keyframes), Remove keyframes (keeps the current look as a
+  fixed value). One undo step each. No per-knob buttons and no change dots:
+  double-clicking a knob's name already resets that one control. Not on the
+  colour (Adjust) panel yet.
 
 ## New effects agreed (not built)
 
@@ -235,6 +312,48 @@ Status key: **Built** (in the app), **Proposed** (not built yet).
   Fit button (to the right of the quality picker, enabled once the view has
   moved off fit) puts it back to fitting the pane. Zoom range 2% to 800%.
 
+## Sound while scrubbing
+
+- **SA1 (Built, unverified).** Settings > Sound while scrubbing (off by
+  default, so the feel can be tested): dragging the playhead on the timeline
+  while stopped plays the sound at the speed of the drag, forward or
+  backward, with the pitch kept the same at every speed (a time-stretch, like
+  Audio Stretch Lite, not a record). It is silent when the
+  mouse holds still (no looping of one frame) and dies about 80 ms after the
+  last move. Nothing while playing. If it lags or clicks on a machine, turn
+  it off. The scratch recorder (SC1) will always have sound, and when a hold
+  is asked for it repeats the stretch under the head at rate 0 (engine:
+  `Playback::scrub(position, rate, hold)`).
+
+## Scratch recording (agreed, not built)
+
+- **SC1.** Record, then drag a jog pad (mouse or trackpad) over the selected
+  clip like a DJ deck: sideways movement moves the clip's position, right
+  forward and left backward, faster drag faster playback. The sound follows.
+- **SC2.** On Stop, the move becomes a NEW clip whose length is the length of
+  the scratch, with the recorded path as its speed curve. It lands where the
+  playhead was when recording started, on the first row with room, never
+  overwriting (as the + button does). The original clip is untouched.
+- **SC3.** No J/K/L or arrow-key scratching for now. Applying a recording to
+  the selected clip instead is a possible later extra.
+- **SC4 (sound while recording).** Recording stays on until Stop is tapped.
+  Finger down and moving: sound at the drag's speed, pitch unchanged.
+  Finger down and still: the frame's sound repeats over and over (held
+  frame, as in a YTP). Finger lifted: silent, but recording goes on and the
+  finger may go down again as often as wanted.
+- **SC5 (what is kept).** What was heard is what is kept: the recorder
+  captures the sound it played into an audio clip placed under the new video
+  clip, and the video follows the recorded position over time. Lifted-finger
+  stretches are held frames with silence. This avoids relying on a speed
+  curve for a held frame, whose sound cannot repeat the way the recorder's
+  does (speed curves clamp very slow speeds).
+- **SC7 (play button).** The recorder station has a Play button beside
+  Stop: it plays the clip forward at normal speed and records that path, so
+  one may play parts and drag parts in one take. Dragging still works
+  whenever Play is off.
+- **SC6.** Needs the scrub sound of SA1 first, the engine's `hold` mode for
+  finger-down-and-still, and `Playback::scrub_end` for finger-up.
+
 ## Timeline ruler
 
 - **R1 (Built).** Grid lines and ruler labels share one spacing, chosen as
@@ -264,3 +383,68 @@ Status key: **Built** (in the app), **Proposed** (not built yet).
 - **K1 (Built).** J plays backward, K stops, L plays forward; repeated
   presses step 1, 2, 4, 8 times speed. Pitch is kept unless the Settings
   switch says to follow speed. No speed readout is shown.
+
+## Owner's list, 2026-12-03 evening (to work through one at a time)
+
+1. **Bulge handles missing (fixed, unverified; see B9).** Select the clip on the
+   timeline and the Bulge handles must show. Cause not found by reading;
+   next step is a log line saying why the overlay skips them.
+2. **Handles follow the sliders (rule).** Whenever an effect's slider can
+   go further than its on-screen handle (Bulge strength and softness now
+   do), the handle must be updated to match: no handle may stop short of
+   what the slider allows, and moving the slider moves the handle.
+3. **Bulge effect polishing (to do).** Handles for the wider ranges, feel
+   of the new curves, grips for strength, a check of the shader on a real
+   machine.
+4. **Snap lines while moving clips (built, unverified).** While a clip is dragged and
+   it lines up with another clip's edge (or the playhead), a line shows at
+   that edge, so alignment is visible. Snapping itself exists; the line is
+   what is missing (the overlay has guides for the stage, not the lanes).
+5. **Playhead shows the frame before it (to do, needs a decision).** As in
+   Resolve, the frame under the playhead is the one that ends at it, so a
+   cut at the playhead (Cmd+B) leaves no frame on the wrong side. Touches
+   preview, cut, scrub and export boundaries; to be read carefully first.
+6. **New row by dragging past the top or bottom row (built, unverified).** Dragging a clip (an
+   effect on the top row, say) above the top row lights a line on the top
+   edge of the timeline window; letting go there makes a new row and puts
+   the clip on it. Same at the bottom edge. Today a row can only be made
+   with the add-track control or on a seam (M5/M6).
+7. **Resizable rows (built, unverified; zones still to do).** The effects/titles zone and the audio zone
+   can be made taller or shorter by dragging the lines between zones, so
+   one can show mostly video. Thicker lines on the left so they look
+   grabbable.
+8. **Effect thumbnails animate on hover (to do).**
+9. **Roll trim shortcut: T** (trim mode, as in Resolve), then drag the cut.
+   Also hover-side trims (T5).
+10. **Option-drag duplicate (built, unverified).** Test added for the
+    risky part (the preview's ids match the real ones).
+
+## Not done yet (kept 2026-12-03, after patch 27)
+
+Built but never compiled or run (patches 20-27): effect reset menu, scrub
+sound, Shift+J/L half speed, pinch zoom, Option-drop insert, seam rows, GIF
+loop, Option-drag copy, Bulge handles on layers, wider Bulge ranges, snap
+line, playhead-shows-the-frame-before, new row by drag, row height drag.
+
+Left out on purpose or not reached:
+- Row heights are not saved with the project (L7). The layout zones
+  (effects/titles band, video, audio) with dividers that move whole groups,
+  remembered per project and as a default, and named layout presets (L1,
+  L2, L2b, L3) are still to do.
+- A copy made with Option never makes a new row (L6); it lands on an
+  existing row.
+- Mask grips and every animated value read the playhead, not the frame in
+  view (P0, decided to keep); the timecode and frame step do too.
+- Roll trim, hover-side trim at a cut, the T key (T5), and the slip and
+  slide commands (T2) are not built.
+- Bulge: shader never compiled by us; the strength arrow is untried; Twirl and
+  Stretch Line did not get wider ranges.
+- Snap line shows for clip drags and trims on the lanes only, not for
+  transitions or captions.
+- Effect card thumbnails do not animate on hover.
+- Phone layout: none of the patch 24-27 timeline changes are wired there.
+- Effect presets (where they live), scratch recorder with its Play button
+  (SC1-SC7), compound clips (G1-G3), captions (high priority), Cmd+R retime,
+  sound library, empty-timeline start screen, Mac menu bar.
+- Owner to-dos: delete the `.claude` folder in the repo; GitHub name;
+  footage type and length; icon ear shape.

@@ -35,6 +35,9 @@ const ZOOM_STEP: f32 = 1.4;
 pub struct LaneView {
     pub locked: bool,
     pub size: TrackSize,
+    /// A height dragged out at the row's lower edge, in pixels; it wins
+    /// over `size` until the edge is double-clicked.
+    pub custom: Option<f32>,
 }
 
 impl Default for LaneView {
@@ -42,6 +45,7 @@ impl Default for LaneView {
         Self {
             locked: false,
             size: TrackSize::Auto,
+            custom: None,
         }
     }
 }

@@ -265,6 +265,7 @@ export global Editor {
     callback chain-picked(audio: bool, index: int);
     callback chain-move-by(audio: bool, index: int, delta: int);
     callback chain-remove(audio: bool, index: int);
+    callback chain-reset(audio: bool, index: int, mode: int);
     callback chain-set-param(audio: bool, index: int, key: string, value: float);
 
     in-out property <[EffectData]> video-effects;
@@ -532,6 +533,10 @@ export global Editor {
     callback dropped(payload: string, seconds: float, y: length);
     callback track-flag-changed(index: int, visible: bool, muted: bool, locked: bool);
     callback track-sized(index: int, size: TrackSize);
+    /// A row's lower edge dragged: its new height in pixels; and the edge
+    /// double-clicked, which gives the row back to its size setting.
+    callback track-resized(index: int, height: float);
+    callback track-resize-reset(index: int);
     callback track-removed(index: int);
     /// A tab dragged to a new place in the strip. `to` is counted with the
     /// tab already out of its old slot, the way MoveTimeline counts.

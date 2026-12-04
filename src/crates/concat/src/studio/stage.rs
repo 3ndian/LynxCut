@@ -149,7 +149,9 @@ impl Studio {
     /// hold it.
     pub(super) fn stage_clips(&self) -> Vec<(String, &Item)> {
         let doc = self.doc();
-        let playhead = doc_view::tick(f64::from(self.playhead));
+        // The pictures of the frame being shown, which is the one before
+        // the playhead (see `shown_time`).
+        let playhead = doc_view::tick(f64::from(self.shown_time()));
         // The lanes come bottom first, and each lane's items in time
         // order, so the stack's order is the order they come in.
         doc_view::items(doc)
@@ -165,7 +167,8 @@ impl Studio {
     }
 
     pub fn stage_items(&self) -> Vec<StageItemData> {
-        self.stage_clips()
+        let mut items: Vec<StageItemData> = self
+            .stage_clips()
             .into_iter()
             .map(|(id, clip)| {
                 let footprint = self.footprint(clip);
@@ -207,7 +210,43 @@ impl Studio {
                 }
                 item
             })
-            .collect()
+            .collect();
+        items.extend(self.layer_stage_item());
+        items
+    }
+
+    /// The one selected effect layer, as an overlay entry that carries its
+    /// effect's grips and no box: a layer is a treatment of what lies
+    /// beneath it, so it has nothing to move or scale, but a Bulge laid as
+    /// one has a place on the picture all the same.
+    fn layer_stage_item(&self) -> Option<StageItemData> {
+        let id = self.sole_selection()?;
+        let clip = self.clip(&id)?;
+        if self.kind(clip) != Kind::Layer {
+            return None;
+        }
+        let doc = self.doc();
+        let playhead = doc_view::tick(f64::from(self.shown_time()));
+        if !doc_view::lane(doc, clip.lane).is_some_and(|lane| lane.visible)
+            || clip.start > playhead
+            || playhead >= doc_view::end(clip)
+        {
+            return None;
+        }
+        let mut item = StageItemData {
+            id: id.as_str().into(),
+            kind: kind_of(doc, clip),
+            selected: true,
+            fx_only: true,
+            cx: 0.5,
+            cy: 0.5,
+            w: 1.0,
+            h: 1.0,
+            mask: -1,
+            ..Default::default()
+        };
+        self.effect_fields(&id, clip, &mut item);
+        item.fx.then_some(item)
     }
 
     /// The clip's mask placed in the frame at the playhead, its keyed

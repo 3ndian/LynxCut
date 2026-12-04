@@ -1029,6 +1029,25 @@ fn merge_refuses_pieces_of_two_clips() {
     ));
 }
 
+/// Option-drag shows its copies before they exist, so the ids a dry run of
+/// Duplicate hands out must be the ones the real command makes.
+#[test]
+fn a_dry_run_of_duplicate_names_the_copies_the_real_one_makes() {
+    let mut h = project();
+    let a = add_media(&mut h, video("a", 2.0));
+    let one = clip_at(&mut h, a, 0.0);
+    let two = clip_at(&mut h, a, 5.0);
+    let command = Command::DuplicateClips {
+        items: vec![one, two],
+    };
+    let before = h.current().clone();
+    let dry = run(&before, &command, Origin(0)).unwrap();
+    let guess = dry.applied.selection.clone().unwrap();
+    let real = exec(&mut h, command);
+    assert_eq!(real.selection.unwrap(), guess);
+    assert_eq!(item(&h, one).start, secs(0.0), "the grabbed clip stays");
+}
+
 #[test]
 fn duplicate_lays_a_copy_after_with_new_ids() {
     let mut h = project();

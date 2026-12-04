@@ -350,6 +350,13 @@ export struct BackdropData {
 export global Marks {
     in property <float> mark-in: -1;
     in property <float> mark-out: -1;
+    /// While a clip is dragged or trimmed and its edge sits on another
+    /// clip's edge, the playhead or the start: that time, drawn as a line
+    /// across the lanes. Negative when nothing is snapped to.
+    in property <float> snap-at: -1;
+    /// A dragged clip is past the rows' top edge (1) or bottom edge (2):
+    /// letting go there makes a new row. 0 for neither.
+    in property <int> new-row: 0;
     /// Export only a part: from Start to End, below.
     in property <bool> export-range;
     /// The part's Start and End as clocks, for the export sheet's fields.
@@ -743,10 +750,17 @@ export struct StageItemData {
     /// height's, the corner's, the turn's and the softness's - and a dot
     /// for each of its other Bulges.
     fx: bool,
+    /// The item is an effect layer, which has no box of its own: only its
+    /// effect's grips are drawn.
+    fx-only: bool,
     /// Whether its grips are out, or put away by Escape, and which kind of
     /// effect it is: 0 for a Bulge, 1 for a Stretch Line, which has three.
     fx-open: bool,
     fx-kind: int,
+    /// A Bulge's strength arrow: whether there is one, and where it ends.
+    fx-pull: bool,
+    fx-pux: float,
+    fx-puy: float,
     fx-path: string,
     fx-cx: float,
     fx-cy: float,

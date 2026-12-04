@@ -518,6 +518,14 @@ enum Msg {
     Play(f64),
     Pause,
     Seek(f64),
+    /// The playhead is being dragged while stopped: sound it at `at`,
+    /// moving at `rate` (timeline seconds per second, negative backward).
+    /// The sound lasts a moment past the last message, so a drag that
+    /// stops goes quiet; with `hold`, it goes on until [`Msg::ScrubEnd`] and
+    /// a rate of nothing repeats the stretch under the head, the way a
+    /// held frame goes on sounding.
+    Scrub { at: f64, rate: f64, hold: bool },
+    ScrubEnd,
 }
 
 struct Shared {
@@ -558,6 +566,15 @@ struct Shared {
 /// scans and the speakers rest, since grains skipping that much of the sound
 /// are noise, not speech.
 const KEEP_PITCH_LIMIT: f64 = 4.0;
+
+/// How long a dragged playhead goes on sounding after its last move, in
+/// seconds: long enough to bridge the gaps between mouse events, short
+/// enough that holding still is quiet.
+const SCRUB_TAIL: f64 = 0.08;
+/// The last stretch of a scrub's sound, faded out, in seconds.
+const SCRUB_FADE: f64 = 0.015;
+/// Slower than this, in timeline seconds per second, a drag makes no sound.
+const SCRUB_MIN_RATE: f64 = 0.002;
 
 /// The longest the clock runs on past the callback's last word. A callback
 /// comes every buffer, ten milliseconds or so; one that has not come in a
@@ -940,6 +957,25 @@ impl Playback {
         // position itself, or the atomic keeps serving the pre-seek time.
         self.shared.stamp(clamped);
         let _ = self.tx.send(Msg::Seek(clamped));
+    }
+
+    /// Sounds the timeline at `position` for a drag of the playhead, moving
+    /// at `rate` timeline seconds per second (negative backward). Nothing
+    /// is heard while the transport rolls. Without `hold` the sound stops a
+    /// moment after the last call, so a held drag is silent; with it the
+    /// sound goes on, repeating what is under the head at rate 0, until
+    /// [`Playback::scrub_end`].
+    pub fn scrub(&self, position: f64, rate: f64, hold: bool) {
+        let _ = self.tx.send(Msg::Scrub {
+            at: position.max(0.0),
+            rate,
+            hold,
+        });
+    }
+
+    /// The drag is over: whatever a held scrub is sounding stops.
+    pub fn scrub_end(&self) {
+        let _ = self.tx.send(Msg::ScrubEnd);
     }
 
     /// Sets the speed the transport runs at: 1.0 is normal, 2.0 twice as
@@ -1759,6 +1795,11 @@ where
     // whether the last buffer used it, so it starts fresh when it begins.
     let mut grains = crate::grain::GrainPlayer::new(crate::grain::GRAIN_SECONDS);
     let mut was_grained = false;
+    // A scrub of the playhead while stopped: how fast, how many frames of
+    // sound it has left, and whether it is held (see `Msg::Scrub`).
+    let mut scrub_rate = 0.0f64;
+    let mut scrub_left: i64 = 0;
+    let mut scrub_hold = false;
 
     let stream = device
         .build_output_stream(
@@ -1781,8 +1822,31 @@ where
                             Msg::Seek(at) => {
                                 position = at;
                                 sought = true;
-                                grains.reset();
+                                // A drag seeks on every move; its grains
+                                // must run on through them.
+                                if scrub_left <= 0 {
+                                    grains.reset();
+                                }
                             }
+                            Msg::Scrub { at, rate, hold } => {
+                                if scrub_left <= 0 {
+                                    grains.reset();
+                                    position = at;
+                                } else if (position - at).abs() > 0.1 {
+                                    // Still sounding: keep the stream of
+                                    // samples unbroken unless the head has
+                                    // really jumped.
+                                    position = at;
+                                }
+                                scrub_rate = rate;
+                                scrub_hold = hold;
+                                scrub_left = if hold {
+                                    i64::MAX / 2
+                                } else {
+                                    (SCRUB_TAIL / step) as i64
+                                };
+                            }
+                            Msg::ScrubEnd => scrub_left = scrub_left.min((SCRUB_FADE / step) as i64),
                         }
                     }
                 }
@@ -1795,7 +1859,44 @@ where
                     if sought {
                         shared.stamp(position);
                     }
-                    data.fill(T::from_sample(0.0));
+                    let moving = scrub_hold || scrub_rate.abs() > SCRUB_MIN_RATE;
+                    if scrub_left <= 0 || !moving || shared.muted.load(Ordering::Relaxed) {
+                        scrub_left = scrub_left.min(0);
+                        data.fill(T::from_sample(0.0));
+                        return;
+                    }
+                    // A drag of the playhead, sounded: the sound moves at the
+                    // drag's own speed, forward or back, with its pitch kept
+                    // at every speed (grains, as the shuttle's), and a held
+                    // head repeats the stretch under it. The sound fades over
+                    // its last few milliseconds so it never ends on a click.
+                    let fade = (SCRUB_FADE / step).max(1.0);
+                    let grained = true;
+                    for frame in data.chunks_mut(channels) {
+                        let envelope = (scrub_left as f64 / fade).clamp(0.0, 1.0) as f32;
+                        let (left, right) = if scrub_left <= 0 {
+                            (0.0, 0.0)
+                        } else if grained {
+                            grains.frame(position, step, scrub_rate, |at| mix_at(&clips, at))
+                        } else {
+                            (0.0, 0.0)
+                        };
+                        frame[0] = T::from_sample((left * envelope).clamp(-1.0, 1.0));
+                        if channels > 1 {
+                            frame[1] = T::from_sample((right * envelope).clamp(-1.0, 1.0));
+                        }
+                        for extra in frame.iter_mut().skip(2) {
+                            *extra = T::from_sample(0.0);
+                        }
+                        position += step * scrub_rate;
+                        if position < 0.0 {
+                            position = 0.0;
+                            scrub_left = 0;
+                        }
+                        scrub_left -= 1;
+                    }
+                    // The clock is not stamped: the window's own seek, on
+                    // every move of the drag, owns it while stopped.
                     return;
                 }
 

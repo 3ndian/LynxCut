@@ -28,11 +28,26 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
     let e = local / radii;
     let r = length(e);
     let soft = max(params.softness / 100.0, 0.001);
-    let w = 1.0 - smoothstep(1.0 - soft, 1.0, r);
+    // The fade runs from where full strength ends (the grip's place: the
+    // middle at 100) out to a reach that grows with softness: the rim at
+    // low softness, three times past it at 100. So the slider's whole
+    // range is the grip's whole range.
+    let t = min(soft, 1.0);
+    let inner = 1.0 - t;
+    let outer = max(1.0 + 2.0 * t * t, inner + 0.001);
+    let w = 1.0 - smoothstep(inner, outer, r);
     let edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
     let fade = smoothstep(0.0, 0.06, edge);
-    let k = params.strength / 100.0 * 0.8;
-    let scale = 1.0 - k * w * fade;
+    // A swell pulls each point from nearer the middle: 100 is five times
+    // the size at the centre and it keeps growing without turning inside
+    // out. A sink pushes points outwards.
+    let amount = w * fade;
+    var scale = 1.0;
+    if (params.strength >= 0.0) {
+        scale = 1.0 / (1.0 + params.strength / 100.0 * 4.0 * amount);
+    } else {
+        scale = 1.0 + (-params.strength) / 100.0 * 0.8 * amount;
+    }
     let src_local = e * scale * radii;
     let back = vec2<f32>(ca * src_local.x - sa * src_local.y, sa * src_local.x + ca * src_local.y);
     return sample(centre + back / size);

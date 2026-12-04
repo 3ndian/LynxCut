@@ -15,6 +15,7 @@ import { Button, Progress } from "../primitives/modal.slint";
 import { SegmentedControl } from "../primitives/segmented-control.slint";
 import { MotionPicker, MotionTiles } from "motion-picker.slint";
 import { Select } from "../primitives/select.slint";
+import { ContextMenu, MenuItemData, MenuMetrics, MenuRow } from "../primitives/context-menu.slint";
 import { SpeedGraph, SpeedRamp } from "speed-ramp.slint";
 import {
     Check,
@@ -304,6 +305,9 @@ export component PresetStack inherits VerticalLayout {
     callback picked(index: int);
     callback move-by(index: int, delta: int);
     callback remove(index: int);
+    /// The reset button on a header: `mode` 0 is every value back at the
+    /// playhead, 1 everything including keyframes, 2 the keyframes alone.
+    callback reset(index: int, mode: int);
     /// One knob moved. The value lands on the echo; `commit` makes it real.
     callback set-param(index: int, key: string, value: float);
     /// A colour knob picked, likewise.
@@ -464,6 +468,39 @@ export component PresetStack inherits VerticalLayout {
                                     enabled: index < root.applied.length - 1;
                                     idle: Theme.fg-dim;
                                     clicked => { root.move-by(index, 1); }
+                                }
+
+                                // One reset per effect, with its three kinds
+                                // behind it (rule X1); the knobs have none of
+                                // their own - a double-click on a knob's name
+                                // already resets that one.
+                                reset-button := IconButton {
+                                    property <int> asked;
+                                    glyph: Glyph.reset;
+                                    label: I18n.t1("clipInspector.resetEffect", "\{item.name}");
+                                    enabled: item.known;
+                                    idle: Theme.fg-dim;
+                                    clicked => { self.asked += 1; }
+
+                                    ContextMenu {
+                                        x: 0;
+                                        y: 0;
+                                        width: parent.width;
+                                        height: 160px;
+                                        menu-height: 3 * MenuMetrics.action + MenuMetrics.separator + MenuMetrics.padding;
+                                        request-x: parent.width - MenuMetrics.width;
+                                        request-y: parent.height;
+                                        token: reset-button.asked;
+                                        items: [
+                                            { id: "here", label: I18n.t("clipInspector.resetHere"), kind: MenuRow.action, glyph: Glyph.reset, shortcut: "", enabled: true, danger: false, checkable: false, checked: false },
+                                            { id: "all", label: I18n.t("clipInspector.resetAll"), kind: MenuRow.action, glyph: Glyph.reset, shortcut: "", enabled: true, danger: false, checkable: false, checked: false },
+                                            { id: "", label: "", kind: MenuRow.separator, glyph: Glyph.reset, shortcut: "", enabled: false, danger: false, checkable: false, checked: false },
+                                            { id: "keys", label: I18n.t("clipInspector.resetKeys"), kind: MenuRow.action, glyph: Glyph.keyframe, shortcut: "", enabled: true, danger: false, checkable: false, checked: false },
+                                        ];
+                                        selected(id) => {
+                                            root.reset(index, id == "here" ? 0 : id == "all" ? 1 : 2);
+                                        }
+                                    }
                                 }
 
                                 IconButton {

@@ -2278,6 +2278,53 @@ export component Lanes inherits Rectangle {
             visible: self.x >= 0px && self.x <= root.width;
         }
 
+        // ── the new-row edge ─────────────────────────────────────────────
+        //
+        // A clip dragged past the top or bottom row lights that edge of the
+        // lanes: letting go there makes a row of its own for the clip.
+        if Marks.new-row == 1: Rectangle {
+            x: 0;
+            y: root.ruler-height;
+            width: root.width;
+            height: 12px;
+            background: @linear-gradient(180deg, Theme.accent.with-alpha(0.55) 0%, Theme.accent.with-alpha(0) 100%);
+            Rectangle {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: 3px;
+                background: Theme.accent;
+            }
+        }
+        if Marks.new-row == 2: Rectangle {
+            x: 0;
+            y: root.height - 12px;
+            width: root.width;
+            height: 12px;
+            background: @linear-gradient(0deg, Theme.accent.with-alpha(0.55) 0%, Theme.accent.with-alpha(0) 100%);
+            Rectangle {
+                x: 0;
+                y: parent.height - 3px;
+                width: parent.width;
+                height: 3px;
+                background: Theme.accent;
+            }
+        }
+
+        // ── the snap line ────────────────────────────────────────────────
+        //
+        // While a dragged clip's edge is lined up with another edge, the
+        // playhead or the start, a line runs down the lanes at that time,
+        // so alignment is seen and not guessed.
+        if Marks.snap-at >= 0: Rectangle {
+            x: root.at(Marks.snap-at) - 1px;
+            y: 0;
+            width: 2px;
+            height: root.height;
+            background: Theme.accent;
+            visible: self.x >= -2px && self.x <= root.width;
+        }
+
         // ── the marks ────────────────────────────────────────────────────
         //
         // A line down from the ruler at each mark, with a small flag on the
@@ -2341,6 +2388,19 @@ export component Lanes inherits Rectangle {
             height: root.height;
             background: Theme.playhead;
             visible: self.x >= -1px && self.x <= root.width;
+
+            // The frame in view: a short bar on the ruler's bottom edge,
+            // one frame wide at the zoom (never thinner than a few pixels),
+            // on the near side of the playhead, where that frame is. At the
+            // start there is none before it, so it sits after.
+            Rectangle {
+                property <length> frame-w: Math.max(3px, root.px-per-second / Math.max(1, root.frame-rate));
+                x: root.playhead <= 0 ? 1px : -self.frame-w;
+                y: root.ruler-height - 3px;
+                width: self.frame-w;
+                height: 3px;
+                background: Theme.playhead;
+            }
 
             Rectangle {
                 x: -5px;

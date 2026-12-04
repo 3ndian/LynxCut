@@ -511,6 +511,9 @@ pub enum Gesture {
         lanes: Vec<f32>,
         /// The pointer has left the dead zone around the press.
         started: bool,
+        /// Option was down at the press: the drag carries copies and the
+        /// clips grabbed stay where they are.
+        copy: bool,
     },
     Trim {
         clip: String,
@@ -1377,9 +1380,18 @@ pub struct Studio {
     /// back on a press on one of its dots, a pick in the effects panel or
     /// a new effect.
     fx_hidden: Option<String>,
+    /// The time a dragged or trimmed clip edge is snapped to, while it is.
+    snap_at: Option<f32>,
+    /// A dragged clip is past the top (false) or bottom (true) of the rows:
+    /// letting go there makes a row for it.
+    new_row: Option<bool>,
     /// Whether Option (Alt) is down: a drop from the library inserts,
     /// pushing what follows later, instead of overwriting.
     alt_held: bool,
+    /// When the playhead last moved under a drag, for the speed of the
+    /// next move; and that speed, smoothed. See `scrub_sound`.
+    scrub_clock: Option<(std::time::Instant, f64)>,
+    scrub_rate: f64,
     /// Voice isolation splitting a file, by the parts' folder: whether its
     /// model is still downloading, and how far it has got. One at a time,
     /// like the analyses.
@@ -3115,7 +3127,11 @@ impl Studio {
             mask_focus: None,
             fx_focus: None,
             fx_hidden: None,
+            snap_at: None,
+            new_row: None,
             alt_held: false,
+            scrub_clock: None,
+            scrub_rate: 0.0,
             enhance_jobs: HashMap::new(),
             enhance_scale: 0.0,
             enhance_strength: concat_host::enhance::DEFAULT_STRENGTH,

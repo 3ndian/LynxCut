@@ -43,6 +43,9 @@ pub(super) fn has_grips(package: &str) -> bool {
 /// of the picture, degrees.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BulgeAt {
+    /// A Bulge's strength in percent; a Twirl has none and keeps the
+    /// default, which no drag of its grips changes.
+    pub strength: f64,
     pub x: f64,
     pub y: f64,
     pub width: f64,
@@ -57,6 +60,7 @@ impl BulgeAt {
     pub fn of(effect: &Effect, at: Tick) -> BulgeAt {
         let number = |key: &str, default: f64| doc_view::param_at(effect, key, at, default);
         BulgeAt {
+            strength: number("strength", 50.0),
             x: number("x", 50.0),
             y: number("y", 50.0),
             width: number("width", 30.0),
@@ -67,8 +71,9 @@ impl BulgeAt {
     }
 
     /// The numbers a drag can change, by the package's keys.
-    pub fn numbers(&self) -> [(&'static str, f64); 6] {
+    pub fn numbers(&self) -> [(&'static str, f64); 7] {
         [
+            ("strength", self.strength),
             ("x", self.x),
             ("y", self.y),
             ("width", self.width),
@@ -80,6 +85,7 @@ impl BulgeAt {
 
     /// Every number held to the package's range.
     pub fn tidy(mut self) -> BulgeAt {
+        self.strength = self.strength.clamp(-300.0, 500.0);
         self.x = self.x.clamp(0.0, 100.0);
         self.y = self.y.clamp(0.0, 100.0);
         self.width = self.width.clamp(2.0, 100.0);
@@ -99,7 +105,14 @@ pub enum BulgeGrip {
     Corner,
     Rotate,
     Soft,
+    /// The strength's pull arrow.
+    Pull,
 }
+
+/// How far up the oval's height the arrow can reach, and how fast it gets
+/// there: strength 100 is about half way, 300 nearly all of it.
+const PULL_REACH: f64 = 0.85;
+const PULL_SCALE: f64 = 170.0;
 
 impl BulgeGrip {
     /// The first number the overlay gives a bulge grip; the mask's are
@@ -118,6 +131,7 @@ impl BulgeGrip {
             3 => BulgeGrip::Corner,
             4 => BulgeGrip::Rotate,
             5 => BulgeGrip::Soft,
+            6 => BulgeGrip::Pull,
             _ => return None,
         })
     }
@@ -218,6 +232,23 @@ impl BulgeFrame {
         ]
     }
 
+    /// Where the strength's pull arrow ends, in frame pixels: up the
+    /// bulge's own axis for a swell, down for a sink, bent so that the
+    /// whole range of strengths fits inside the oval.
+    pub fn pull(&self) -> (f64, f64) {
+        let (_, hy) = self.half();
+        self.point((0.0, -hy * PULL_REACH * (self.bulge.strength / PULL_SCALE).tanh()))
+    }
+
+    /// The arrow's shaft, from the middle to its end, as path commands.
+    pub fn pull_line(&self) -> String {
+        format!(
+            "M {} L {}",
+            self.path_point(self.centre()),
+            self.path_point(self.pull())
+        )
+    }
+
     /// A grip's place, in fractions of the frame.
     pub fn fraction(&self, at: (f64, f64)) -> (f32, f32) {
         ((at.0 / self.size.0) as f32, (at.1 / self.size.1) as f32)
@@ -281,6 +312,11 @@ impl BulgeFrame {
                 // behind the direction its own x axis points.
                 let angle = dy.atan2(dx).to_degrees() + 90.0;
                 next.rotation = angle - self.foot.rotation;
+            }
+            BulgeGrip::Pull => {
+                let reach = (hy * PULL_REACH).max(1e-6);
+                let share = (-across / reach).clamp(-0.995, 0.995);
+                next.strength = PULL_SCALE * share.atanh();
             }
             BulgeGrip::Soft => {
                 // Inside the left edge: at the edge none, at the middle all.
@@ -654,7 +690,18 @@ impl Studio {
     /// `effect` of `clip` placed in the frame at the playhead.
     fn fx_frame(&self, clip: &Item, effect: &Effect) -> FxFrame {
         let at = doc_view::content_at(clip, doc_view::tick(f64::from(self.playhead)));
-        let foot = self.footprint(clip);
+        // A layer covers the whole frame; a picture is where it is placed.
+        let foot = if self.kind(clip) == Kind::Layer {
+            Footprint {
+                cx: 0.5,
+                cy: 0.5,
+                w: 1.0,
+                h: 1.0,
+                rotation: 0.0,
+            }
+        } else {
+            self.footprint(clip)
+        };
         let size = self.output_size();
         if effect.package == STRETCH {
             FxFrame::Stretch(StretchFrame::new(StretchAt::of(effect, at), foot, size))
@@ -667,7 +714,7 @@ impl Studio {
     /// effect but the current one, and for that one its outline and grips -
     /// or, with the grips put away, a dot for every one.
     pub(super) fn effect_fields(&self, id: &str, clip: &Item, item: &mut StageItemData) {
-        if !self.kind(clip).is_visual() {
+        if !self.kind(clip).is_visual() && self.kind(clip) != Kind::Layer {
             return;
         }
         let all = self.handled(clip);
@@ -682,6 +729,14 @@ impl Studio {
             let grips = frame.grips().map(|grip| frame.fraction(grip));
             item.fx_kind = frame.kind();
             item.fx_path = frame.outline().into();
+            // A Bulge, and no other effect with these grips, has a strength.
+            if current.package == BULGE
+                && let FxFrame::Bulge(bulge) = &frame
+            {
+                item.fx_pull = true;
+                (item.fx_pux, item.fx_puy) = frame.fraction(bulge.pull());
+                item.fx_path = format!("{} {}", frame.outline(), bulge.pull_line()).into();
+            }
             (item.fx_cx, item.fx_cy) = grips[0];
             (item.fx_wx, item.fx_wy) = grips[1];
             (item.fx_hx, item.fx_hy) = grips[2];
@@ -809,7 +864,30 @@ mod tests {
             height: 40.0,
             rotation: 0.0,
             softness: 50.0,
+            strength: 50.0,
         }
+    }
+
+    #[test]
+    fn the_pull_arrow_runs_up_for_a_swell_and_down_for_a_sink() {
+        let at_fifty = frame(bulge());
+        let tip = at_fifty.pull();
+        assert!((tip.0 - 500.0).abs() < 1e-6);
+        assert!(tip.1 < 250.0, "up from the middle: {tip:?}");
+        let sunk = frame(BulgeAt { strength: -50.0, ..bulge() }).pull();
+        assert!(sunk.1 > 250.0, "down from the middle: {sunk:?}");
+    }
+
+    #[test]
+    fn dragging_the_pull_arrow_gives_back_the_strength_it_shows() {
+        let at_fifty = frame(bulge());
+        let tip = at_fifty.pull();
+        let same = at_fifty.dragged(BulgeGrip::Pull, tip, tip);
+        assert!((same.strength - 50.0).abs() < 1e-6, "{}", same.strength);
+        let far = at_fifty.dragged(BulgeGrip::Pull, tip, (500.0, -400.0));
+        assert!(far.strength > 400.0 && far.strength <= 500.0, "{}", far.strength);
+        let sink = at_fifty.dragged(BulgeGrip::Pull, tip, (500.0, 400.0));
+        assert!(sink.strength < -250.0 && sink.strength >= -300.0, "{}", sink.strength);
     }
 
     #[test]

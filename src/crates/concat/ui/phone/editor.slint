@@ -1397,6 +1397,7 @@ export component PhoneEditor inherits Rectangle {
                 toggle(index) => { Editor.chain-toggle(false, index); }
                 move-by(index, delta) => { Editor.chain-move-by(false, index, delta); }
                 remove(index) => { Editor.chain-remove(false, index); }
+                reset(index, mode) => { Editor.chain-reset(false, index, mode); }
                 set-param(index, key, value) => {
                     Editor.chain-set-param(false, index, key, value);
                 }
@@ -1610,6 +1611,7 @@ export component PhoneEditor inherits Rectangle {
                 toggle(index) => { Editor.chain-toggle(true, index); }
                 move-by(index, delta) => { Editor.chain-move-by(true, index, delta); }
                 remove(index) => { Editor.chain-remove(true, index); }
+                reset(index, mode) => { Editor.chain-reset(true, index, mode); }
                 set-param(index, key, value) => {
                     Editor.chain-set-param(true, index, key, value);
                 }

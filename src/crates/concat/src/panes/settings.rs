@@ -64,6 +64,8 @@ pub enum SettingsMsg {
     PlayheadStopsChanged(bool),
     /// The shuttle's pitch switch; see `Preferences::shuttle_follows_speed`.
     ShuttlePitchChanged(bool),
+    /// The switch for sound while dragging the playhead.
+    ScrubAudioChanged(bool),
     /// The scrub copies switch: whether every video gets a small copy that
     /// a scrub reads; see `Preferences::scrub_copies`.
     ProxiesChanged(bool),
@@ -276,6 +278,8 @@ pub struct SettingsPane {
     pub playhead_stops: bool,
     /// The switch that lets the shuttle's pitch follow its speed.
     pub shuttle_pitch: bool,
+    /// The switch for sound while dragging the playhead.
+    pub scrub_audio: bool,
     /// Index into `SourcePreference::ALL`: where model downloads look first.
     pub download_source: usize,
     /// The base URL of a custom download source.
@@ -328,6 +332,7 @@ impl SettingsPane {
                     .unwrap_or(0);
                 self.playhead_stops = studio.prefs.playhead_stops_at_end;
                 self.shuttle_pitch = studio.prefs.shuttle_follows_speed;
+                self.scrub_audio = studio.prefs.scrub_audio;
                 // Not a choice: the app decodes on whatever hardware the
                 // platform has, and a file the hardware will not take opens
                 // in software (concat_media::hardware). Linux has no default
@@ -448,6 +453,12 @@ impl SettingsPane {
                 studio.prefs.save(&studio.host.dirs);
                 // A shuttle already running takes it at once.
                 studio.shuttle_apply();
+            }
+            SettingsMsg::ScrubAudioChanged(on) => {
+                log::info!("settings: Sound while scrubbing {}", on_off(on));
+                self.scrub_audio = on;
+                studio.prefs.scrub_audio = on;
+                studio.prefs.save(&studio.host.dirs);
             }
             SettingsMsg::ProxiesChanged(on) => {
                 log::info!("settings: Scrub copies {}", on_off(on));
@@ -1229,6 +1240,7 @@ impl SettingsPane {
                 .unwrap_or(2) as i32,
             playhead_stops: self.playhead_stops,
             shuttle_pitch: self.shuttle_pitch,
+            scrub_audio: self.scrub_audio,
             proxies: studio.prefs.scrub_copies(),
             remember_layout: studio.prefs.remembers_layout(),
             layout_switchable: !crate::platform::phone(),

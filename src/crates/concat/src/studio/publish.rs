@@ -482,6 +482,12 @@ impl Studio {
         {
             let marks = app.global::<Marks>();
             marks.set_mark_in(self.mark_in.unwrap_or(-1.0));
+            marks.set_snap_at(self.snap_at.unwrap_or(-1.0));
+            marks.set_new_row(match self.new_row {
+                None => 0,
+                Some(false) => 1,
+                Some(true) => 2,
+            });
             marks.set_mark_out(self.mark_out.unwrap_or(-1.0));
             marks.set_export_range(self.export_marks);
             marks.set_export_from(crate::format::clock(self.export_from).into());

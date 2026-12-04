@@ -369,6 +369,42 @@ impl Studio {
         self.request_preview();
     }
 
+    /// Sound for a drag of the playhead, when the setting is on and the
+    /// transport is stopped: the speed of this move, smoothed with the last,
+    /// so the sound follows the hand. A drag that holds still sends nothing
+    /// and the sound dies a moment after; the engine does the rest.
+    fn scrub_sound(&mut self, before: f32) {
+        if !self.prefs.scrub_audio || self.playing {
+            self.scrub_clock = None;
+            return;
+        }
+        let now = std::time::Instant::now();
+        let raw = match self.scrub_clock.replace((now, 0.0)) {
+            Some((last, _)) => {
+                let gap = now.duration_since(last).as_secs_f64();
+                if gap > 0.0005 && gap < 0.25 {
+                    (f64::from(self.playhead) - f64::from(before)) / gap
+                } else {
+                    // A new drag, or one that paused: no old speed to blend.
+                    self.scrub_rate = 0.0;
+                    0.0
+                }
+            }
+            None => {
+                self.scrub_rate = 0.0;
+                0.0
+            }
+        };
+        let rate = (0.5 * self.scrub_rate + 0.5 * raw).clamp(-24.0, 24.0);
+        self.scrub_rate = rate;
+        if let Some((_, slot)) = self.scrub_clock.as_mut() {
+            *slot = rate;
+        }
+        self.host
+            .playback
+            .scrub(f64::from(self.playhead), rate, false);
+    }
+
     // ── the phone's throw ──
 
     /// A finger landed on the phone's lanes, or two began a pinch: a glide
@@ -383,7 +419,9 @@ impl Studio {
     /// A scrub: the playhead goes to `seconds`, and while a finger is on
     /// the phone's lanes, where it went is a sample of how fast they move.
     pub fn scrub(&mut self, seconds: f32) {
+        let before = self.playhead;
         self.seek(seconds.max(0.0));
+        self.scrub_sound(before);
         if self.coast.tracking {
             let at = self.coast.clock();
             self.coast.tracker.push(at, f64::from(self.playhead));
@@ -459,7 +497,18 @@ impl Studio {
         if let Some(source) = self.source.as_ref() {
             return source.time as f32;
         }
-        self.hover.unwrap_or(self.playhead)
+        self.hover.unwrap_or_else(|| self.shown_time())
+    }
+
+    /// The instant of the frame the playhead is showing: the one that ends
+    /// at it, as in Resolve, so a cut at the playhead leaves the frame in
+    /// view on the near side of the cut. A playhead on a frame boundary
+    /// shows the frame before it; one inside a frame shows that frame; at
+    /// the very start there is nothing before it, so the first frame.
+    pub fn shown_time(&self) -> f32 {
+        let rate = f64::from(self.frame_rate().max(1.0));
+        let frame = ((f64::from(self.playhead) * rate - 1e-6).ceil() - 1.0).max(0.0);
+        (frame / rate) as f32
     }
 
     /// The pointer is over the lanes at `seconds`. Nothing while playing -

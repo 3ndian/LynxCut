@@ -226,6 +226,14 @@ impl Studio {
     /// thing on it, without the lanes having to be typed. An empty one takes
     /// the middle size.
     pub(super) fn lane_height(&self, lane: LaneId) -> f32 {
+        if let Some(custom) = self
+            .lanes
+            .lane_view
+            .get(&lane.to_string())
+            .and_then(|view| view.custom)
+        {
+            return custom;
+        }
         match self.lane_size(&lane.to_string()) {
             TrackSize::Small => LANE_SMALL,
             TrackSize::Medium => LANE_MEDIUM,
@@ -372,6 +380,29 @@ impl Studio {
             }
         }
         best
+    }
+
+    /// The time, among the things an edge snaps to, that any of `edges` sits
+    /// on - the line to draw while a drag is lined up with something. None
+    /// with snapping off or when no edge is on a target.
+    pub fn snap_line(&self, edges: &[f32], moving: &[&str]) -> Option<f32> {
+        if !self.lanes.snap {
+            return None;
+        }
+        let moving: Vec<ItemId> = moving.iter().filter_map(|id| doc_view::parse(id)).collect();
+        let mut targets = vec![0.0, self.playhead];
+        for (id, item) in doc_view::items(self.doc()) {
+            if !moving.contains(&id) {
+                targets.push(doc_view::start_s(item) as f32);
+                targets.push(doc_view::end_s(item) as f32);
+            }
+        }
+        edges.iter().find_map(|&edge| {
+            targets
+                .iter()
+                .copied()
+                .find(|target| (target - edge).abs() < 1e-3)
+        })
     }
 
     pub fn snapped(&self, time: f32, threshold: f32, exclude: &str) -> f32 {

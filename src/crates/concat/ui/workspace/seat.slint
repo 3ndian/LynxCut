@@ -311,6 +311,7 @@ export component Seat inherits Rectangle {
             chain-picked(audio, index) => { Editor.chain-picked(audio, index); }
             chain-move-by(audio, index, delta) => { Editor.chain-move-by(audio, index, delta); }
             chain-remove(audio, index) => { Editor.chain-remove(audio, index); }
+            chain-reset(audio, index, mode) => { Editor.chain-reset(audio, index, mode); }
             chain-set-param(audio, index, key, value) => {
                 Editor.chain-set-param(audio, index, key, value);
             }
@@ -531,6 +532,8 @@ export component Seat inherits Rectangle {
                 Editor.track-flag-changed(index, visible, muted, locked);
             }
             track-sized(index, size) => { Editor.track-sized(index, size); }
+            track-resized(index, height) => { Editor.track-resized(index, height); }
+            track-resize-reset(index) => { Editor.track-resize-reset(index); }
             track-removed(index) => { Editor.track-removed(index); }
         }
 

@@ -113,7 +113,60 @@ impl Studio {
             origins,
             lanes: self.lane_heights(),
             started: false,
+            copy: self.alt_held,
         };
+    }
+
+    /// Each of `ids` with the copy that Duplicate would make of it: the
+    /// document is asked, and its ids are handed out the same way when the
+    /// command is made for real, so the pairs hold for the drop.
+    fn copies_of(&self, ids: &[ItemId]) -> Vec<(ItemId, ItemId)> {
+        let Ok(outcome) = concat_doc::commands::run(
+            &self.document,
+            &Command::DuplicateClips { items: ids.to_vec() },
+            concat_doc::Origin(0),
+        ) else {
+            return Vec::new();
+        };
+        let Some(copies) = outcome.applied.selection else {
+            return Vec::new();
+        };
+        // The copies come in the order of their originals' starts, later
+        // ids first among equal starts.
+        let mut originals: Vec<(Tick, ItemId)> = ids
+            .iter()
+            .filter_map(|id| Some((doc_view::item(self.committed(), *id)?.start, *id)))
+            .collect();
+        originals.sort_by_key(|(start, id)| (*start, std::cmp::Reverse(*id)));
+        originals.dedup_by_key(|(_, id)| *id);
+        originals
+            .into_iter()
+            .zip(copies)
+            .map(|((_, id), copy)| (id, copy))
+            .collect()
+    }
+
+    /// `moves` of the clips grabbed, made the moves of their copies, with
+    /// the Duplicate that makes them in front.
+    fn copy_command(&self, moves: Vec<ClipMove>, new_row: Option<bool>) -> Command {
+        let ids: Vec<ItemId> = moves.iter().map(|wanted| wanted.item).collect();
+        let pairs = self.copies_of(&ids);
+        let moves = moves
+            .into_iter()
+            .filter_map(|wanted| {
+                let copy = pairs.iter().find(|(id, _)| *id == wanted.item)?.1;
+                Some(ClipMove { item: copy, ..wanted })
+            })
+            .collect();
+        Command::Batch {
+            commands: vec![
+                Command::DuplicateClips { items: ids },
+                match new_row {
+                    Some(bottom) => Command::MoveClipsToNewTrack { moves, bottom },
+                    None => Command::MoveClipsOverwrite { moves },
+                },
+            ],
+        }
     }
 
     /// The echo as the document would be after `command`, by the
@@ -141,8 +194,10 @@ impl Studio {
                 primary,
                 origins,
                 lanes,
+                copy,
                 ..
             } => {
+                let copy = *copy;
                 let Some(anchor) = origins.iter().find(|origin| &origin.clip == primary) else {
                     self.gesture = gesture;
                     return;
@@ -168,7 +223,24 @@ impl Studio {
                     })
                     .collect();
                 let shift = seconds + self.snap_shift(&edges, threshold, &moving);
-                let rows = nearest_row(lanes, row_top(lanes, anchor.row) + pixels) - anchor.row;
+                let landed: Vec<f32> = edges.iter().map(|edge| edge - seconds + shift).collect();
+                self.snap_at = self.snap_line(&landed, &moving);
+                let clip_top = row_top(lanes, anchor.row) + pixels;
+                let stack: f32 = lanes.iter().sum();
+                // Past the top or the bottom of every row: letting go
+                // makes a row for the clip, and the edge lights up.
+                // Halfway into a row that is not there yet, the way a move
+                // halfway into the next row is a move into it.
+                let first = lanes.first().copied().unwrap_or(0.0);
+                let last = lanes.last().copied().unwrap_or(0.0);
+                self.new_row = if clip_top < -first / 2.0 {
+                    Some(false)
+                } else if clip_top > stack - last / 2.0 {
+                    Some(true)
+                } else {
+                    None
+                };
+                let rows = nearest_row(lanes, clip_top) - anchor.row;
                 let count = doc_view::lanes(self.committed()).len() as i32;
                 let starts: Vec<Tick> = before.iter().map(|(_, item)| item.start).collect();
                 let landed_at = shifted_starts(&starts, doc_view::dur(f64::from(shift)));
@@ -189,8 +261,11 @@ impl Studio {
                     })
                     .collect();
                 let ids: Vec<ItemId> = before.iter().map(|(id, _)| *id).collect();
-                let command =
-                    doc_view::sweep_strays(&self.document, Command::MoveClipsOverwrite { moves }, &ids);
+                let command = if copy {
+                    self.copy_command(moves, None)
+                } else {
+                    doc_view::sweep_strays(&self.document, Command::MoveClipsOverwrite { moves }, &ids)
+                };
                 // The echo shows where the clips will land by the
                 // document's own rule, or back where they started when it
                 // would refuse the move.
@@ -233,6 +308,12 @@ impl Studio {
                     &[item],
                 );
                 self.preview_edit(&command);
+                let edge_time = if edge == Edge::Start {
+                    start + delta
+                } else {
+                    start + duration + delta
+                };
+                self.snap_at = self.snap_line(&[edge_time], &[id.as_str()]);
                 // Trim follow: the playhead on the new first frame, or on
                 // the new last frame - one frame inside the edge, since at
                 // the edge itself the clip has already ended and the
@@ -284,12 +365,49 @@ impl Studio {
 
     /// The pointer let go: the whole gesture becomes one command.
     pub fn clip_released(&mut self) {
+        self.snap_at = None;
+        let new_row = self.new_row.take();
         let gesture = std::mem::replace(&mut self.gesture, Gesture::None);
         let Some(echo) = self.echo.take() else {
             return;
         };
         match gesture {
-            Gesture::Move { origins, .. } => {
+            Gesture::Move { origins, started, copy, .. } => {
+                // Option held: the drop lays copies and leaves the clips
+                // grabbed where they were. The echo already holds the
+                // copies, under the ids the real command will give them.
+                if copy {
+                    if !started {
+                        return;
+                    }
+                    let ids: Vec<ItemId> = origins
+                        .iter()
+                        .filter_map(|origin| doc_view::parse::<ItemId>(&origin.clip))
+                        .collect();
+                    let moves: Vec<ClipMove> = self
+                        .copies_of(&ids)
+                        .into_iter()
+                        .filter_map(|(_, copy)| {
+                            let after = doc_view::item(&echo, copy)?;
+                            Some(ClipMove {
+                                item: copy,
+                                start: after.start,
+                                lane: Some(after.lane),
+                            })
+                        })
+                        .collect();
+                    // The moves name the copies; the pairs above name the
+                    // originals, so it is rebuilt through the originals.
+                    let by_original: Vec<ClipMove> = self
+                        .copies_of(&ids)
+                        .into_iter()
+                        .zip(moves)
+                        .map(|((id, _), wanted)| ClipMove { item: id, ..wanted })
+                        .collect();
+                    let command = self.copy_command(by_original, new_row);
+                    self.apply(command);
+                    return;
+                }
                 let moves: Vec<ClipMove> = origins
                     .iter()
                     .filter_map(|origin| {
@@ -307,7 +425,13 @@ impl Studio {
                 // their own places is still an undo step and still a pass
                 // through the rules, which can put a clip elsewhere.
                 // https://github.com/jub0t/Concat/issues/247
-                if moved_any(&moves, |id| doc_view::item(self.committed(), id)) {
+                if let Some(bottom) = new_row
+                    && started
+                {
+                    // Let go past the rows: the clips take a row of their
+                    // own there, at the times the drag had them.
+                    self.apply(Command::MoveClipsToNewTrack { moves, bottom });
+                } else if moved_any(&moves, |id| doc_view::item(self.committed(), id)) {
                     let ids: Vec<ItemId> = moves.iter().map(|wanted| wanted.item).collect();
                     let command =
                         doc_view::sweep_strays(&self.document, Command::MoveClipsOverwrite { moves }, &ids);
