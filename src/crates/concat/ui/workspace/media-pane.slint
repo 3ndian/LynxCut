@@ -213,43 +213,6 @@ component LibraryTab inherits Rectangle {
     }
 }
 
-// One end of the page strip: a slim button that moves the chips along by
-// most of a track, fading the chips out under itself so a chip half under
-// it reads as continuing rather than cut.
-component StripEnd inherits Rectangle {
-    in property <Glyph> glyph;
-    in property <brush> fade;
-
-    callback clicked();
-
-    y: 0;
-    width: 22px;
-    background: root.fade;
-
-    Rectangle {
-        x: root.glyph == Glyph.chevron-left ? 2px : parent.width - self.width - 2px;
-        y: (parent.height - self.height) / 2;
-        width: 16px;
-        height: 16px;
-        border-radius: Theme.r-xs;
-        background: touch.has-hover ? Theme.field-hover : Theme.field;
-
-        Icon {
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            glyph: root.glyph;
-            size: 10px;
-            weight: 2.4;
-            tint: touch.has-hover ? Theme.fg : Theme.fg-muted;
-        }
-    }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
-
 // ── the category sidebar ─────────────────────────────────────────────────────
 
 // The heading over a list of category rows, and the control that collapses
@@ -1999,6 +1962,10 @@ export component MediaPane inherits Rectangle {
     /// The page rail down the left: wide enough for "Transitions" and
     /// "Adjustments" at the row's size beside a mark.
     property <length> rail-w: 156px;
+    /// A row of the rail: 38px when the pane has the room for all ten pages
+    /// in view, less down to 26px when it is short, so none is below the fold.
+    property <length> row-h: Math.max(26px,
+        Math.min(38px, (rail.height - 16px - 1px - 20px) / 10));
     /// The header's title: the name of the page being browsed.
     property <string> rail-title: root.tab == 0 ? I18n.t("common.media")
         : root.tab == 8 ? I18n.t("common.audio")
@@ -2066,7 +2033,7 @@ export component MediaPane inherits Rectangle {
         HorizontalLayout {
             // Every page in view at once down the left: a mark and a word a
             // row, the current page lit. Nothing is scrolled to.
-            Rectangle {
+            rail := Rectangle {
                 width: root.rail-w;
 
                 Rectangle {
@@ -2075,6 +2042,15 @@ export component MediaPane inherits Rectangle {
                     background: Theme.line;
                 }
 
+                // Scrolled as a last resort: the rows shrink to fit a short
+                // pane first (see `row-h`), and only a pane too short even
+                // for the smallest row has to scroll to reach the rest.
+                PaneScroll {
+                    x: 0;
+                    y: 0;
+                    width: parent.width - 1px;
+                    height: parent.height;
+
                 VerticalLayout {
                     padding: 8px;
                     spacing: 2px;
@@ -2082,7 +2058,7 @@ export component MediaPane inherits Rectangle {
 
                     LibraryTab {
                         rail: true;
-                        height: 38px;
+                        height: root.row-h;
                         glyph: Glyph.film;
                         label: I18n.t("common.media");
                         current: root.tab == 0;
@@ -2090,7 +2066,7 @@ export component MediaPane inherits Rectangle {
                     }
                     LibraryTab {
                         rail: true;
-                        height: 38px;
+                        height: root.row-h;
                         glyph: Glyph.music;
                         label: I18n.t("common.audio");
                         current: root.tab == 8;
@@ -2098,7 +2074,7 @@ export component MediaPane inherits Rectangle {
                     }
                     LibraryTab {
                         rail: true;
-                        height: 38px;
+                        height: root.row-h;
                         glyph: Glyph.text-mark;
                         label: I18n.t("common.text");
                         current: root.tab == 1;
@@ -2106,7 +2082,7 @@ export component MediaPane inherits Rectangle {
                     }
                     LibraryTab {
                         rail: true;
-                        height: 38px;
+                        height: root.row-h;
                         glyph: Glyph.captions;
                         label: I18n.t("captions.captions");
                         current: root.tab == 9;
@@ -2114,7 +2090,7 @@ export component MediaPane inherits Rectangle {
                     }
                     LibraryTab {
                         rail: true;
-                        height: 38px;
+                        height: root.row-h;
                         glyph: Glyph.sticker;
                         label: I18n.t("mediaPane.stickers");
                         current: root.tab == 2;
@@ -2123,7 +2099,7 @@ export component MediaPane inherits Rectangle {
                     Rectangle { height: 1px; background: Theme.line; }
                     LibraryTab {
                         rail: true;
-                        height: 38px;
+                        height: root.row-h;
                         glyph: Glyph.transition;
                         label: I18n.t("mediaPane.transitions");
                         current: root.tab == 3;
@@ -2131,7 +2107,7 @@ export component MediaPane inherits Rectangle {
                     }
                     LibraryTab {
                         rail: true;
-                        height: 38px;
+                        height: root.row-h;
                         glyph: Glyph.sparkle;
                         label: I18n.t("common.effects");
                         current: root.tab == 4;
@@ -2139,7 +2115,7 @@ export component MediaPane inherits Rectangle {
                     }
                     LibraryTab {
                         rail: true;
-                        height: 38px;
+                        height: root.row-h;
                         glyph: Glyph.filter;
                         label: I18n.t("mediaPane.filters");
                         current: root.tab == 5;
@@ -2147,7 +2123,7 @@ export component MediaPane inherits Rectangle {
                     }
                     LibraryTab {
                         rail: true;
-                        height: 38px;
+                        height: root.row-h;
                         glyph: Glyph.sun;
                         label: I18n.t("mediaPane.adjustments");
                         current: root.tab == 7;
@@ -2155,12 +2131,13 @@ export component MediaPane inherits Rectangle {
                     }
                     LibraryTab {
                         rail: true;
-                        height: 38px;
+                        height: root.row-h;
                         glyph: Glyph.slot;
                         label: I18n.t("mediaPane.templates");
                         current: root.tab == 6;
                         clicked => { root.tab = 6; }
                     }
+                }
                 }
             }
 

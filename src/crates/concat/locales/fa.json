@@ -264,6 +264,8 @@
   "controls.hertz": "{0} Hz",
   "controls.kelvin": "{0} K",
   "controls.silent": "بی‌صدا",
+  "effect.wholePicture": "Whole picture",
+  "effect.worksInside": "Works inside",
   "export.asTheTimeline": "مانند تایم‌لاین",
   "export.bitrate": "نرخ بیت (Bitrate)",
   "export.browse": "مرور",

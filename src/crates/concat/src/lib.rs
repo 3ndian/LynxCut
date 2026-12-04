@@ -398,6 +398,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         // dialog opens on it. See `Studio::check_missing_media`.
         || {
             Shell::with(|shell, app| {
+                // An Option held when the window went away is let go of
+                // by now; the editor's copy of it is told too.
+                shell.studio.borrow_mut().set_alt_held(false);
                 let changed = shell.studio.borrow_mut().check_missing_media();
                 if changed {
                     shell.studio.borrow().publish(&app, &shell.models);
@@ -1388,7 +1391,11 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                                       additive: bool,
                                       edge: i32| {
         // The lanes add 100 to the edge when Option was down at the press.
-        let (alt, edge) = if edge >= 50 { (true, edge - 100) } else { (false, edge) };
+        let (alt, edge) = if edge >= 50 {
+            (true, edge - 100)
+        } else {
+            (false, edge)
+        };
         state.set_alt_held(alt);
         state.clip_pressed(id.as_str(), additive, edge);
     }));

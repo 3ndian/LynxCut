@@ -39,3 +39,11 @@ pub use shader::{Lut, RevealMap, ShaderPass, Stage, TransitionPass};
 pub use time::{FrameRate, Rational, TimeRange};
 pub use timeline::{Blend, Clip, ClipId, Project, Timeline, Track, TrackId, TrackKind};
 pub use timemap::TimeMap;
+
+/// Whether `LYNXCUT_TRACE` is set: the monitor then writes one line a layer
+/// to the terminal, what its effects were planned as and what the device
+/// drew, so a frame that comes out wrong can be followed down to the pass.
+pub fn trace_frames() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("LYNXCUT_TRACE").is_some())
+}

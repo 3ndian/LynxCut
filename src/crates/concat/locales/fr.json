@@ -264,6 +264,8 @@
   "controls.hertz": "{0} Hz",
   "controls.kelvin": "{0} K",
   "controls.silent": "Silence",
+  "effect.wholePicture": "Whole picture",
+  "effect.worksInside": "Works inside",
   "export.asTheTimeline": "Comme la timeline",
   "export.bitrate": "Bitrate",
   "export.browse": "Parcourir",

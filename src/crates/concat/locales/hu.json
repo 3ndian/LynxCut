@@ -264,6 +264,8 @@
   "controls.hertz": "{0} Hz",
   "controls.kelvin": "{0} K",
   "controls.silent": "Néma",
+  "effect.wholePicture": "Whole picture",
+  "effect.worksInside": "Works inside",
   "export.asTheTimeline": "Mint az idővonal",
   "export.bitrate": "Bitráta",
   "export.browse": "Tallózás",

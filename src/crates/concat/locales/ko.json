@@ -264,6 +264,8 @@
   "controls.hertz": "{0} Hz",
   "controls.kelvin": "{0} K",
   "controls.silent": "무음",
+  "effect.wholePicture": "Whole picture",
+  "effect.worksInside": "Works inside",
   "export.asTheTimeline": "타임라인 그대로",
   "export.bitrate": "Bitrate",
   "export.browse": "찾아보기",

@@ -273,9 +273,48 @@ impl Studio {
 
     /// One knob of one link, on the echo. `clip_commit` makes it real.
     pub fn chain_set_param(&mut self, audio: bool, index: i32, key: &str, value: f32) {
+        if !audio && key == REGION {
+            self.chain_set_region(index, value);
+            return;
+        }
         self.edit_links(audio, index, |link, _| {
             doc_view::set_param(link, key, f64::from(value));
         });
+    }
+
+    /// Where link `index` of the shown clip's picture chain works: inside
+    /// the mask at place `value` of the clip's masks, or, for a negative
+    /// one, over the whole picture. On the echo, for the shown clip alone -
+    /// another clip's masks are its own. A mask that was cutting the clip
+    /// becomes one that cuts nothing: it now marks where the effect
+    /// works, and the picture stays whole.
+    fn chain_set_region(&mut self, index: i32, value: f32) {
+        let Some(id) = self.edit_targets().first().cloned() else {
+            return;
+        };
+        let Some(clip) = self.clip(&id) else {
+            return;
+        };
+        let place = (value >= 0.0).then(|| value.round() as usize);
+        let tie =
+            place.and_then(|place| doc_view::masks(&clip.masks).get(place).map(|mask| mask.id));
+        if place.is_some() && tie.is_none() {
+            return;
+        }
+        self.edit_links(false, index, |link, shown| {
+            if shown {
+                link.mask = tie;
+            }
+        });
+        if let Some(tie) = tie {
+            self.echo_edit(&id, |clip| {
+                for mask in clip.masks.iter_mut().filter_map(Entry::known_mut) {
+                    if mask.id == tie && mask.mode == concat_doc::model::MaskMode::Add {
+                        mask.mode = concat_doc::model::MaskMode::None;
+                    }
+                }
+            });
+        }
     }
 
     /// Link `index` of the shown clip's chain, and the same link of every

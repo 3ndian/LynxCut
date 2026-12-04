@@ -261,6 +261,39 @@ pub struct SavedLayout {
     pub maximized: bool,
 }
 
+/// Where a project was left: the playhead and the timeline's view of it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ProjectView {
+    /// The playhead, in seconds.
+    pub playhead: f32,
+    /// Seconds at the lanes' left edge.
+    pub scroll_left: f32,
+    /// The timeline's zoom: seconds across one pixel.
+    pub seconds_per_pixel: f32,
+}
+
+/// Most projects whose place is remembered; the rest are forgotten.
+const MAX_PROJECT_VIEWS: usize = 200;
+
+impl Preferences {
+    /// Remembers where the project at `path` was left. Nothing is written
+    /// when it is the place already remembered.
+    pub fn set_project_view(&mut self, path: &str, view: ProjectView) -> bool {
+        if self.project_views.get(path) == Some(&view) {
+            return false;
+        }
+        self.project_views.insert(path.to_owned(), view);
+        while self.project_views.len() > MAX_PROJECT_VIEWS {
+            let Some(first) = self.project_views.keys().next().cloned() else {
+                break;
+            };
+            self.project_views.remove(&first);
+        }
+        true
+    }
+}
+
 /// Remembered preferences.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -419,6 +452,10 @@ pub struct Preferences {
     /// means the project's own folder (#750 / #836).
     #[serde(default)]
     pub export_folders: BTreeMap<String, String>,
+    /// Where each project was left - the playhead and the timeline's view -
+    /// by project path, so opening one again lands where it was closed.
+    #[serde(default)]
+    pub project_views: BTreeMap<String, ProjectView>,
     /// What this run knows of the file; see [`OnDisk`].
     #[serde(skip)]
     disk: OnDisk,

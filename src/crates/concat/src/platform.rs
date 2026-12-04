@@ -240,6 +240,38 @@ fn press_misses_focused_input(window: &slint::Window, x: f32, y: f32) -> bool {
     !inside
 }
 
+/// Whether a text input has the window's focus: a field with a caret in it,
+/// as opposed to a button, a slider or the scope that runs the shortcuts.
+fn text_input_has_focus(window: &slint::Window) -> bool {
+    use slint::private_unstable_api::re_exports::{TextInput, WindowInner};
+
+    WindowInner::from_pub(window)
+        .focus_item
+        .borrow()
+        .upgrade()
+        .is_some_and(|item| item.downcast::<TextInput>().is_some())
+}
+
+/// Tells the window every modifier key is up. See the `Focused` arm of
+/// [`DropHandler::window_event`] for why; letting go of a key that was not
+/// down is harmless, so none is asked about first.
+fn release_modifiers(window: &slint::Window) {
+    use slint::platform::{Key, WindowEvent};
+
+    for key in [
+        Key::Shift,
+        Key::ShiftR,
+        Key::Control,
+        Key::ControlR,
+        Key::Alt,
+        Key::AltGr,
+        Key::Meta,
+        Key::MetaR,
+    ] {
+        window.dispatch_event(WindowEvent::KeyReleased { text: key.into() });
+    }
+}
+
 impl CustomApplicationHandler for DropHandler {
     fn window_event(
         &mut self,
@@ -281,10 +313,33 @@ impl CustomApplicationHandler for DropHandler {
         match event {
             WindowEvent::ScaleFactorChanged { .. } => reapply_ui_scale(std::time::Duration::ZERO),
             WindowEvent::DroppedFile(path) => self.pending.push(path.clone()),
-            // Back at the front, after Explorer or the file manager: what a
-            // dropped file is to an import, a return is to a look for one
-            // that went away while the window was open.
-            WindowEvent::Focused(true) => (self.on_focused)(),
+            // The window going away or coming back. A modifier let go while
+            // it was away is a release the window never hears, and Slint
+            // knows a modifier only from the presses and releases it is
+            // sent: after Cmd+Tab it believes Cmd is still down, every key
+            // reads as Cmd+key, and Space and the arrows do nothing until
+            // Cmd is pressed and let go again. So every modifier is let go
+            // here, on the way out and on the way in.
+            WindowEvent::Focused(focused) => {
+                if let Some(window) = slint_window {
+                    release_modifiers(window);
+                    // Back at the front, a button, a slider or a switch that
+                    // was left holding the focus would take the Space and
+                    // the arrows meant for the timeline: the scope that
+                    // runs the shortcuts takes it back. A field being typed
+                    // into keeps it - a person who went to copy a name from
+                    // another window is coming back to paste it.
+                    if *focused && !text_input_has_focus(window) {
+                        (self.on_pressed_away)();
+                    }
+                }
+                // Back at the front, after Explorer or the file manager:
+                // what a dropped file is to an import, a return is to a
+                // look for one that went away while the window was open.
+                if *focused {
+                    (self.on_focused)();
+                }
+            }
             WindowEvent::CursorMoved { position, .. } => {
                 let scale = slint_window
                     .map(|window| f64::from(window.scale_factor()))

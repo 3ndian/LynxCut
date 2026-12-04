@@ -4064,7 +4064,24 @@ impl WgpuCompositor {
             let reveal_id = self.reveal_group(pass.reveal_map.as_deref());
             // A pass the driver refused leaves the picture as it was.
             if !self.shaders.contains_key(&pass.key) {
+                if concat_core::trace_frames() {
+                    eprintln!(
+                        "[trace] gpu: {} not drawn at t {time:.4}s, its pipeline is {}",
+                        pass.package,
+                        if self.refused.contains(&pass.key) {
+                            "refused by the driver"
+                        } else {
+                            "missing"
+                        }
+                    );
+                }
                 continue;
+            }
+            if concat_core::trace_frames() {
+                eprintln!(
+                    "[trace] gpu: {} drawn at t {time:.4}s over {width}x{height}",
+                    pass.package
+                );
             }
             if !pass.stages.is_empty() {
                 self.run_stages(

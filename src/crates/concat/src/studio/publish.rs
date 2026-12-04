@@ -578,11 +578,13 @@ impl Studio {
                 None => Vec::new(),
             },
         );
-        sync_with(
-            &models.visual_choices,
-            chain_choices(&effects),
-            same_chain_choice,
-        );
+        // Each link's own enum knobs, and, on a clip with masks, a row to
+        // say which of them the link works inside.
+        let mut choices = chain_choices(&effects);
+        if let Some(clip) = clip {
+            choices.extend(region_choices(&effects, &doc_view::masks(&clip.masks)));
+        }
+        sync_with(&models.visual_choices, choices, same_chain_choice);
         sync(&models.applied_audio, sound);
         sync(&models.audio_params, sound_params);
         let graded_clip = kind.is_some_and(graded);

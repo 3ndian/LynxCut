@@ -727,7 +727,7 @@ component FxItem inherits Rectangle {
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
         released => { root.held = 0; root.released(); }
     }
-    if root.item.fx-open: Grip {
+    if root.item.fx-open && root.item.fx-kind != 2: Grip {
         at-x: root.item.fx-wx * root.width;
         at-y: root.item.fx-wy * root.height;
         stage-w: root.width; stage-h: root.height;
@@ -737,7 +737,7 @@ component FxItem inherits Rectangle {
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
         released => { root.held = 0; root.released(); }
     }
-    if root.item.fx-open: Grip {
+    if root.item.fx-open && root.item.fx-kind != 2: Grip {
         at-x: root.item.fx-hx * root.width;
         at-y: root.item.fx-hy * root.height;
         stage-w: root.width; stage-h: root.height;

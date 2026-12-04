@@ -33,10 +33,28 @@ pub(super) const BULGE: &str = "concat.bulge";
 pub(super) const STRETCH: &str = "concat.stretch-line";
 /// A twirl has a bulge's numbers and so a bulge's grips.
 pub(super) const TWIRL: &str = "concat.twirl";
+/// These two have one place each, `x` and `y`, and so one grip: the place.
+pub(super) const ZOOM_BLUR: &str = "concat.zoom-blur";
+pub(super) const LENS_FLARE: &str = "concat.lens-flare";
 
 /// Whether effects of `package` have grips on the monitor.
 pub(super) fn has_grips(package: &str) -> bool {
-    package == BULGE || package == STRETCH || package == TWIRL
+    package == BULGE || package == STRETCH || package == TWIRL || is_point(package)
+}
+
+/// Whether `package` is placed by one point alone.
+fn is_point(package: &str) -> bool {
+    package == ZOOM_BLUR || package == LENS_FLARE
+}
+
+/// Where a point effect sits when it has not been moved: the package's own
+/// defaults.
+fn point_home(package: &str) -> (f64, f64) {
+    if package == LENS_FLARE {
+        (72.0, 26.0)
+    } else {
+        (50.0, 50.0)
+    }
 }
 
 /// How much of the frame's shorter side a new Bulge or Twirl spans.
@@ -84,7 +102,10 @@ impl BulgeAt {
             height: number("height", 30.0),
             rotation: number("rotation", 0.0),
             // The Bulge's own default is a smooth 70; the Twirl's is 50.
-            softness: number("softness", if effect.package == BULGE { 70.0 } else { 50.0 }),
+            softness: number(
+                "softness",
+                if effect.package == BULGE { 70.0 } else { 50.0 },
+            ),
         }
     }
 
@@ -286,7 +307,10 @@ impl BulgeFrame {
     /// whole range of strengths fits inside the oval.
     pub fn pull(&self) -> (f64, f64) {
         let (_, hy) = self.half();
-        self.point((0.0, -hy * PULL_REACH * (self.bulge.strength / PULL_SCALE).tanh()))
+        self.point((
+            0.0,
+            -hy * PULL_REACH * (self.bulge.strength / PULL_SCALE).tanh(),
+        ))
     }
 
     /// The arrow's shaft, from the middle to its end, as path commands.
@@ -547,7 +571,13 @@ impl StretchFrame {
     /// The line across the picture and the strip it is stretched over, as
     /// path commands on a thousand-unit box over the frame.
     pub fn outline(&self) -> String {
-        let path = |p: (f64, f64)| format!("{:.2} {:.2}", p.0 / self.size.0 * 1000.0, p.1 / self.size.0 * 1000.0);
+        let path = |p: (f64, f64)| {
+            format!(
+                "{:.2} {:.2}",
+                p.0 / self.size.0 * 1000.0,
+                p.1 / self.size.0 * 1000.0
+            )
+        };
         let across = self.stretch.position / 100.0;
         let (sign, reach) = self.push();
         let from = (self.stretch.band_position / 100.0 - self.half_band()).max(0.0);
@@ -573,6 +603,42 @@ impl StretchFrame {
         out
     }
 
+    /// Whether `at`, in frame pixels, is on the line or in the strip it is
+    /// stretched over. A few pixels beyond either count, so a line that
+    /// has no strip - a stretch of nothing - can still be taken hold of,
+    /// and the whole length of the line can, not only the band's part.
+    pub fn contains(&self, at: (f64, f64)) -> bool {
+        const GRAB: f64 = 14.0;
+        let (along, across) = self.split(picture_local(&self.foot, self.size, at));
+        let (sign, reach) = self.push();
+        let line = self.stretch.position / 100.0;
+        let (near, far) = if self.stretch.direction > 1.5 {
+            (line - reach, line + reach)
+        } else {
+            (line, line + sign * reach)
+        };
+        let (low, high) = (near.min(far), near.max(far));
+        let from = self.stretch.band_position / 100.0 - self.half_band();
+        let to = self.stretch.band_position / 100.0 + self.half_band();
+        let (width, height) = (
+            (self.foot.w * self.size.0).max(1.0),
+            (self.foot.h * self.size.1).max(1.0),
+        );
+        let (along_px, across_px) = if self.vertical() {
+            (height, width)
+        } else {
+            (width, height)
+        };
+        let (slack_along, slack_across) = (GRAB / along_px, GRAB / across_px);
+        let in_strip = along >= from - slack_along
+            && along <= to + slack_along
+            && across >= low - slack_across
+            && across <= high + slack_across;
+        let on_line = (-slack_along..=1.0 + slack_along).contains(&along)
+            && (across - line).abs() <= slack_across;
+        in_strip || on_line
+    }
+
     pub fn dragged(&self, grip: BulgeGrip, from: (f64, f64), to: (f64, f64)) -> StretchAt {
         let mut next = self.stretch;
         let (along_to, across_to) = self.split(picture_local(&self.foot, self.size, to));
@@ -588,11 +654,119 @@ impl StretchFrame {
                     (along_to - self.stretch.band_position / 100.0).abs() * 2.0 * 100.0;
             }
             BulgeGrip::Height => {
-                let share = if self.stretch.direction > 1.5 { 0.5 } else { 1.0 };
+                let share = if self.stretch.direction > 1.5 {
+                    0.5
+                } else {
+                    1.0
+                };
                 let away = (across_to - self.stretch.position / 100.0) * sign;
                 next.stretch = away.max(0.0) / share * 100.0;
             }
             _ => {}
+        }
+        next.tidy()
+    }
+}
+
+/// Where a point effect - a zoom blur, a lens flare - sits, in percent of
+/// the picture.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PointAt {
+    pub x: f64,
+    pub y: f64,
+}
+
+impl PointAt {
+    pub fn of(effect: &Effect, at: Tick) -> PointAt {
+        let home = point_home(&effect.package);
+        let number = |key: &str, default: f64| doc_view::param_at(effect, key, at, default);
+        PointAt {
+            x: number("x", home.0),
+            y: number("y", home.1),
+        }
+    }
+
+    /// The numbers a drag can change, by the package's keys.
+    pub fn numbers(&self) -> [(&'static str, f64); 2] {
+        [("x", self.x), ("y", self.y)]
+    }
+
+    pub fn tidy(mut self) -> PointAt {
+        self.x = self.x.clamp(0.0, 100.0);
+        self.y = self.y.clamp(0.0, 100.0);
+        self
+    }
+}
+
+/// A point effect placed in the frame. Its box is a round patch about the
+/// point, a share of the frame's shorter side across, and a press anywhere
+/// in it takes hold of the point.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PointFrame {
+    pub point: PointAt,
+    pub foot: Footprint,
+    pub size: (f64, f64),
+}
+
+impl PointFrame {
+    pub fn new(point: PointAt, foot: Footprint, frame: (u32, u32)) -> PointFrame {
+        PointFrame {
+            point,
+            foot,
+            size: (f64::from(frame.0.max(1)), f64::from(frame.1.max(1))),
+        }
+    }
+
+    /// The patch's radius, in frame pixels.
+    fn reach(&self) -> f64 {
+        0.07 * self.size.0.min(self.size.1)
+    }
+
+    pub fn centre(&self) -> (f64, f64) {
+        picture_point(
+            &self.foot,
+            self.size,
+            (self.point.x / 100.0, self.point.y / 100.0),
+        )
+    }
+
+    pub fn contains(&self, at: (f64, f64)) -> bool {
+        let centre = self.centre();
+        let (dx, dy) = (at.0 - centre.0, at.1 - centre.1);
+        dx * dx + dy * dy <= self.reach() * self.reach()
+    }
+
+    /// Every grip is the point: it has the one.
+    pub fn grips(&self) -> [(f64, f64); 6] {
+        [self.centre(); 6]
+    }
+
+    /// The patch as a circle, as path commands on a thousand-unit box over
+    /// the frame.
+    pub fn outline(&self) -> String {
+        let centre = self.centre();
+        let scale = 1000.0 / self.size.0;
+        let radius = self.reach() * scale;
+        let (cx, cy) = (centre.0 * scale, centre.1 * scale);
+        format!(
+            "M {:.2} {:.2} A {r:.2} {r:.2} 0 1 0 {:.2} {:.2} A {r:.2} {r:.2} 0 1 0 {:.2} {:.2} Z",
+            cx - radius,
+            cy,
+            cx + radius,
+            cy,
+            cx - radius,
+            cy,
+            r = radius,
+        )
+    }
+
+    pub fn dragged(&self, grip: BulgeGrip, from: (f64, f64), to: (f64, f64)) -> PointAt {
+        let mut next = self.point;
+        if grip == BulgeGrip::Move {
+            let (u_to, v_to) = picture_local(&self.foot, self.size, to);
+            let (u_from, v_from) = picture_local(&self.foot, self.size, from);
+            next.x = self.point.x + (u_to - u_from) * 100.0;
+            next.y = self.point.y + (v_to - v_from) * 100.0;
         }
         next.tidy()
     }
@@ -603,6 +777,7 @@ impl StretchFrame {
 pub enum FxAt {
     Bulge(BulgeAt),
     Stretch(StretchAt),
+    Point(PointAt),
 }
 
 impl FxAt {
@@ -611,6 +786,7 @@ impl FxAt {
         match self {
             FxAt::Bulge(at) => at.numbers().to_vec(),
             FxAt::Stretch(at) => at.numbers().to_vec(),
+            FxAt::Point(at) => at.numbers().to_vec(),
         }
     }
 }
@@ -620,6 +796,7 @@ impl FxAt {
 pub enum FxFrame {
     Bulge(BulgeFrame),
     Stretch(StretchFrame),
+    Point(PointFrame),
 }
 
 impl FxFrame {
@@ -628,14 +805,17 @@ impl FxFrame {
         match self {
             FxFrame::Bulge(frame) => FxAt::Bulge(frame.bulge),
             FxFrame::Stretch(frame) => FxAt::Stretch(frame.stretch),
+            FxFrame::Point(frame) => FxAt::Point(frame.point),
         }
     }
 
-    /// 0 for a bulge, 1 for a stretch line: which grips the overlay draws.
+    /// 0 for a bulge, 1 for a stretch line, 2 for a point: which grips the
+    /// overlay draws.
     fn kind(&self) -> i32 {
         match self {
             FxFrame::Bulge(_) => 0,
             FxFrame::Stretch(_) => 1,
+            FxFrame::Point(_) => 2,
         }
     }
 
@@ -643,6 +823,7 @@ impl FxFrame {
         match self {
             FxFrame::Bulge(frame) => frame.size,
             FxFrame::Stretch(frame) => frame.size,
+            FxFrame::Point(frame) => frame.size,
         }
     }
 
@@ -650,6 +831,7 @@ impl FxFrame {
         match self {
             FxFrame::Bulge(frame) => frame.centre(),
             FxFrame::Stretch(frame) => frame.centre(),
+            FxFrame::Point(frame) => frame.centre(),
         }
     }
 
@@ -657,6 +839,7 @@ impl FxFrame {
         match self {
             FxFrame::Bulge(frame) => frame.grips(),
             FxFrame::Stretch(frame) => frame.grips(),
+            FxFrame::Point(frame) => frame.grips(),
         }
     }
 
@@ -664,6 +847,17 @@ impl FxFrame {
         match self {
             FxFrame::Bulge(frame) => frame.outline(),
             FxFrame::Stretch(frame) => frame.outline(),
+            FxFrame::Point(frame) => frame.outline(),
+        }
+    }
+
+    /// Whether `at`, in frame pixels, is on or inside what the overlay
+    /// draws for the effect: the box a press takes hold of.
+    pub fn contains(&self, at: (f64, f64)) -> bool {
+        match self {
+            FxFrame::Bulge(frame) => frame.contains(at),
+            FxFrame::Stretch(frame) => frame.contains(at),
+            FxFrame::Point(frame) => frame.contains(at),
         }
     }
 
@@ -685,6 +879,7 @@ impl FxFrame {
                 FxAt::Bulge(next)
             }
             FxFrame::Stretch(frame) => FxAt::Stretch(frame.dragged(grip, from, to)),
+            FxFrame::Point(frame) => FxAt::Point(frame.dragged(grip, from, to)),
         }
     }
 }
@@ -759,15 +954,18 @@ impl Studio {
         let size = self.output_size();
         if effect.package == STRETCH {
             FxFrame::Stretch(StretchFrame::new(StretchAt::of(effect, at), foot, size))
+        } else if is_point(&effect.package) {
+            FxFrame::Point(PointFrame::new(PointAt::of(effect, at), foot, size))
         } else {
             FxFrame::Bulge(BulgeFrame::new(BulgeAt::of(effect, at), foot, size))
         }
     }
 
-    /// The clip whose Bulge a press at `x`, `y` (fractions of the frame)
-    /// lands inside: with a Bulge's grips out on the selected clip, the
-    /// whole box they draw is the Bulge's to move, so a press there never
-    /// reaches the picture underneath.
+    /// The clip whose effect a press at `x`, `y` (fractions of the frame)
+    /// lands inside: with an effect's grips out on the selected clip, the
+    /// whole box they draw - a Bulge's oval, a Stretch Line's line and
+    /// strip, a point's patch - is the effect's to move, so a press there
+    /// never reaches the picture underneath.
     pub(super) fn fx_inside(&self, x: f32, y: f32) -> Option<String> {
         let id = self.sole_selection()?;
         if !self.handles_open(&id) {
@@ -778,9 +976,7 @@ impl Studio {
             return None;
         }
         let effect = self.current_handled(clip)?;
-        let FxFrame::Bulge(frame) = self.fx_frame(clip, effect) else {
-            return None;
-        };
+        let frame = self.fx_frame(clip, effect);
         let (width, height) = self.output_size();
         frame
             .contains((
@@ -874,7 +1070,14 @@ impl Studio {
     /// A press on one of an effect's grips or dots: that effect becomes the
     /// current one, its grips come back out and a drag of it is armed. The
     /// press is in fractions of the frame.
-    pub(super) fn bulge_grip_pressed(&mut self, clip: &Item, id: &str, number: i32, x: f32, y: f32) {
+    pub(super) fn bulge_grip_pressed(
+        &mut self,
+        clip: &Item,
+        id: &str,
+        number: i32,
+        x: f32,
+        y: f32,
+    ) {
         let all = self.handled(clip);
         let (effect, grip) = if number >= BulgeGrip::DOT {
             // A dot picks its effect and moves it.
@@ -923,9 +1126,11 @@ impl Studio {
         let Some(clip) = self.clip(&id) else {
             return;
         };
-        let picked = usize::try_from(index)
-            .ok()
-            .and_then(|at| doc_view::chain(&clip.effects).get(at).map(|e| (e.package.clone(), e.id.to_string())));
+        let picked = usize::try_from(index).ok().and_then(|at| {
+            doc_view::chain(&clip.effects)
+                .get(at)
+                .map(|e| (e.package.clone(), e.id.to_string()))
+        });
         if let Some((package, effect)) = picked
             && has_grips(&package)
         {
@@ -989,7 +1194,11 @@ mod tests {
         let tip = at_fifty.pull();
         assert!((tip.0 - 500.0).abs() < 1e-6);
         assert!(tip.1 < 250.0, "up from the middle: {tip:?}");
-        let sunk = frame(BulgeAt { strength: -50.0, ..bulge() }).pull();
+        let sunk = frame(BulgeAt {
+            strength: -50.0,
+            ..bulge()
+        })
+        .pull();
         assert!(sunk.1 > 250.0, "down from the middle: {sunk:?}");
     }
 
@@ -1000,9 +1209,17 @@ mod tests {
         let same = at_fifty.dragged(BulgeGrip::Pull, tip, tip);
         assert!((same.strength - 50.0).abs() < 1e-6, "{}", same.strength);
         let far = at_fifty.dragged(BulgeGrip::Pull, tip, (500.0, -400.0));
-        assert!(far.strength > 400.0 && far.strength <= 500.0, "{}", far.strength);
+        assert!(
+            far.strength > 400.0 && far.strength <= 500.0,
+            "{}",
+            far.strength
+        );
         let sink = at_fifty.dragged(BulgeGrip::Pull, tip, (500.0, 400.0));
-        assert!(sink.strength < -250.0 && sink.strength >= -300.0, "{}", sink.strength);
+        assert!(
+            sink.strength < -250.0 && sink.strength >= -300.0,
+            "{}",
+            sink.strength
+        );
     }
 
     #[test]

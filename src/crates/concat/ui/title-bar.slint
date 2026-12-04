@@ -156,6 +156,8 @@ export component TitleBar inherits Rectangle {
     in property <int> keyboard-menu: -1;
     in property <int> keyboard-token;
     callback open-settings();
+    /// The house beside the window's buttons: back to the start screen.
+    callback home();
     /// A view was picked from the add-panel list.
     callback add-pane(kind: PaneKind);
     callback export-clicked();
@@ -217,6 +219,16 @@ export component TitleBar inherits Rectangle {
         // Each label reports its own position rather than a fixed one: they
         // are sized from their text, so where "View" starts depends on how
         // long "File" and "Edit" are.
+        // First, where the eye lands once past the window's buttons: the way
+        // back to the start screen is one click from the corner, as the
+        // house is in a browser or a file manager.
+        if !root.minimal && !root.covered: VerticalLayout {
+            alignment: center;
+            HeaderIconButton {
+                glyph: Glyph.home;
+                clicked => { root.home(); }
+            }
+        }
         if !root.minimal && !root.covered: file := MenuLabel {
             label: I18n.t("titleBar.file");
             current: root.menu == 0;

@@ -834,3 +834,99 @@ The bake, end to end, in the order it is built. Each step stands on the one befo
   is untouched. A clip with a speed curve is refused with a message (constant speed is multiplied in).
 - **B10 To do.** Progress and Cancel for the bake; Re-bake from the recipe (open the sidecar, change
   the take); "replace the original" as an option; J/K/L tied to the cue; picture solo.
+
+### Patch 54 notes
+- **V7 Reopen where you were.** A project remembers its playhead and the timeline's scroll and
+  zoom, and opens there. Kept in the app's settings (`projectViews`, by project folder, newest
+  200), not in the project file, so the file format and a shared project are untouched. Written
+  when the project is saved and when it is closed or the app quits (including the unasked
+  Cmd+Q route); read after the project opens (`Studio::restore_view`), the playhead clamped to
+  the cut's length. Not yet remembered: selection, track heights and locks, panel zoom.
+- **L3 Rail fits the pane.** All ten pages must be in view on the library rail: a row is 38 px when
+  the pane is tall enough and shrinks to 26 px when it is short (`row-h`), and the rail scrolls only
+  if even that is not enough. (A short pane had cut off Effects and the pages below it.)
+- **T6 Trim several at once.** With more than one clip selected, pulling an edge of one of them
+  pulls the same edge of every selected clip (on any row) by the same amount; the amount is what
+  the clip with the least room can take (neighbours, footage, shortest clip), so the edges stay
+  level. It used to move the clips instead (`clip_pressed` only trimmed a lone selection). Head
+  or tail, magnetic as set, one undo step. Locked lanes' clips stay out. (Built, uncompiled.)
+
+### Patch 56 notes
+- **H1 Home button.** A house in the title strip, right after the traffic lights (and before File,
+  Edit, View): one click goes back to the start screen, the same as File > Close project (the
+  project is saved first; a failed save keeps it open). Shown whenever a project is open; not on
+  the start screen. New `Glyph.home` (lucide "house") and `TitleBar.home()`.
+- **H2 The Mac menu bar (plan, not built).** Slint's `MenuBar` puts the menus at the top of the
+  screen on macOS (built on muda, since Slint 1.10); on Windows and Linux Slint draws it in the
+  window. Plan: build one `MenuBar` from the same list `Studio::menu_bar` already makes, send its
+  `activated` to `app-menu-selected`, and on macOS drop the in-window File/Edit/View (the home button
+  and Export stay). Do it as its own patch: it changes how every shortcut is routed, and Cmd+Q,
+  Hide and Services come with the system's own app menu.
+- **B11 Bulge first frame (not found yet).** With Bulge on a clip, the first frame of a clip is
+  said to draw without the Bulge and the next with it. Read end to end: the clip's chain is found
+  for every frame (`chains` by clip id), the pass's strength does not depend on clip time
+  (`effect.wgsl` reads none; `params_at(0)` is the stored value), the pipeline compiles on first use
+  (`shader()` is synchronous), and the pool's texture hand-over resets what a texture holds. Nothing
+  in that path makes a first frame different. So there is now a trace: start the app with
+  `LYNXCUT_TRACE=1 cargo dev` and the terminal prints, for every monitor frame, each layer's clip,
+  its start, the source time and size, whether the chain exists, the effect and its numbers; and for
+  every pass, whether the device drew it (or why not). Play across one cut with Bulge on both clips
+  and send the lines around the cut.
+
+### Patch 57 notes
+- **K1 Keys after an app switch.** Slint knows a modifier only from the presses and releases it is
+  sent. Cmd+Tab sends the press of Cmd and the release goes to the other app, so on return every key
+  read as Cmd+key: Space and the arrows matched nothing (`keymap::chord` binds `ctrl+space`, not
+  `space`). The window now lets go of every modifier when it loses the front and when it gets it back
+  (`platform::release_modifiers`, on winit's `Focused`), and the editor's Option flag is cleared. On
+  return, a button, slider or switch left holding the focus gives it back to the scope that runs the
+  shortcuts; a field with a caret keeps it, since a person who went to copy a name is coming back to
+  paste it. (Built, uncompiled; not reproduced here.)
+- **E1 Stretch Line is grabbed from its line and strip.** A press on the line (its whole length, a
+  14 px grab either side of it) or in the strip it stretches moves the effect and never selects the
+  clip under it. It was a Bulge-only rule (`fx_inside`); it is now `FxFrame::contains` for every kind.
+- **E2 Zoom Blur and Lens Flare have a place on the picture.** Each has one point, `x` and `y`: a
+  ring and a grip at it, a press inside the ring (7% of the frame's short side) moves it. New
+  `FxFrame::Point`; the overlay hides the width and height grips for it (`fx-kind == 2`). The rule for
+  any effect from here: if it has a place, it has a grip, and its box is not a hole in the picture.
+- **M6 Effects that work inside a mask.** A picture effect can be told to work only inside one of
+  the clip's masks: in the effect's row, "Works inside" - Whole picture, or Mask 1, 2 ... This is the
+  document's own `Effect.mask`, which the file format already held and nothing drew. Picking a mask
+  makes it a mask that cuts nothing (mode None) if it was cutting, so the picture stays whole and the
+  mask only marks the place; the grips on the picture move it as always. Removing a mask unties its
+  effects (a tie to a mask that is gone is a fault the document refuses).
+  How it is drawn (`flatten::inside_masks`): the effect is on a second clip of the same footage, one
+  place above the first in the stack, cut to the mask, with no sound, no background and no cut-in, and
+  with the clip's other effects too; the first clip keeps the rest. Each lane now takes two places in
+  the stack, the second the one for what works inside a mask. Rules: a masked effect works on the
+  picture after the clip's other effects, whatever its place in the chain; where the clip has masks
+  that cut, the effect is inside those too. Known limits: across a transition the masked copy does not
+  take part (it shows at once at the cut); effect clips on the effects lane cannot be masked yet (that
+  wants the compositor to draw a treatment through a matte); no keyframing of the choice.
+- **B12 Bulge first frame.** Still the trace (patch 56). Nothing new found.
+
+## Patch 58
+
+- **S1. A component nothing uses is removed.** `StripEnd` in the media pane
+  (one end of a page strip) was left behind when the strip went; Slint warns
+  "Component is neither used nor exported" for every such component, and a
+  warning in the build output hides the line that matters. Dead components go
+  when what used them goes.
+- **B12. Bulge on the first frame of a clip - still open.** It is lost in
+  playback and in an export, never on a frame stopped on. Read so far and
+  cleared: the pass values (`passes_at`), the pipelined `submit`/`collect`,
+  the per-pass uniform writes, the pooled textures and the staging buffers.
+  What is left is a trace: with `LYNXCUT_TRACE=1` the monitor and the GPU say
+  per frame what the plan held (`[trace] t ...`) and what was drawn
+  (`[trace] gpu: ... drawn`). A first frame with a plan line and no `drawn`
+  line means the compositor dropped the pass; one with neither means the plan
+  had no effect on that frame. Preview and export must agree, so this stays
+  at the top of the list until it is found.
+
+## Patch 59
+
+- **S2. A new clip's id is a string in the selection.** The Scratch bake put
+  the clip it had just made into `selection` as the document's own id type;
+  the selection holds text. Fixed where it was found (`scratch.rs`). The rest
+  of the bake path was read against the signatures it calls - the recipe, the
+  bake, the export worker, the bin and the clip commands - and agrees.

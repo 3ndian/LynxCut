@@ -86,8 +86,8 @@ mod merge_words_tests;
 mod monitor;
 mod placing;
 mod project_files;
-mod scratch;
 mod publish;
+mod scratch;
 mod speech;
 #[cfg(test)]
 mod speed_curve_tests;
@@ -521,6 +521,9 @@ pub enum Gesture {
         edge: Edge,
         start: f32,
         duration: f32,
+        /// The other selected clips, trimmed at the same edge by the same
+        /// amount; empty for one clip.
+        with: Vec<String>,
         /// The pointer has left the dead zone around the press.
         started: bool,
     },
@@ -2557,6 +2560,48 @@ fn chain_colours(
                         picking: picking == Some((index, param.key.as_str())),
                     }
                 })
+        })
+        .collect()
+}
+
+/// The key the "Works inside" row hands back. It is not one of a package's
+/// knobs: it is the link's tie to one of the clip's masks, and no
+/// package declares it.
+const REGION: &str = "@region";
+
+/// For each link of a chain whose clip has masks, a row of segments to say
+/// where it works: the whole picture, or inside one of the masks. The
+/// value of a segment is the mask's place in the clip's list, -1 for the
+/// whole picture.
+fn region_choices(chain: &[&Effect], held: &[&model::Mask]) -> Vec<ChainChoiceData> {
+    if held.is_empty() {
+        return Vec::new();
+    }
+    let mut options: Vec<SharedString> = vec![t("effect.wholePicture").into()];
+    options.extend(
+        held.iter()
+            .enumerate()
+            .map(|(place, mask)| SharedString::from(masks::mask_label(mask, place))),
+    );
+    let values: Vec<f32> = std::iter::once(-1.0)
+        .chain((0..held.len()).map(|place| place as f32))
+        .collect();
+    chain
+        .iter()
+        .enumerate()
+        .map(|(entry, effect)| {
+            let current = effect
+                .mask
+                .and_then(|tie| held.iter().position(|mask| mask.id == tie))
+                .map_or(0, |place| place + 1);
+            ChainChoiceData {
+                entry: entry as i32,
+                key: REGION.into(),
+                label: t("effect.worksInside").into(),
+                options: ModelRc::new(VecModel::from(options.clone())),
+                values: ModelRc::new(VecModel::from(values.clone())),
+                current: current as i32,
+            }
         })
         .collect()
 }

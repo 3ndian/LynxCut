@@ -770,7 +770,10 @@ impl Studio {
             self.notify(&tf("studio.couldNotSave", &[&error]), true);
             return;
         }
-        log::info!("project: restoring {} from its recovery copy", self.project_name);
+        log::info!(
+            "project: restoring {} from its recovery copy",
+            self.project_name
+        );
         self.release_project();
         if let Err(error) = self.open_project_at(&path) {
             self.notify(&tf("studio.couldNotSave", &[&error]), true);
@@ -823,6 +826,8 @@ impl Studio {
     /// analysis, and a save still waiting when the next is asked for is
     /// replaced by it - see `host::spawn_save`.
     pub fn save(&mut self, announce: bool) {
+        // A save is a good moment to keep where the project stands.
+        self.remember_view();
         let Some(session) = self.session.as_mut() else {
             return;
         };

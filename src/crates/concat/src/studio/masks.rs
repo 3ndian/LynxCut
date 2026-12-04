@@ -346,6 +346,20 @@ impl Studio {
                         }
                     }
                 }
+                // An effect tied to a mask that is gone works over the whole
+                // picture again; a tie to nothing is a fault the document
+                // refuses.
+                let kept: Vec<_> = masks.iter().map(|mask| mask.id).collect();
+                for effect in clip
+                    .effects
+                    .iter_mut()
+                    .chain(clip.filters.iter_mut())
+                    .filter_map(Entry::known_mut)
+                {
+                    if effect.mask.is_some_and(|tie| !kept.contains(&tie)) {
+                        effect.mask = None;
+                    }
+                }
                 clip.masks = masks.into_iter().map(Entry::Known).chain(unread).collect();
             });
         }

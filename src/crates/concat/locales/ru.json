@@ -264,6 +264,8 @@
   "controls.hertz": "{0} Гц",
   "controls.kelvin": "{0} K",
   "controls.silent": "Тишина",
+  "effect.wholePicture": "Whole picture",
+  "effect.worksInside": "Works inside",
   "export.asTheTimeline": "Как на таймлайне",
   "export.bitrate": "Битрейт",
   "export.browse": "Обзор",

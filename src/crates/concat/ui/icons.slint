@@ -194,6 +194,8 @@ export enum Glyph {
     move,
     wand,
     sliders,
+    /// a house: back to the start screen
+    home,
 }
 
 component Stroked inherits Path {
@@ -527,6 +529,12 @@ export component Icon inherits Rectangle {
     if root.glyph == Glyph.sliders: Stroked {
         size: root.size; tint: root.tint; weight: root.weight;
         commands: "M21 4H14 M10 4H3 M21 12H12 M8 12H3 M21 20H16 M12 20H3 M14 2V6 M8 10V14 M16 18V22";
+    }
+
+    // lucide/house
+    if root.glyph == Glyph.home: Stroked {
+        size: root.size; tint: root.tint; weight: root.weight;
+        commands: "M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8 M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z";
     }
 
     // lucide/pipette

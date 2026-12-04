@@ -81,12 +81,25 @@ impl Studio {
         // edge, to trim it, does not.
         self.handles_shown = edge < 0;
         self.begin_echo();
-        if edge >= 0 && self.selection.len() <= 1 {
+        // An edge pulled with several clips selected pulls the same edge of
+        // each of them, by the same amount.
+        if edge >= 0 && self.selection.iter().any(|held| held == id) {
+            let with = self
+                .selection
+                .iter()
+                .filter(|held| held.as_str() != id)
+                .filter(|held| {
+                    self.clip(held)
+                        .is_some_and(|other| !self.lane_locked(other.lane))
+                })
+                .cloned()
+                .collect();
             self.gesture = Gesture::Trim {
                 clip: id.to_owned(),
                 edge: if edge == 0 { Edge::Start } else { Edge::End },
                 start: doc_view::start_s(&clip) as f32,
                 duration: doc_view::len_s(&clip) as f32,
+                with,
                 started: false,
             };
             return;
@@ -126,7 +139,9 @@ impl Studio {
     fn copies_of(&self, ids: &[ItemId]) -> Vec<(ItemId, ItemId)> {
         let Ok(outcome) = concat_doc::commands::run(
             &self.document,
-            &Command::DuplicateClips { items: ids.to_vec() },
+            &Command::DuplicateClips {
+                items: ids.to_vec(),
+            },
             concat_doc::Origin(0),
         ) else {
             return Vec::new();
@@ -158,7 +173,10 @@ impl Studio {
             .into_iter()
             .filter_map(|wanted| {
                 let copy = pairs.iter().find(|(id, _)| *id == wanted.item)?.1;
-                Some(ClipMove { item: copy, ..wanted })
+                Some(ClipMove {
+                    item: copy,
+                    ..wanted
+                })
             })
             .collect();
         Command::Batch {
@@ -267,7 +285,11 @@ impl Studio {
                 let command = if copy {
                     self.copy_command(moves, None)
                 } else {
-                    doc_view::sweep_strays(&self.document, Command::MoveClipsOverwrite { moves }, &ids)
+                    doc_view::sweep_strays(
+                        &self.document,
+                        Command::MoveClipsOverwrite { moves },
+                        &ids,
+                    )
                 };
                 // The echo shows where the clips will land by the
                 // document's own rule, or back where they started when it
@@ -279,6 +301,7 @@ impl Studio {
                 edge,
                 start,
                 duration,
+                with,
                 ..
             } => {
                 let (id, edge) = (clip.clone(), *edge);
@@ -299,17 +322,20 @@ impl Studio {
                     let at = self.snapped(start + duration + seconds, threshold, &id);
                     (TrimEdge::Tail, at - (start + duration))
                 };
-                let command = doc_view::sweep_strays(
-                    &self.document,
-                    Command::TrimClip {
-                        item,
-                        edge: trim_edge,
-                        delta: doc_view::dur(f64::from(delta)),
-                        // Magnetic: the lane closes behind the edge.
-                        ripple: self.prefs.magnetic,
-                    },
-                    &[item],
-                );
+                // Several clips pulled together: every one moves by what the
+                // one with the least room can, so the edges stay level.
+                let items: Vec<ItemId> = std::iter::once(item)
+                    .chain(
+                        with.iter()
+                            .filter_map(|other| doc_view::parse::<ItemId>(other)),
+                    )
+                    .collect();
+                let delta = if items.len() > 1 {
+                    self.shared_trim(&items, trim_edge, delta)
+                } else {
+                    delta
+                };
+                let command = self.trim_command(&items, trim_edge, delta);
                 self.preview_edit(&command);
                 let edge_time = if edge == Edge::Start {
                     start + delta
@@ -375,7 +401,12 @@ impl Studio {
             return;
         };
         match gesture {
-            Gesture::Move { origins, started, copy, .. } => {
+            Gesture::Move {
+                origins,
+                started,
+                copy,
+                ..
+            } => {
                 // Option held: the drop lays copies and leaves the clips
                 // grabbed where they were. The echo already holds the
                 // copies, under the ids the real command will give them.
@@ -436,12 +467,17 @@ impl Studio {
                     self.apply(Command::MoveClipsToNewTrack { moves, bottom });
                 } else if moved_any(&moves, |id| doc_view::item(self.committed(), id)) {
                     let ids: Vec<ItemId> = moves.iter().map(|wanted| wanted.item).collect();
-                    let command =
-                        doc_view::sweep_strays(&self.document, Command::MoveClipsOverwrite { moves }, &ids);
+                    let command = doc_view::sweep_strays(
+                        &self.document,
+                        Command::MoveClipsOverwrite { moves },
+                        &ids,
+                    );
                     self.apply(command);
                 }
             }
-            Gesture::Trim { clip, edge, .. } => {
+            Gesture::Trim {
+                clip, edge, with, ..
+            } => {
                 let Some(id) = doc_view::parse::<ItemId>(&clip) else {
                     return;
                 };
@@ -458,10 +494,16 @@ impl Studio {
                     Edge::End => after.len.dur() - before.len.dur(),
                 };
                 if delta != TickDur::ZERO {
-                    let command = doc_view::sweep_strays(
-                        &self.document,
-                        Command::TrimClip {
-                            item: id,
+                    let items: Vec<ItemId> = std::iter::once(id)
+                        .chain(
+                            with.iter()
+                                .filter_map(|other| doc_view::parse::<ItemId>(other)),
+                        )
+                        .collect();
+                    let trims: Vec<Command> = items
+                        .iter()
+                        .map(|item| Command::TrimClip {
+                            item: *item,
                             edge: match edge {
                                 Edge::Start => TrimEdge::Head,
                                 Edge::End => TrimEdge::Tail,
@@ -470,9 +512,14 @@ impl Studio {
                             // Magnetic: the lane closes behind the edge.
                             // https://github.com/jub0t/Concat/issues/106
                             ripple: self.prefs.magnetic,
-                        },
-                        &[id],
-                    );
+                        })
+                        .collect();
+                    let command = if let [only] = trims.as_slice() {
+                        only.clone()
+                    } else {
+                        Command::Batch { commands: trims }
+                    };
+                    let command = doc_view::sweep_strays(&self.document, command, &items);
                     self.apply(command);
                     // Trim follow: a magnetic head trim slides the clip back
                     // into the gap, and the playhead goes with its first

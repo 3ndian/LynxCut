@@ -3538,11 +3538,40 @@ pub fn preview_sources_of(
                     Some(drawn) => std::sync::Arc::new(drawn),
                     None => frame,
                 };
+                let passes = passes_at(chains, reveal_maps, timeline, layer.clip, time);
+                if concat_core::trace_frames() {
+                    let strengths: Vec<String> = passes
+                        .iter()
+                        .map(|pass| {
+                            format!(
+                                "{}[{}]",
+                                pass.package,
+                                pass.values
+                                    .iter()
+                                    .map(|(key, value)| format!("{key}={value:.1}"))
+                                    .collect::<Vec<_>>()
+                                    .join(" ")
+                            )
+                        })
+                        .collect();
+                    eprintln!(
+                        "[trace] t {:.4}s clip {:?} starts {:.4}s source {:.4}s {}x{} exact {} chain {} passes {}",
+                        time.as_f64(),
+                        layer.clip,
+                        layer.clip_start.as_f64(),
+                        layer.source_time.as_f64(),
+                        frame.width(),
+                        frame.height(),
+                        exact,
+                        chains.contains_key(&layer.clip),
+                        strengths.join(" + "),
+                    );
+                }
                 layers.push(filled(
                     layer,
                     frame,
                     tracks.get(&layer.clip).copied().unwrap_or(0),
-                    passes_at(chains, reveal_maps, timeline, layer.clip, time),
+                    passes,
                     geometry.get(&layer.clip),
                     shapes_at(shapes, layer, time, rate),
                     stabilized.get(&layer.clip),

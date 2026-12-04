@@ -510,7 +510,7 @@ impl Studio {
             start: doc_view::tick(at),
         });
         if let Some(id) = clip {
-            self.selection = vec![id];
+            self.selection = vec![id.to_string()];
         }
         self.notify(&tf("scratch.baked", &[&stem]), false);
     }

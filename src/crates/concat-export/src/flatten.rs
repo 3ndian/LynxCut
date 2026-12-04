@@ -21,7 +21,7 @@ use concat_core::animate::{Ease as AnimEase, Key as AnimKey, MaskTracks, RidingM
 use concat_core::mask::{MaskMode as EngineMode, MaskShape as EngineShape, ShapeMask, StackedMask};
 use concat_core::motion::{Cycle, Looping, Motion as EngineMotion, Move as EngineMove, Moving};
 use concat_doc::model::{
-    Animated, Background, Blend, Content, Ease, Effect, Entry, Item, ItemId, LaneId, Mask,
+    Animated, Background, Blend, Content, Ease, Effect, Entry, Item, ItemId, LaneId, Mask, MaskId,
     MaskMode, MaskShape, MaskSource, Media, MediaKind, Model, Motion, SequenceId, Take, TimeMap,
 };
 use concat_doc::time::{Tick, TickDur, TickLen};
@@ -71,6 +71,9 @@ pub fn clips_of(
         })
     });
     let mut out = Vec::new();
+    // The clips that draw an effect inside one of its item's masks: kept
+    // apart until every lane is done, because they go between the lanes.
+    let mut inside = Vec::new();
     for (index, lane_id) in lanes.iter().enumerate() {
         let Some(lane) = model.lanes.get(*lane_id) else {
             continue;
@@ -92,11 +95,102 @@ pub fn clips_of(
                 clip.hidden |= !lane.visible;
                 clip.muted |= lane.muted;
                 clip.backdrop = backdrop.filter(|_| clip.kind.is_visual());
+                inside.extend(inside_masks(item, &mut clip));
                 out.push(clip);
             }
         }
     }
+    // Each lane takes two places in the stack, its own and the one just
+    // above it, where what works inside a mask is drawn.
+    if !inside.is_empty() {
+        for clip in &mut out {
+            clip.track *= 2;
+        }
+        for clip in &mut inside {
+            clip.track = clip.track * 2 + 1;
+        }
+        out.extend(inside);
+    }
     out
+}
+
+/// The effects of `item` that work only inside one of its masks, drawn as
+/// clips of their own, and `clip` left with the rest.
+///
+/// A masked effect is the picture with the effect on, shown only where the
+/// mask says, over the same picture without it: so the clip that carries
+/// the effect is a second one of the same footage, one place higher in the
+/// stack, cut to the mask and with no sound, no background and no cut-in
+/// of its own - those are the first one's. It has the clip's other
+/// effects too, so inside the mask the picture is what the whole chain
+/// makes of it. One clip is made for each mask something works inside,
+/// in the order the chain first names them.
+///
+/// The effect works on the picture after the clip's other effects, whatever
+/// its place in the chain: a pixelate inside a mask and a grade over the
+/// whole picture give the same picture either way round.
+///
+/// Where the item has masks that cut, the second clip is cut by them as
+/// well: the effect works inside the mask and inside what is shown.
+fn inside_masks(item: &Item, clip: &mut ExportClip) -> Vec<ExportClip> {
+    let masks: Vec<&Mask> = item.masks.iter().filter_map(Entry::known).collect();
+    // The mask an effect is tied to, when the item still has it and it can
+    // be drawn; an effect tied to one that cannot be falls back to the
+    // whole picture.
+    let tied = |effect: &Effect| -> Option<MaskId> {
+        effect.mask.filter(|id| {
+            masks
+                .iter()
+                .any(|mask| mask.id == *id && riding(item, mask).is_some())
+        })
+    };
+    let chain: Vec<&Effect> = item.effects.iter().filter_map(Entry::known).collect();
+    let mut inside: Vec<MaskId> = Vec::new();
+    for effect in chain.iter().filter(|effect| effect.enabled) {
+        if let Some(id) = tied(effect)
+            && !inside.contains(&id)
+        {
+            inside.push(id);
+        }
+    }
+    if inside.is_empty() {
+        return Vec::new();
+    }
+    let link = |effect: &&Effect| link_of(effect, |at| share_of(item, at));
+    let whole = clip.clone();
+    clip.effects = chain
+        .iter()
+        .filter(|effect| tied(effect).is_none())
+        .map(link)
+        .collect();
+    inside
+        .into_iter()
+        .filter_map(|id| {
+            let region = masks.iter().find(|mask| mask.id == id)?;
+            let mut shape = riding(item, region)?;
+            let cutting: Vec<RidingMask> = masks
+                .iter()
+                .filter(|mask| mask.id != id && mask.mode != MaskMode::None)
+                .filter_map(|mask| riding(item, mask))
+                .collect();
+            shape.base.mode = if cutting.is_empty() {
+                EngineMode::Add
+            } else {
+                EngineMode::Intersect
+            };
+            let mut second = whole.clone();
+            second.effects = chain
+                .iter()
+                .filter(|effect| tied(effect).is_none_or(|tie| tie == id))
+                .map(link)
+                .collect();
+            second.masks = cutting.into_iter().chain([shape]).collect();
+            second.muted = true;
+            second.backdrop = None;
+            second.transition = None;
+            Some(second)
+        })
+        .collect()
 }
 
 /// Whether an item puts a picture of a file on the screen.

@@ -208,6 +208,7 @@ impl Studio {
                 self.ensure_stabilizers();
                 self.ensure_voices();
                 self.ensure_regions();
+                self.restore_view();
 
                 // Effects this build no longer has, named once as the project
                 // opens: their links stay in the clips, marked not installed.
@@ -336,6 +337,55 @@ impl Studio {
         self.request_preview();
     }
 
+    /// Keeps where the open project stands - the playhead and the
+    /// timeline's scroll and zoom - in the settings, under the project's
+    /// folder, so the next open of it lands here.
+    pub fn remember_view(&mut self) {
+        let Some(path) = self
+            .session
+            .as_ref()
+            .map(|session| session.path().to_owned())
+        else {
+            return;
+        };
+        let view = crate::prefs::ProjectView {
+            playhead: self.playhead,
+            scroll_left: self.lanes.scroll_left,
+            seconds_per_pixel: self.lanes.seconds_per_pixel,
+        };
+        if self.prefs.set_project_view(&path, view) {
+            self.prefs.save(&self.host.dirs);
+        }
+    }
+
+    /// Puts the playhead and the timeline's view where the project that has
+    /// just opened was left, when it is remembered.
+    fn restore_view(&mut self) {
+        let Some(path) = self
+            .session
+            .as_ref()
+            .map(|session| session.path().to_owned())
+        else {
+            return;
+        };
+        let Some(view) = self.prefs.project_views.get(&path).copied() else {
+            return;
+        };
+        if view.seconds_per_pixel.is_finite() && view.seconds_per_pixel > 0.0 {
+            self.lanes.seconds_per_pixel = view.seconds_per_pixel;
+        }
+        let end = self.duration().max(0.0);
+        let playhead = if view.playhead.is_finite() {
+            view.playhead.clamp(0.0, end)
+        } else {
+            0.0
+        };
+        self.seek(playhead);
+        if view.scroll_left.is_finite() && !self.lanes.centred {
+            self.lanes.scroll_left = view.scroll_left.max(0.0);
+        }
+    }
+
     /// Saves, then closes the session and returns to the launch screen.
     ///
     /// A save that fails returns its reason and stops short of the close:
@@ -389,6 +439,8 @@ impl Studio {
             ));
         }
         self.pause();
+        // Where the project was left, for its next open.
+        self.remember_view();
         // Saved before the workers are cancelled: a close that cannot be
         // written is not a close, and the jobs it would have stopped are
         // not ours to throw away.

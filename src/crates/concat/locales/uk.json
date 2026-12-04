@@ -264,6 +264,8 @@
   "controls.hertz": "{0} Гц",
   "controls.kelvin": "{0} K",
   "controls.silent": "Тиша",
+  "effect.wholePicture": "Whole picture",
+  "effect.worksInside": "Works inside",
   "export.asTheTimeline": "Як на часовій шкалі",
   "export.bitrate": "Бітрейт",
   "export.browse": "Огляд",
