@@ -606,6 +606,8 @@
   "settings.shuttlePitchHint": "बंद: J और L पिच वही रखकर 4× तक तेज़ या उल्टा चलाते हैं। चालू: टेप की तरह पिच गति के साथ बदलती है।",
   "settings.scrubAudio": "Sound while scrubbing",
   "settings.scrubAudioHint": "Dragging the playhead along the timeline plays the sound at the speed of your drag, forward or backward, with the pitch unchanged. Holding still is silent. Off by default; if it lags on your machine, turn it off.",
+  "settings.scrubGrain": "Scrub sound detail",
+  "settings.scrubGrainHint": "How finely the sound follows your drag. Shorter is finer and follows the hand closely; longer is smoother. 30 ms is the default.",
   "settings.sky": "आसमानी",
   "settings.stopJobsMany": "नया पता सर्वर को फिर से शुरू करता है, और इससे स्क्रिप्ट और ऐप के चल रहे {0} काम रुक जाते हैं। वे रद्द के रूप में खत्म होते हैं।",
   "settings.stopJobsOne": "नया पता सर्वर को फिर से शुरू करता है, और इससे किसी स्क्रिप्ट या ऐप का चल रहा काम रुक जाता है। वह रद्द के रूप में खत्म होता है।",

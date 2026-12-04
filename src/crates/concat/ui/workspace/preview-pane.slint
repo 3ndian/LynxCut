@@ -483,7 +483,8 @@ component MaskItem inherits Rectangle {
         width: root.width;
         height: root.height;
         viewbox-width: 1000;
-        viewbox-height: 1000;
+        // As tall as the frame is, in the same thousandths of its width.
+        viewbox-height: 1000 * root.height / Math.max(root.width, 1px);
         commands: root.item.mask-path;
         stroke: Theme.stage;
         stroke-width: 3px;
@@ -494,7 +495,8 @@ component MaskItem inherits Rectangle {
         width: root.width;
         height: root.height;
         viewbox-width: 1000;
-        viewbox-height: 1000;
+        // As tall as the frame is, in the same thousandths of its width.
+        viewbox-height: 1000 * root.height / Math.max(root.width, 1px);
         commands: root.item.mask-path;
         stroke: #ffffff;
         stroke-width: 1.25px;
@@ -579,6 +581,19 @@ component FxItem inherits Rectangle {
     callback dragged(x: float, y: float, snap: bool);
     callback released();
 
+    /// The number of the grip that is down, 0 for none: everything else thins
+    /// out to a ghost so the picture can be judged while it changes - the
+    /// grip in hand least, the line and arrow it works on a little less than
+    /// the other grips.
+    property <int> held;
+    /// How visible grip `number` is just now.
+    pure function seen(number: int) -> float {
+        return root.held == 0 ? 1.0 : (root.held == number ? 0.75 : 0.12);
+    }
+    /// The box, the ring and the arrow: the strength's arrow is the thing a
+    /// pull on the strength grip is changing, so it stays clearer then.
+    property <float> line-seen: root.held == 0 ? 1.0 : (root.held == 36 ? 0.6 : 0.3);
+
     background: transparent;
 
     if root.item.fx-open: Path {
@@ -587,10 +602,12 @@ component FxItem inherits Rectangle {
         width: root.width;
         height: root.height;
         viewbox-width: 1000;
-        viewbox-height: 1000;
+        // As tall as the frame is, in the same thousandths of its width.
+        viewbox-height: 1000 * root.height / Math.max(root.width, 1px);
         commands: root.item.fx-path;
         stroke: Theme.stage;
         stroke-width: 3px;
+        opacity: root.line-seen;
     }
     if root.item.fx-open: Path {
         x: 0;
@@ -598,10 +615,12 @@ component FxItem inherits Rectangle {
         width: root.width;
         height: root.height;
         viewbox-width: 1000;
-        viewbox-height: 1000;
+        // As tall as the frame is, in the same thousandths of its width.
+        viewbox-height: 1000 * root.height / Math.max(root.width, 1px);
         commands: root.item.fx-path;
         stroke: #ffffff;
         stroke-width: 1.25px;
+        opacity: root.line-seen;
     }
 
     for dot in root.item.fx-dots: Grip {
@@ -609,13 +628,65 @@ component FxItem inherits Rectangle {
         at-x: dot.x * root.width;
         at-y: dot.y * root.height;
         stage-w: root.width; stage-h: root.height;
+        opacity: root.seen(100 + dot.index);
         cursor: MouseCursor.pointer;
         background: transparent;
         border-width: 2px;
         border-color: Theme.accent;
-        pressed(x, y) => { root.grip-pressed(100 + dot.index, x, y); }
+        pressed(x, y) => { root.held = 100 + dot.index; root.grip-pressed(100 + dot.index, x, y); }
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
-        released => { root.released(); }
+        released => { root.held = 0; root.released(); }
+    }
+    // The box's other corners and side middles, as handy as the first.
+    if root.item.fx-open && root.item.fx-kind == 0 && root.item.fx-m0.index == 37: Grip {
+        at-x: root.item.fx-m0.x * root.width;
+        at-y: root.item.fx-m0.y * root.height;
+        stage-w: root.width; stage-h: root.height;
+        opacity: root.seen(37);
+        cursor: MouseCursor.ew-resize;
+        pressed(x, y) => { root.held = 37; root.grip-pressed(37, x, y); }
+        dragged(x, y, snap) => { root.dragged(x, y, snap); }
+        released => { root.held = 0; root.released(); }
+    }
+    if root.item.fx-open && root.item.fx-kind == 0 && root.item.fx-m1.index == 38: Grip {
+        at-x: root.item.fx-m1.x * root.width;
+        at-y: root.item.fx-m1.y * root.height;
+        stage-w: root.width; stage-h: root.height;
+        opacity: root.seen(38);
+        cursor: MouseCursor.ns-resize;
+        pressed(x, y) => { root.held = 38; root.grip-pressed(38, x, y); }
+        dragged(x, y, snap) => { root.dragged(x, y, snap); }
+        released => { root.held = 0; root.released(); }
+    }
+    if root.item.fx-open && root.item.fx-kind == 0 && root.item.fx-m2.index == 39: Grip {
+        at-x: root.item.fx-m2.x * root.width;
+        at-y: root.item.fx-m2.y * root.height;
+        stage-w: root.width; stage-h: root.height;
+        opacity: root.seen(39);
+        cursor: MouseCursor.nwse-resize;
+        pressed(x, y) => { root.held = 39; root.grip-pressed(39, x, y); }
+        dragged(x, y, snap) => { root.dragged(x, y, snap); }
+        released => { root.held = 0; root.released(); }
+    }
+    if root.item.fx-open && root.item.fx-kind == 0 && root.item.fx-m3.index == 40: Grip {
+        at-x: root.item.fx-m3.x * root.width;
+        at-y: root.item.fx-m3.y * root.height;
+        stage-w: root.width; stage-h: root.height;
+        opacity: root.seen(40);
+        cursor: MouseCursor.nesw-resize;
+        pressed(x, y) => { root.held = 40; root.grip-pressed(40, x, y); }
+        dragged(x, y, snap) => { root.dragged(x, y, snap); }
+        released => { root.held = 0; root.released(); }
+    }
+    if root.item.fx-open && root.item.fx-kind == 0 && root.item.fx-m4.index == 41: Grip {
+        at-x: root.item.fx-m4.x * root.width;
+        at-y: root.item.fx-m4.y * root.height;
+        stage-w: root.width; stage-h: root.height;
+        opacity: root.seen(41);
+        cursor: MouseCursor.nesw-resize;
+        pressed(x, y) => { root.held = 41; root.grip-pressed(41, x, y); }
+        dragged(x, y, snap) => { root.dragged(x, y, snap); }
+        released => { root.held = 0; root.released(); }
     }
     // Under the middle dot, so that where the two meet the dot wins and
     // the picture can still be moved.
@@ -624,70 +695,77 @@ component FxItem inherits Rectangle {
         at-x: root.item.fx-pux * root.width;
         at-y: root.item.fx-puy * root.height;
         stage-w: root.width; stage-h: root.height;
+        opacity: root.seen(36);
         cursor: MouseCursor.ns-resize;
-        pressed(x, y) => { root.grip-pressed(36, x, y); }
+        pressed(x, y) => { root.held = 36; root.grip-pressed(36, x, y); }
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
-        released => { root.released(); }
+        released => { root.held = 0; root.released(); }
     }
     if root.item.fx-open: Grip {
         turn: true;
         at-x: root.item.fx-cx * root.width;
         at-y: root.item.fx-cy * root.height;
         stage-w: root.width; stage-h: root.height;
+        opacity: root.seen(30);
         cursor: MouseCursor.move;
-        pressed(x, y) => { root.grip-pressed(30, x, y); }
+        pressed(x, y) => { root.held = 30; root.grip-pressed(30, x, y); }
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
-        released => { root.released(); }
+        released => { root.held = 0; root.released(); }
     }
     if root.item.fx-open: Grip {
         at-x: root.item.fx-wx * root.width;
         at-y: root.item.fx-wy * root.height;
         stage-w: root.width; stage-h: root.height;
+        opacity: root.seen(31);
         cursor: MouseCursor.ew-resize;
-        pressed(x, y) => { root.grip-pressed(31, x, y); }
+        pressed(x, y) => { root.held = 31; root.grip-pressed(31, x, y); }
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
-        released => { root.released(); }
+        released => { root.held = 0; root.released(); }
     }
     if root.item.fx-open: Grip {
         at-x: root.item.fx-hx * root.width;
         at-y: root.item.fx-hy * root.height;
         stage-w: root.width; stage-h: root.height;
+        opacity: root.seen(32);
         cursor: MouseCursor.ns-resize;
-        pressed(x, y) => { root.grip-pressed(32, x, y); }
+        pressed(x, y) => { root.held = 32; root.grip-pressed(32, x, y); }
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
-        released => { root.released(); }
+        released => { root.held = 0; root.released(); }
     }
     if root.item.fx-open && root.item.fx-kind == 0: Grip {
         at-x: root.item.fx-kx * root.width;
         at-y: root.item.fx-ky * root.height;
         stage-w: root.width; stage-h: root.height;
+        opacity: root.seen(33);
         cursor: MouseCursor.nwse-resize;
-        pressed(x, y) => { root.grip-pressed(33, x, y); }
+        pressed(x, y) => { root.held = 33; root.grip-pressed(33, x, y); }
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
-        released => { root.released(); }
+        released => { root.held = 0; root.released(); }
     }
     if root.item.fx-open && root.item.fx-kind == 0: Grip {
         turn: true;
         at-x: root.item.fx-rx * root.width;
         at-y: root.item.fx-ry * root.height;
         stage-w: root.width; stage-h: root.height;
+        opacity: root.seen(34);
         cursor: MouseCursor.grab;
-        pressed(x, y) => { root.grip-pressed(34, x, y); }
+        pressed(x, y) => { root.held = 34; root.grip-pressed(34, x, y); }
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
-        released => { root.released(); }
+        released => { root.held = 0; root.released(); }
     }
     if root.item.fx-open && root.item.fx-kind == 0: Grip {
         turn: true;
         at-x: root.item.fx-sx * root.width;
         at-y: root.item.fx-sy * root.height;
         stage-w: root.width; stage-h: root.height;
+        opacity: root.seen(35);
         cursor: MouseCursor.ew-resize;
         background: transparent;
         border-width: 2px;
         border-color: Theme.accent;
-        pressed(x, y) => { root.grip-pressed(35, x, y); }
+        pressed(x, y) => { root.held = 35; root.grip-pressed(35, x, y); }
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
-        released => { root.released(); }
+        released => { root.held = 0; root.released(); }
     }
 }
 

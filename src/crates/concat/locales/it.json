@@ -606,6 +606,8 @@
   "settings.shuttlePitchHint": "Disattivato: J e L riproducono più veloce o all’indietro mantenendo l’intonazione, fino a 4×. Attivato: l’intonazione segue la velocità, come su nastro.",
   "settings.scrubAudio": "Sound while scrubbing",
   "settings.scrubAudioHint": "Dragging the playhead along the timeline plays the sound at the speed of your drag, forward or backward, with the pitch unchanged. Holding still is silent. Off by default; if it lags on your machine, turn it off.",
+  "settings.scrubGrain": "Scrub sound detail",
+  "settings.scrubGrainHint": "How finely the sound follows your drag. Shorter is finer and follows the hand closely; longer is smoother. 30 ms is the default.",
   "settings.sky": "Sky",
   "settings.stopJobsMany": "Un nuovo indirizzo riavvia il server, e questo ferma i {0} lavori che script e app hanno in corso. Finiscono come annullati.",
   "settings.stopJobsOne": "Un nuovo indirizzo riavvia il server, e questo ferma il lavoro che uno script o un’app ha in corso. Finisce come annullato.",

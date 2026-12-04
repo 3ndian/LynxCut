@@ -408,6 +408,7 @@ export component App inherits Window {
     callback settings-playhead-stops-changed(on: bool);
     callback settings-shuttle-pitch-changed(on: bool);
     callback settings-scrub-audio-changed(on: bool);
+    callback settings-scrub-grain-chosen(index: int);
     callback settings-proxies-changed(on: bool);
     callback settings-remember-layout-changed(on: bool);
     callback settings-gpu-changed(on: bool);
@@ -1018,6 +1019,7 @@ export component App inherits Window {
         playhead-stops-changed(on) => { root.settings-playhead-stops-changed(on); }
         shuttle-pitch-changed(on) => { root.settings-shuttle-pitch-changed(on); }
         scrub-audio-changed(on) => { root.settings-scrub-audio-changed(on); }
+        scrub-grain-chosen(index) => { root.settings-scrub-grain-chosen(index); }
         proxies-changed(on) => { root.settings-proxies-changed(on); }
         remember-layout-changed(on) => { root.settings-remember-layout-changed(on); }
         gpu-changed(on) => { root.settings-gpu-changed(on); }

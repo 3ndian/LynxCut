@@ -469,6 +469,13 @@ pub fn chord(text: &str, shift: bool, alt: bool, control: bool, meta: bool) -> O
     if is_modifier(key) {
         return None;
     }
+    // A Mac types a symbol for Option plus a letter ("≈" for Option+X): the
+    // press meant the letter, on the layouts that make those symbols.
+    let key = if alt {
+        option_letter(key).unwrap_or(key)
+    } else {
+        key
+    };
     let name = if let Some(named) = named(key) {
         named
     } else if key == '+' {
@@ -496,6 +503,19 @@ pub fn chord(text: &str, shift: bool, alt: bool, control: bool, meta: bool) -> O
     }
     chord.push_str(&name);
     Some(chord)
+}
+
+/// The letter key a Mac's Option press types as `symbol`, on the US layout;
+/// `None` for anything else.
+fn option_letter(symbol: char) -> Option<char> {
+    const MAP: &str = "å a ∫ b ç c ∂ d ´ e ƒ f © g ˙ h ˆ i ∆ j ˚ k ¬ l µ m ˜ n ø o π p œ q ® r ß s † t ¨ u √ v ∑ w ≈ x ¥ y Ω z";
+    let mut parts = MAP.split(' ');
+    while let (Some(from), Some(to)) = (parts.next(), parts.next()) {
+        if from.chars().next() == Some(symbol) {
+            return to.chars().next();
+        }
+    }
+    None
 }
 
 /// Whether the character is a modifier holding out for the key it
@@ -884,6 +904,14 @@ mod tests {
         assert!(!reserved("w"));
         assert!(!reserved("ctrl+z"));
         assert!(!reserved("alt+m"));
+        assert_eq!(
+            chord("≈", false, true, false, false).as_deref(),
+            Some("alt+x")
+        );
+        assert_eq!(
+            chord("å", false, true, false, false).as_deref(),
+            Some("alt+a")
+        );
         if cfg!(not(target_os = "macos")) {
             assert!(reserved("f10"));
             assert!(reserved("alt+f"));

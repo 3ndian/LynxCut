@@ -606,6 +606,8 @@
   "settings.shuttlePitchHint": "Wyłączone: J i L odtwarzają szybciej lub wstecz z tą samą wysokością dźwięku, do 4×. Włączone: wysokość dźwięku zmienia się z prędkością, jak na taśmie.",
   "settings.scrubAudio": "Sound while scrubbing",
   "settings.scrubAudioHint": "Dragging the playhead along the timeline plays the sound at the speed of your drag, forward or backward, with the pitch unchanged. Holding still is silent. Off by default; if it lags on your machine, turn it off.",
+  "settings.scrubGrain": "Scrub sound detail",
+  "settings.scrubGrainHint": "How finely the sound follows your drag. Shorter is finer and follows the hand closely; longer is smoother. 30 ms is the default.",
   "settings.sky": "Błękit",
   "settings.stopJobsMany": "Nowy adres uruchamia serwer ponownie, a to zatrzymuje zadania uruchomione przez skrypty i aplikacje (liczba: {0}). Kończą się jako anulowane.",
   "settings.stopJobsOne": "Nowy adres uruchamia serwer ponownie, a to zatrzymuje zadanie uruchomione przez skrypt lub aplikację. Kończy się jako anulowane.",

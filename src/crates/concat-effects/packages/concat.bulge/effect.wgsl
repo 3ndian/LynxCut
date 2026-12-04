@@ -29,22 +29,27 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
     let r = length(e);
     let soft = max(params.softness / 100.0, 0.001);
     // The fade runs from where full strength ends (the grip's place: the
-    // middle at 100) out to a reach that grows with softness: the rim at
-    // low softness, three times past it at 100. So the slider's whole
-    // range is the grip's whole range.
+    // middle at 100) out to the rim. Up to half softness it is the plain
+    // rim-edged fade this effect always had; past half the reach grows
+    // beyond the rim, to three times past it at 100, so the slider's whole
+    // range is still the grip's whole range.
     let t = min(soft, 1.0);
     let inner = 1.0 - t;
-    let outer = max(1.0 + 2.0 * t * t, inner + 0.001);
+    let extra = max(t - 0.5, 0.0);
+    let outer = max(1.0 + 8.0 * extra * extra, inner + 0.001);
     let w = 1.0 - smoothstep(inner, outer, r);
     let edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
     let fade = smoothstep(0.0, 0.06, edge);
-    // A swell pulls each point from nearer the middle: 100 is five times
-    // the size at the centre and it keeps growing without turning inside
-    // out. A sink pushes points outwards.
+    // A swell pulls each point from nearer the middle. Up to 100 it is the
+    // plain straight pull the effect always had (100 is five times the size
+    // at the centre); past 100 it keeps growing without turning inside out.
+    // A sink pushes points outwards.
     let amount = w * fade;
     var scale = 1.0;
     if (params.strength >= 0.0) {
-        scale = 1.0 / (1.0 + params.strength / 100.0 * 4.0 * amount);
+        let base = 1.0 - min(params.strength, 100.0) / 100.0 * 0.8 * amount;
+        let over = max(params.strength - 100.0, 0.0) / 100.0;
+        scale = base / (1.0 + over * 4.0 * amount);
     } else {
         scale = 1.0 + (-params.strength) / 100.0 * 0.8 * amount;
     }

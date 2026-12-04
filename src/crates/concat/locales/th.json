@@ -606,6 +606,8 @@
   "settings.shuttlePitchHint": "ปิด: J และ L เล่นเร็วขึ้นหรือย้อนกลับโดยคงระดับเสียง สูงสุด 4× เปิด: ระดับเสียงเปลี่ยนตามความเร็วเหมือนเทป",
   "settings.scrubAudio": "Sound while scrubbing",
   "settings.scrubAudioHint": "Dragging the playhead along the timeline plays the sound at the speed of your drag, forward or backward, with the pitch unchanged. Holding still is silent. Off by default; if it lags on your machine, turn it off.",
+  "settings.scrubGrain": "Scrub sound detail",
+  "settings.scrubGrainHint": "How finely the sound follows your drag. Shorter is finer and follows the hand closely; longer is smoother. 30 ms is the default.",
   "settings.sky": "ฟ้า",
   "settings.stopJobsMany": "ที่อยู่ใหม่จะเริ่มเซิร์ฟเวอร์ใหม่ และนั่นจะหยุดงาน {0} งานที่สคริปต์และแอปกำลังทำอยู่ งานเหล่านั้นจะจบเป็นยกเลิก",
   "settings.stopJobsOne": "ที่อยู่ใหม่จะเริ่มเซิร์ฟเวอร์ใหม่ และนั่นจะหยุดงานที่สคริปต์หรือแอปกำลังทำอยู่ งานนั้นจะจบเป็นยกเลิก",

@@ -606,6 +606,8 @@
   "settings.shuttlePitchHint": "끄면 J와 L이 음높이를 유지한 채 최대 4배속이나 역재생을 합니다. 켜면 테이프처럼 속도에 따라 음높이가 변합니다.",
   "settings.scrubAudio": "Sound while scrubbing",
   "settings.scrubAudioHint": "Dragging the playhead along the timeline plays the sound at the speed of your drag, forward or backward, with the pitch unchanged. Holding still is silent. Off by default; if it lags on your machine, turn it off.",
+  "settings.scrubGrain": "Scrub sound detail",
+  "settings.scrubGrainHint": "How finely the sound follows your drag. Shorter is finer and follows the hand closely; longer is smoother. 30 ms is the default.",
   "settings.sky": "Sky",
   "settings.stopJobsMany": "새 주소는 서버를 다시 시작하고, 그러면 스크립트와 앱이 실행 중인 작업 {0}개가 중지됩니다. 작업은 취소됨으로 끝납니다.",
   "settings.stopJobsOne": "새 주소는 서버를 다시 시작하고, 그러면 스크립트나 앱이 실행 중인 작업이 중지됩니다. 작업은 취소됨으로 끝납니다.",

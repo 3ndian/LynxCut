@@ -606,6 +606,8 @@
   "settings.shuttlePitchHint": "כבוי: J ו-L מנגנים מהר יותר או לאחור תוך שמירה על הגובה, עד 4×. פועל: הגובה עוקב אחר המהירות כמו בקלטת.",
   "settings.scrubAudio": "Sound while scrubbing",
   "settings.scrubAudioHint": "Dragging the playhead along the timeline plays the sound at the speed of your drag, forward or backward, with the pitch unchanged. Holding still is silent. Off by default; if it lags on your machine, turn it off.",
+  "settings.scrubGrain": "Scrub sound detail",
+  "settings.scrubGrainHint": "How finely the sound follows your drag. Shorter is finer and follows the hand closely; longer is smoother. 30 ms is the default.",
   "settings.sky": "שמיים",
   "settings.stopJobsMany": "כתובת חדשה מפעילה מחדש את השרת, וזה עוצר את {0} המשימות שסקריפטים ואפליקציות מריצים. הן מסתיימות כמבוטלות.",
   "settings.stopJobsOne": "כתובת חדשה מפעילה מחדש את השרת, וזה עוצר את המשימה שסקריפט או אפליקציה מריצים. היא מסתיימת כמבוטלת.",

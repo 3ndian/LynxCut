@@ -606,6 +606,8 @@
   "settings.shuttlePitchHint": "بند: J اور L پچ برقرار رکھ کر 4× تک تیز یا الٹا چلاتے ہیں۔ آن: ٹیپ کی طرح پچ رفتار کے ساتھ بدلتی ہے۔",
   "settings.scrubAudio": "Sound while scrubbing",
   "settings.scrubAudioHint": "Dragging the playhead along the timeline plays the sound at the speed of your drag, forward or backward, with the pitch unchanged. Holding still is silent. Off by default; if it lags on your machine, turn it off.",
+  "settings.scrubGrain": "Scrub sound detail",
+  "settings.scrubGrainHint": "How finely the sound follows your drag. Shorter is finer and follows the hand closely; longer is smoother. 30 ms is the default.",
   "settings.sky": "آسمانی",
   "settings.stopJobsMany": "نیا پتا سرور کو دوبارہ شروع کرتا ہے، اور اس سے اسکرپٹس اور ایپس کے چلتے ہوئے {0} کام رک جاتے ہیں۔ وہ منسوخ کے طور پر ختم ہوتے ہیں۔",
   "settings.stopJobsOne": "نیا پتا سرور کو دوبارہ شروع کرتا ہے، اور اس سے کسی اسکرپٹ یا ایپ کا چلتا ہوا کام رک جاتا ہے۔ وہ منسوخ کے طور پر ختم ہوتا ہے۔",

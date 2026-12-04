@@ -318,6 +318,9 @@ pub struct Preferences {
     /// Dragging the playhead along the timeline makes sound, at the speed
     /// of the drag, and none while the drag holds still. Off by default.
     pub scrub_audio: bool,
+    /// How long the grains of the scrub's sound are, in milliseconds: one of
+    /// `SCRUB_GRAINS`. `None` is 30.
+    pub scrub_grain_ms: Option<u32>,
     /// Scrub copies: every video gets a small copy written in the
     /// background, every frame of it a keyframe, which a scrub reads so the
     /// picture keeps up with the hand, and playback at Half and Quarter
@@ -492,6 +495,11 @@ impl Preferences {
     /// Whether the timeline shows its VU meters; see `vu_meters`.
     pub fn meters_shown(&self) -> bool {
         self.vu_meters.unwrap_or(true)
+    }
+
+    /// The scrub sound's grain length in milliseconds.
+    pub fn scrub_grain(&self) -> u32 {
+        self.scrub_grain_ms.unwrap_or(30)
     }
 
     /// Whether videos get scrub copies; see `scrub_copies`.

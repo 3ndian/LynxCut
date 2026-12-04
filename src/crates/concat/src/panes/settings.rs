@@ -35,6 +35,9 @@ use crate::prefs;
 use crate::studio::Studio;
 use crate::ui::{ModelData, SettingsData, ShortcutData};
 
+/// The grain lengths the scrub sound can have, in milliseconds.
+pub const SCRUB_GRAINS: [u32; 5] = [10, 20, 30, 45, 60];
+
 /// Everything that can happen to the settings sheet.
 #[derive(Clone, Debug)]
 pub enum SettingsMsg {
@@ -66,6 +69,8 @@ pub enum SettingsMsg {
     ShuttlePitchChanged(bool),
     /// The switch for sound while dragging the playhead.
     ScrubAudioChanged(bool),
+    /// The scrub sound's grain length: an index into `SCRUB_GRAINS`.
+    ScrubGrainChosen(i32),
     /// The scrub copies switch: whether every video gets a small copy that
     /// a scrub reads; see `Preferences::scrub_copies`.
     ProxiesChanged(bool),
@@ -280,6 +285,8 @@ pub struct SettingsPane {
     pub shuttle_pitch: bool,
     /// The switch for sound while dragging the playhead.
     pub scrub_audio: bool,
+    /// The scrub grain length's place in `SCRUB_GRAINS`.
+    pub scrub_grain: i32,
     /// Index into `SourcePreference::ALL`: where model downloads look first.
     pub download_source: usize,
     /// The base URL of a custom download source.
@@ -333,6 +340,10 @@ impl SettingsPane {
                 self.playhead_stops = studio.prefs.playhead_stops_at_end;
                 self.shuttle_pitch = studio.prefs.shuttle_follows_speed;
                 self.scrub_audio = studio.prefs.scrub_audio;
+                self.scrub_grain = SCRUB_GRAINS
+                    .iter()
+                    .position(|ms| *ms == studio.prefs.scrub_grain())
+                    .unwrap_or(2) as i32;
                 // Not a choice: the app decodes on whatever hardware the
                 // platform has, and a file the hardware will not take opens
                 // in software (concat_media::hardware). Linux has no default
@@ -459,6 +470,15 @@ impl SettingsPane {
                 self.scrub_audio = on;
                 studio.prefs.scrub_audio = on;
                 studio.prefs.save(&studio.host.dirs);
+            }
+            SettingsMsg::ScrubGrainChosen(index) => {
+                let index = index.clamp(0, SCRUB_GRAINS.len() as i32 - 1);
+                let ms = SCRUB_GRAINS[index as usize];
+                log::info!("settings: Scrub sound grain {ms} ms");
+                self.scrub_grain = index;
+                studio.prefs.scrub_grain_ms = Some(ms);
+                studio.prefs.save(&studio.host.dirs);
+                studio.host.playback.set_scrub_grain(ms);
             }
             SettingsMsg::ProxiesChanged(on) => {
                 log::info!("settings: Scrub copies {}", on_off(on));
@@ -1241,6 +1261,7 @@ impl SettingsPane {
             playhead_stops: self.playhead_stops,
             shuttle_pitch: self.shuttle_pitch,
             scrub_audio: self.scrub_audio,
+            scrub_grain: self.scrub_grain,
             proxies: studio.prefs.scrub_copies(),
             remember_layout: studio.prefs.remembers_layout(),
             layout_switchable: !crate::platform::phone(),

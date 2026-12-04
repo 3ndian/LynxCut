@@ -606,6 +606,8 @@
   "settings.shuttlePitchHint": "خاموش: J و L با حفظ زیر و بمی تا ۴× سریع‌تر یا برعکس پخش می‌کنند. روشن: زیر و بمی مثل نوار با سرعت تغییر می‌کند.",
   "settings.scrubAudio": "Sound while scrubbing",
   "settings.scrubAudioHint": "Dragging the playhead along the timeline plays the sound at the speed of your drag, forward or backward, with the pitch unchanged. Holding still is silent. Off by default; if it lags on your machine, turn it off.",
+  "settings.scrubGrain": "Scrub sound detail",
+  "settings.scrubGrainHint": "How finely the sound follows your drag. Shorter is finer and follows the hand closely; longer is smoother. 30 ms is the default.",
   "settings.sky": "آسمان",
   "settings.stopJobsMany": "نشانی تازه سرور را دوباره راه می‌اندازد، و این {0} کاری را که اسکریپت‌ها و برنامه‌ها در حال اجرا دارند متوقف می‌کند. آن‌ها لغوشده پایان می‌یابند.",
   "settings.stopJobsOne": "نشانی تازه سرور را دوباره راه می‌اندازد، و این کاری را که یک اسکریپت یا برنامه در حال اجرا دارد متوقف می‌کند. آن کار لغوشده پایان می‌یابد.",

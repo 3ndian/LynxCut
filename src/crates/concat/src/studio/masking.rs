@@ -276,12 +276,12 @@ impl MaskFrame {
     }
 
     /// A point of the frame as the overlay's path takes it: a thousandth
-    /// of the frame's width across and of its height down.
+    /// of the frame's width across and down alike, so a turn stays a turn.
     fn path_point(&self, at: (f64, f64)) -> String {
         format!(
             "{:.2} {:.2}",
             at.0 / self.frame.0 * 1000.0,
-            at.1 / self.frame.1 * 1000.0
+            at.1 / self.frame.0 * 1000.0
         )
     }
 

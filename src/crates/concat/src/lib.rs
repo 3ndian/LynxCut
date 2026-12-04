@@ -1387,6 +1387,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                                       id: SharedString,
                                       additive: bool,
                                       edge: i32| {
+        // The lanes add 100 to the edge when Option was down at the press.
+        let (alt, edge) = if edge >= 50 { (true, edge - 100) } else { (false, edge) };
+        state.set_alt_held(alt);
         state.clip_pressed(id.as_str(), additive, edge);
     }));
     editor.on_clip_split(on_lanes!(|state, id: SharedString, seconds: f32| {
@@ -2495,6 +2498,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     }));
     app.on_settings_scrub_audio_changed(on_window!(|state, on: bool| {
         state.handle(Msg::Settings(SettingsMsg::ScrubAudioChanged(on)));
+    }));
+    app.on_settings_scrub_grain_chosen(on_window!(|state, index: i32| {
+        state.handle(Msg::Settings(SettingsMsg::ScrubGrainChosen(index)));
     }));
     app.on_settings_proxies_changed(on_window!(|state, on: bool| {
         state.handle(Msg::Settings(SettingsMsg::ProxiesChanged(on)));

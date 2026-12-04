@@ -606,6 +606,8 @@
   "settings.shuttlePitchHint": "Mati: J dan L memutar lebih cepat atau mundur dengan nada tetap, hingga 4×. Hidup: nada mengikuti kecepatan, seperti pada pita.",
   "settings.scrubAudio": "Sound while scrubbing",
   "settings.scrubAudioHint": "Dragging the playhead along the timeline plays the sound at the speed of your drag, forward or backward, with the pitch unchanged. Holding still is silent. Off by default; if it lags on your machine, turn it off.",
+  "settings.scrubGrain": "Scrub sound detail",
+  "settings.scrubGrainHint": "How finely the sound follows your drag. Shorter is finer and follows the hand closely; longer is smoother. 30 ms is the default.",
   "settings.sky": "Biru langit",
   "settings.stopJobsMany": "Alamat baru memulai ulang server, dan itu menghentikan {0} tugas yang sedang dijalankan skrip dan aplikasi. Tugas itu berakhir sebagai dibatalkan.",
   "settings.stopJobsOne": "Alamat baru memulai ulang server, dan itu menghentikan tugas yang sedang dijalankan sebuah skrip atau aplikasi. Tugas itu berakhir sebagai dibatalkan.",

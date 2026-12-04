@@ -606,6 +606,8 @@
   "settings.shuttlePitchHint": "Söndürülü: J və L tonu saxlayaraq 4×-ə qədər sürətli və ya geri oxudur. Qoşulu: ton lent kimi hər sürətdə sürətlə dəyişir.",
   "settings.scrubAudio": "Sound while scrubbing",
   "settings.scrubAudioHint": "Dragging the playhead along the timeline plays the sound at the speed of your drag, forward or backward, with the pitch unchanged. Holding still is silent. Off by default; if it lags on your machine, turn it off.",
+  "settings.scrubGrain": "Scrub sound detail",
+  "settings.scrubGrainHint": "How finely the sound follows your drag. Shorter is finer and follows the hand closely; longer is smoother. 30 ms is the default.",
   "settings.sky": "Səma",
   "settings.stopJobsMany": "Yeni ünvan serveri yenidən başladır və bu, skriptlərin və tətbiqlərin işlətdiyi {0} işi dayandırır. Onlar ləğv edilmiş kimi bitir.",
   "settings.stopJobsOne": "Yeni ünvan serveri yenidən başladır və bu, skriptin və ya tətbiqin işlətdiyi işi dayandırır. O, ləğv edilmiş kimi bitir.",

@@ -775,6 +775,14 @@ export struct StageItemData {
     fx-sx: float,
     fx-sy: float,
     fx-dots: [FxDotData],
+    /// The box's other grips, one each (not a list: a list is rebuilt on
+    /// every change, which would drop a grip held mid-drag): `index` is the
+    /// overlay's grip number.
+    fx-m0: FxDotData,
+    fx-m1: FxDotData,
+    fx-m2: FxDotData,
+    fx-m3: FxDotData,
+    fx-m4: FxDotData,
 }
 
 /// One snap guide across the stage while a picture is dragged: the line the

@@ -606,6 +606,8 @@
   "settings.shuttlePitchHint": "オフ：JとLはピッチを保ったまま最大4倍速や逆再生で再生します。オン：テープのように速度に合わせてピッチが変わります。",
   "settings.scrubAudio": "Sound while scrubbing",
   "settings.scrubAudioHint": "Dragging the playhead along the timeline plays the sound at the speed of your drag, forward or backward, with the pitch unchanged. Holding still is silent. Off by default; if it lags on your machine, turn it off.",
+  "settings.scrubGrain": "Scrub sound detail",
+  "settings.scrubGrainHint": "How finely the sound follows your drag. Shorter is finer and follows the hand closely; longer is smoother. 30 ms is the default.",
   "settings.sky": "空",
   "settings.stopJobsMany": "新しいアドレスはサーバーを再起動し、スクリプトやアプリが実行中の {0} 件のジョブを停止します。ジョブはキャンセルとして終わります。",
   "settings.stopJobsOne": "新しいアドレスはサーバーを再起動し、スクリプトやアプリが実行中のジョブを停止します。ジョブはキャンセルとして終わります。",

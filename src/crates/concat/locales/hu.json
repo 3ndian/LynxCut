@@ -606,6 +606,8 @@
   "settings.shuttlePitchHint": "Ki: a J és az L gyorsabban vagy visszafelé játszik azonos hangmagassággal, 4×-ig. Be: a hangmagasság a sebességgel változik, mint a magnón.",
   "settings.scrubAudio": "Sound while scrubbing",
   "settings.scrubAudioHint": "Dragging the playhead along the timeline plays the sound at the speed of your drag, forward or backward, with the pitch unchanged. Holding still is silent. Off by default; if it lags on your machine, turn it off.",
+  "settings.scrubGrain": "Scrub sound detail",
+  "settings.scrubGrainHint": "How finely the sound follows your drag. Shorter is finer and follows the hand closely; longer is smoother. 30 ms is the default.",
   "settings.sky": "Égkék",
   "settings.stopJobsMany": "Az új cím újraindítja a szervert, és ez leállítja a szkriptek és alkalmazások által futtatott {0} feladatot. Megszakítottként érnek véget.",
   "settings.stopJobsOne": "Az új cím újraindítja a szervert, és ez leállítja a szkript vagy alkalmazás által futtatott feladatot. Megszakítottként ér véget.",

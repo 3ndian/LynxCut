@@ -378,6 +378,7 @@ impl Studio {
             self.scrub_clock = None;
             return;
         }
+        self.host.playback.set_scrub_grain(self.prefs.scrub_grain());
         let now = std::time::Instant::now();
         let raw = match self.scrub_clock.replace((now, 0.0)) {
             Some((last, _)) => {
@@ -500,14 +501,14 @@ impl Studio {
         self.hover.unwrap_or_else(|| self.shown_time())
     }
 
-    /// The instant of the frame the playhead is showing: the one that ends
-    /// at it, as in Resolve, so a cut at the playhead leaves the frame in
-    /// view on the near side of the cut. A playhead on a frame boundary
-    /// shows the frame before it; one inside a frame shows that frame; at
-    /// the very start there is nothing before it, so the first frame.
+    /// The instant of the frame the playhead is showing: the one that
+    /// starts at it, so a playhead on the first frame of a scene shows that
+    /// scene, and with nothing in front of it the monitor is empty - after a
+    /// split and a delete of the right side, the left clip is not on screen.
+    /// A playhead inside a frame shows that frame.
     pub fn shown_time(&self) -> f32 {
         let rate = f64::from(self.frame_rate().max(1.0));
-        let frame = ((f64::from(self.playhead) * rate - 1e-6).ceil() - 1.0).max(0.0);
+        let frame = (f64::from(self.playhead) * rate + 1e-6).floor().max(0.0);
         (frame / rate) as f32
     }
 

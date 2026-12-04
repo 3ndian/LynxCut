@@ -524,7 +524,11 @@ enum Msg {
     /// stops goes quiet; with `hold`, it goes on until [`Msg::ScrubEnd`] and
     /// a rate of nothing repeats the stretch under the head, the way a
     /// held frame goes on sounding.
-    Scrub { at: f64, rate: f64, hold: bool },
+    Scrub {
+        at: f64,
+        rate: f64,
+        hold: bool,
+    },
     ScrubEnd,
 }
 
@@ -560,6 +564,8 @@ struct Shared {
     /// Whether a rate other than 1 keeps the pitch (grains, see
     /// [`crate::grain`]) or lets it follow the speed, as tape does.
     keep_pitch: AtomicBool,
+    /// The length of a scrub's grains, in milliseconds.
+    scrub_grain_ms: AtomicU32,
 }
 
 /// The fastest a pitch-kept sound is still played at; past it the picture
@@ -594,6 +600,7 @@ impl Shared {
             peak_right: AtomicU32::new(0),
             rate: AtomicU64::new(1.0f64.to_bits()),
             keep_pitch: AtomicBool::new(true),
+            scrub_grain_ms: AtomicU32::new(30),
         }
     }
 
@@ -971,6 +978,14 @@ impl Playback {
             rate,
             hold,
         });
+    }
+
+    /// How long the grains of a scrub's sound are, in milliseconds: shorter
+    /// follows the hand more finely, longer is smoother. Held to 10-120.
+    pub fn set_scrub_grain(&self, milliseconds: u32) {
+        self.shared
+            .scrub_grain_ms
+            .store(milliseconds.clamp(10, 120), Ordering::Relaxed);
     }
 
     /// The drag is over: whatever a held scrub is sounding stops.
@@ -1758,10 +1773,10 @@ fn mix_at(clips: &[ActiveClip], position: f64) -> (f32, f32) {
         let index = read.floor() as i64 + clip.lead;
         let fraction = (read - read.floor()) as f32;
         let pcm = &clip.pcm;
-        left += gain
-            * (pcm.sample(index, 0) * (1.0 - fraction) + pcm.sample(index + 1, 0) * fraction);
-        right += gain
-            * (pcm.sample(index, 1) * (1.0 - fraction) + pcm.sample(index + 1, 1) * fraction);
+        left +=
+            gain * (pcm.sample(index, 0) * (1.0 - fraction) + pcm.sample(index + 1, 0) * fraction);
+        right +=
+            gain * (pcm.sample(index, 1) * (1.0 - fraction) + pcm.sample(index + 1, 1) * fraction);
     }
     (left, right)
 }
@@ -1799,6 +1814,10 @@ where
     // whether the last buffer used it, so it starts fresh when it begins.
     let mut grains = crate::grain::GrainPlayer::new(crate::grain::GRAIN_SECONDS);
     let mut was_grained = false;
+    // The scrub's own grains, shorter than the shuttle's so a drag sounds
+    // finely, and the length they were made with (see `set_scrub_grain`).
+    let mut scrub_grain_ms = shared.scrub_grain_ms.load(Ordering::Relaxed);
+    let mut scrub_grains = crate::grain::GrainPlayer::new(f64::from(scrub_grain_ms) / 1000.0);
     // A scrub of the playhead while stopped: how fast, how many frames of
     // sound it has left, and whether it is held (see `Msg::Scrub`).
     let mut scrub_rate = 0.0f64;
@@ -1821,6 +1840,7 @@ where
                                 position = at;
                                 playing = true;
                                 grains.reset();
+                                scrub_grains.reset();
                             }
                             Msg::Pause => playing = false,
                             Msg::Seek(at) => {
@@ -1830,11 +1850,13 @@ where
                                 // must run on through them.
                                 if scrub_left <= 0 {
                                     grains.reset();
+                                    scrub_grains.reset();
                                 }
                             }
                             Msg::Scrub { at, rate, hold } => {
                                 if scrub_left <= 0 {
                                     grains.reset();
+                                    scrub_grains.reset();
                                     position = at;
                                 } else if (position - at).abs() > 0.1 {
                                     // Still sounding: keep the stream of
@@ -1850,7 +1872,9 @@ where
                                     (SCRUB_TAIL / step) as i64
                                 };
                             }
-                            Msg::ScrubEnd => scrub_left = scrub_left.min((SCRUB_FADE / step) as i64),
+                            Msg::ScrubEnd => {
+                                scrub_left = scrub_left.min((SCRUB_FADE / step) as i64)
+                            }
                         }
                     }
                 }
@@ -1876,12 +1900,17 @@ where
                     // its last few milliseconds so it never ends on a click.
                     let fade = (SCRUB_FADE / step).max(1.0);
                     let grained = true;
+                    let wanted = shared.scrub_grain_ms.load(Ordering::Relaxed);
+                    if wanted != scrub_grain_ms {
+                        scrub_grain_ms = wanted;
+                        scrub_grains = crate::grain::GrainPlayer::new(f64::from(wanted) / 1000.0);
+                    }
                     for frame in data.chunks_mut(channels) {
                         let envelope = (scrub_left as f64 / fade).clamp(0.0, 1.0) as f32;
                         let (left, right) = if scrub_left <= 0 {
                             (0.0, 0.0)
                         } else if grained {
-                            grains.frame(position, step, scrub_rate, |at| mix_at(&clips, at))
+                            scrub_grains.frame(position, step, scrub_rate, |at| mix_at(&clips, at))
                         } else {
                             (0.0, 0.0)
                         };
@@ -1909,7 +1938,8 @@ where
                 // grains (pitch kept at another rate) or read straight
                 // through, faster or slower and so higher or lower.
                 let rate = shared.rate();
-                let grained = shared.keep_pitch.load(Ordering::Relaxed) && (rate - 1.0).abs() > 1e-9;
+                let grained =
+                    shared.keep_pitch.load(Ordering::Relaxed) && (rate - 1.0).abs() > 1e-9;
                 if grained && !was_grained {
                     grains.reset();
                 }

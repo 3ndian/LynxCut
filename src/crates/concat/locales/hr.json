@@ -606,6 +606,8 @@
   "settings.shuttlePitchHint": "Isključeno: J i L sviraju brže ili unatrag uz istu visinu tona, do 4×. Uključeno: visina tona prati brzinu, kao na vrpci.",
   "settings.scrubAudio": "Sound while scrubbing",
   "settings.scrubAudioHint": "Dragging the playhead along the timeline plays the sound at the speed of your drag, forward or backward, with the pitch unchanged. Holding still is silent. Off by default; if it lags on your machine, turn it off.",
+  "settings.scrubGrain": "Scrub sound detail",
+  "settings.scrubGrainHint": "How finely the sound follows your drag. Shorter is finer and follows the hand closely; longer is smoother. 30 ms is the default.",
   "settings.sky": "Nebo",
   "settings.stopJobsMany": "Nova adresa ponovno pokreće poslužitelj, a to zaustavlja poslove koje skripte i aplikacije izvode ({0}). Završavaju kao otkazani.",
   "settings.stopJobsOne": "Nova adresa ponovno pokreće poslužitelj, a to zaustavlja posao koji izvodi skripta ili aplikacija. Završava kao otkazan.",

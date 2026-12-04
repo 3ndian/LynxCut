@@ -668,8 +668,11 @@ component Clip inherits Rectangle {
                     return;
                 }
                 self.held = false;
+                // Option is read off the press itself (+100 on the edge): the
+                // window's key events do not always report a lone Option.
                 root.pressed(event.modifiers.shift || event.modifiers.control
-                    || event.modifiers.meta, root.edge-at);
+                    || event.modifiers.meta,
+                    root.edge-at + (event.modifiers.alt ? 100 : 0));
             } else if (event.kind == PointerEventKind.up
                 || event.kind == PointerEventKind.cancel) {
                 hold.running = false;
@@ -2391,11 +2394,10 @@ export component Lanes inherits Rectangle {
 
             // The frame in view: a short bar on the ruler's bottom edge,
             // one frame wide at the zoom (never thinner than a few pixels),
-            // on the near side of the playhead, where that frame is. At the
-            // start there is none before it, so it sits after.
+            // in front of the playhead, where the frame in view is.
             Rectangle {
                 property <length> frame-w: Math.max(3px, root.px-per-second / Math.max(1, root.frame-rate));
-                x: root.playhead <= 0 ? 1px : -self.frame-w;
+                x: 1px;
                 y: root.ruler-height - 3px;
                 width: self.frame-w;
                 height: 3px;

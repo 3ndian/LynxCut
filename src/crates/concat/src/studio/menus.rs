@@ -946,7 +946,10 @@ impl Studio {
                     isize::try_from(row).unwrap_or(0) - isize::try_from(first_row).unwrap_or(0);
                 (doc_view::end(&anchor), shift)
             }
-            None => (doc_view::tick(f64::from(self.playhead)), 0),
+            None => {
+                let base = doc_view::tick(f64::from(self.playhead));
+                (base, self.free_shift(&held, base, lanes.len()))
+            }
         };
         let plan = paste_plan(&held, base, shift, lanes.len(), &|row| {
             lanes.get(row).is_some_and(|lane| self.lane_locked(*lane))
@@ -971,6 +974,38 @@ impl Studio {
         if !created.is_empty() {
             self.selection = created;
         }
+    }
+
+    /// How many rows up from where they were copied the held clips must go
+    /// to land on free space at `base`: none when the spot is free where
+    /// they were copied, else the fewest rows up that leave every clip a
+    /// free, unlocked row - the row above whatever fills the playhead. With
+    /// no such row it is none, and each copy takes the nearest fit on its
+    /// own row as before. Rows count from the bottom.
+    fn free_shift(&self, held: &[Held], base: Tick, rows: usize) -> isize {
+        let lanes = doc_view::lanes(self.doc());
+        let Some(origin) = held.iter().map(|held| held.clip.start).min() else {
+            return 0;
+        };
+        let top = held.iter().map(|held| held.row).max().unwrap_or(0);
+        for shift in 0..rows.saturating_sub(top) {
+            let fits = held.iter().all(|held| {
+                let Some(lane) = lanes.get(held.row + shift) else {
+                    return false;
+                };
+                if self.lane_locked(*lane) {
+                    return false;
+                }
+                let start = base + (held.clip.start - origin);
+                let end = start + held.clip.len;
+                doc_view::on_lane(self.doc(), *lane)
+                    .all(|(_, other)| doc_view::end(other) <= start || other.start >= end)
+            });
+            if fits {
+                return isize::try_from(shift).unwrap_or(0);
+            }
+        }
+        0
     }
 
     /// The held clip as this project knows it: cut from this project's

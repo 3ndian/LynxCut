@@ -132,6 +132,11 @@ impl BulgeGrip {
             4 => BulgeGrip::Rotate,
             5 => BulgeGrip::Soft,
             6 => BulgeGrip::Pull,
+            // The other sides' middles and the other three corners: the
+            // same drags as the first of each, from the other side.
+            7 => BulgeGrip::Width,
+            8 => BulgeGrip::Height,
+            9..=11 => BulgeGrip::Corner,
             _ => return None,
         })
     }
@@ -210,7 +215,7 @@ impl BulgeFrame {
         format!(
             "{:.2} {:.2}",
             at.0 / self.size.0 * 1000.0,
-            at.1 / self.size.1 * 1000.0
+            at.1 / self.size.0 * 1000.0
         )
     }
 
@@ -229,6 +234,20 @@ impl BulgeFrame {
             self.point((hx, hy)),
             self.point((0.0, -hy - arm)),
             self.point((-hx * inner, 0.0)),
+        ]
+    }
+
+    /// The box's other grips - the left and top middles, then the other
+    /// three corners - each with its overlay number, in frame pixels.
+    pub fn extras(&self) -> [(i32, (f64, f64)); 5] {
+        let (hx, hy) = self.half();
+        let first = BulgeGrip::FIRST;
+        [
+            (first + 7, self.point((-hx, 0.0))),
+            (first + 8, self.point((0.0, -hy))),
+            (first + 9, self.point((-hx, -hy))),
+            (first + 10, self.point((hx, -hy))),
+            (first + 11, self.point((-hx, hy))),
         ]
     }
 
@@ -254,8 +273,9 @@ impl BulgeFrame {
         ((at.0 / self.size.0) as f32, (at.1 / self.size.1) as f32)
     }
 
-    /// The box and the ring where full strength ends, as path commands on a
-    /// thousand-unit box over the frame.
+    /// The box and the ring where full strength ends, as path commands in
+    /// thousandths of the frame's width, down as well as across, so a turn
+    /// stays a turn; the overlay's viewbox is as tall as the frame is.
     pub fn outline(&self) -> String {
         let (hx, hy) = self.half();
         let corners = [(-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy)];
@@ -493,7 +513,7 @@ impl StretchFrame {
     /// The line across the picture and the strip it is stretched over, as
     /// path commands on a thousand-unit box over the frame.
     pub fn outline(&self) -> String {
-        let path = |p: (f64, f64)| format!("{:.2} {:.2}", p.0 / self.size.0 * 1000.0, p.1 / self.size.1 * 1000.0);
+        let path = |p: (f64, f64)| format!("{:.2} {:.2}", p.0 / self.size.0 * 1000.0, p.1 / self.size.0 * 1000.0);
         let across = self.stretch.position / 100.0;
         let (sign, reach) = self.push();
         let from = (self.stretch.band_position / 100.0 - self.half_band()).max(0.0);
@@ -743,6 +763,22 @@ impl Studio {
             (item.fx_kx, item.fx_ky) = grips[3];
             (item.fx_rx, item.fx_ry) = grips[4];
             (item.fx_sx, item.fx_sy) = grips[5];
+            if let FxFrame::Bulge(bulge) = &frame {
+                let at = |n: usize| {
+                    let (number, at) = bulge.extras()[n];
+                    let (x, y) = frame.fraction(at);
+                    FxDotData {
+                        x,
+                        y,
+                        index: number,
+                    }
+                };
+                item.fx_m0 = at(0);
+                item.fx_m1 = at(1);
+                item.fx_m2 = at(2);
+                item.fx_m3 = at(3);
+                item.fx_m4 = at(4);
+            }
         }
         let dots: Vec<FxDotData> = all
             .iter()
@@ -781,6 +817,9 @@ impl Studio {
         let frame = self.fx_frame(clip, effect);
         let effect = effect.id.to_string();
         let (width, height) = self.output_size();
+        // Handling an effect shows its sliders: the inspector goes to the
+        // Effects tab.
+        self.inspector_jump = (self.inspector_jump.0 + 1, "Effects", "");
         self.fx_focus = Some(effect.clone());
         self.fx_hidden = None;
         self.flush_commit();

@@ -606,6 +606,8 @@
   "settings.shuttlePitchHint": "Off, J and L play faster or backward with the pitch kept, up to 4×. On, the pitch follows the speed at every speed, as on tape.",
   "settings.scrubAudio": "Sound while scrubbing",
   "settings.scrubAudioHint": "Dragging the playhead along the timeline plays the sound at the speed of your drag, forward or backward, with the pitch unchanged. Holding still is silent. Off by default; if it lags on your machine, turn it off.",
+  "settings.scrubGrain": "Scrub sound detail",
+  "settings.scrubGrainHint": "How finely the sound follows your drag. Shorter is finer and follows the hand closely; longer is smoother. 30 ms is the default.",
   "settings.sky": "Sky",
   "settings.stopJobsMany": "A new address restarts the server, and that stops the {0} jobs scripts and apps have running. They end as cancelled.",
   "settings.stopJobsOne": "A new address restarts the server, and that stops the job a script or app has running. It ends as cancelled.",

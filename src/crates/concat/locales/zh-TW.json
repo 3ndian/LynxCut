@@ -606,6 +606,8 @@
   "settings.shuttlePitchHint": "關閉：J 和 L 以保持音高的方式加速（最高 4×）或倒放。開啟：音高像錄音帶一樣隨速度變化。",
   "settings.scrubAudio": "Sound while scrubbing",
   "settings.scrubAudioHint": "Dragging the playhead along the timeline plays the sound at the speed of your drag, forward or backward, with the pitch unchanged. Holding still is silent. Off by default; if it lags on your machine, turn it off.",
+  "settings.scrubGrain": "Scrub sound detail",
+  "settings.scrubGrainHint": "How finely the sound follows your drag. Shorter is finer and follows the hand closely; longer is smoother. 30 ms is the default.",
   "settings.sky": "天空",
   "settings.stopJobsMany": "新位址會重新啟動伺服器，這會停止指令碼與應用程式正在執行的 {0} 個工作。它們以已取消結束。",
   "settings.stopJobsOne": "新位址會重新啟動伺服器，這會停止指令碼或應用程式正在執行的工作。它以已取消結束。",

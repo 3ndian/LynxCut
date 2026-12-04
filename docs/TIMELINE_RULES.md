@@ -419,7 +419,7 @@ Status key: **Built** (in the app), **Proposed** (not built yet).
 10. **Option-drag duplicate (built, unverified).** Test added for the
     risky part (the preview's ids match the real ones).
 
-## Not done yet (kept 2026-12-03, after patch 27)
+## To do (kept 2026-12-03)
 
 Built but never compiled or run (patches 20-27): effect reset menu, scrub
 sound, Shift+J/L half speed, pinch zoom, Option-drop insert, seam rows, GIF
@@ -446,5 +446,79 @@ Left out on purpose or not reached:
 - Effect presets (where they live), scratch recorder with its Play button
   (SC1-SC7), compound clips (G1-G3), captions (high priority), Cmd+R retime,
   sound library, empty-timeline start screen, Mac menu bar.
-- Owner to-dos: delete the `.claude` folder in the repo; GitHub name;
-  footage type and length; icon ear shape.
+- Owner to-dos: GitHub name; footage type and length; icon ear shape.
+- Settings still has the original app's update checker, pointed at the
+  original project's releases; to remove or repoint (touches the Settings
+  pane, its Slint page and the locale files).
+
+## Patch 34 notes
+
+- **D1 (fix).** Option is now read from the press on the clip itself (the lanes
+  add 100 to the edge number), not only from key events, which did not
+  always report a lone Option on a Mac. Option-drag makes a copy and lays it
+  where you let go.
+- **C1 (Built, unverified).** Paste at the playhead (nothing selected to
+  follow): where the copies' own row is free at that spot they stay on it;
+  otherwise they go up to the nearest row above that is free and unlocked
+  for the whole group. If no row above is free, the old nearest-fit on the
+  row stays. (A new row at the top is not made yet.)
+- **Saving (as built).** The project file is written about 1.5 s after the
+  last change, and by Cmd+S. Owner's wish: Cmd+S as the real save plus an
+  autosave every 5-10 minutes to a recovery copy. Not built; awaiting the
+  owner's choice.
+
+## Patch 35 notes
+
+- **B14 (Built, unverified).** Found from the owner's screenshots: Slint draws a
+  Path's viewbox at one scale on both axes, so the 1000 x 1000 units the
+  handle outlines were written in drew a 30 x 55 percent box at 17 x 55 percent of
+  the frame wide, and any turn came out a rhombus, with the grips (placed by
+  fractions) off its corners. The outlines of the Bulge, Stretch Line and
+  masks are now written in thousandths of the frame's width down as well as
+  across, and the overlay's viewbox is as tall as the frame is. The brush
+  stroke in flight (vision.rs) still has the old units and may be off the
+  same way; check it.
+- **B15 (Built, unverified).** Pressing a Bulge handle opens the inspector's
+  Effects tab, so the sliders are there while it is handled.
+- **Owner's queue (not built):**
+  - Detached audio goes to its own area under the video clips; a setting to
+    choose between fixed title/effects areas and clips anywhere (audio
+    still apart).
+  - The library's tab row (media, audio, text, effects) should not need a
+    scroll to reach; maybe pinned below the media bin.
+  - Seam drag (T5): touching clips, drag from the seam rolls; if the clip
+    after has no more footage the clip after moves left to stay stuck;
+    left of the seam trims only clip A; three cursors.
+  - Save: Cmd+S is the real save; a recovery copy every 5 minutes (setting
+    1-10) beside the project; offer to restore after a crash; Save / Don't
+    Save / Cancel on close; a setting for save-after-every-change.
+    Touches close, tab close, open, restart; do as its own patch.
+
+## Speed ramps (owner wants this easy)
+
+- **Built:** the clip inspector has a Speed tab with a speed curve graph:
+  constant or curve, points to put down, drag and remove, Fastest and
+  Slowest sliders, Smooth and Straight, and named presets (speed_ramp.rs,
+  ui/inspector/speed-ramp.slint). Curves run from 1/16x to 16x.
+- **Not built (owner's ask: an easy way to ramp a clip up or down):**
+  - Cmd+R (Resolve's retime) with a retime bar over the clip on the timeline.
+  - Drag a speed point or a segment on the clip itself, with the speed
+    shown; one-click Ramp Up, Ramp Down, Ease In/Out on the clip's menu.
+  - Speed keys at the playhead (add a point here, set speed from here).
+  - Audio follows the ramp with pitch kept (a time-stretch), and the clip's
+    length changes with it; show the new length while dragging.
+
+## Patch 36 notes
+
+- **SC8 (Built, unverified).** The scrub's sound has its own grains, 30 ms by
+  default (the shuttle's stay 60 ms), and Settings has "Scrub sound detail":
+  10, 20, 30, 45 or 60 ms. Shorter follows the hand more finely.
+- **B13b (Built, unverified).** While a Bulge grip is held, the grip in hand
+  stays most visible (75 percent), the box, ring and arrow fade to 30 percent
+  (60 percent when the strength grip is the one held, so its arrow reads),
+  and every other grip fades to 12 percent. The side and corner grips are
+  five fixed fields, not a list, so holding one is not dropped when the
+  overlay refreshes. The dots for other bulges are still a list and may drop
+  a drag; check.
+- **Retime (owner wants this to be great):** Cmd+R and speed ramps are to be
+  designed together; see the Speed ramps section.

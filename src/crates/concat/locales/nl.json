@@ -606,6 +606,8 @@
   "settings.shuttlePitchHint": "Uit: J en L spelen sneller of achteruit met gelijke toonhoogte, tot 4×. Aan: de toonhoogte volgt de snelheid, zoals bij tape.",
   "settings.scrubAudio": "Sound while scrubbing",
   "settings.scrubAudioHint": "Dragging the playhead along the timeline plays the sound at the speed of your drag, forward or backward, with the pitch unchanged. Holding still is silent. Off by default; if it lags on your machine, turn it off.",
+  "settings.scrubGrain": "Scrub sound detail",
+  "settings.scrubGrainHint": "How finely the sound follows your drag. Shorter is finer and follows the hand closely; longer is smoother. 30 ms is the default.",
   "settings.sky": "Hemelsblauw",
   "settings.stopJobsMany": "Een nieuw adres start de server opnieuw, en dat stopt de {0} taken die scripts en apps aan het uitvoeren zijn. Ze eindigen als geannuleerd.",
   "settings.stopJobsOne": "Een nieuw adres start de server opnieuw, en dat stopt de taak die een script of app aan het uitvoeren is. Die eindigt als geannuleerd.",

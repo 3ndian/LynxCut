@@ -606,6 +606,8 @@
   "settings.shuttlePitchHint": "Вимк.: J і L грають швидше або назад із тим самим тоном, до 4×. Увімк.: тон змінюється зі швидкістю, як на стрічці.",
   "settings.scrubAudio": "Sound while scrubbing",
   "settings.scrubAudioHint": "Dragging the playhead along the timeline plays the sound at the speed of your drag, forward or backward, with the pitch unchanged. Holding still is silent. Off by default; if it lags on your machine, turn it off.",
+  "settings.scrubGrain": "Scrub sound detail",
+  "settings.scrubGrainHint": "How finely the sound follows your drag. Shorter is finer and follows the hand closely; longer is smoother. 30 ms is the default.",
   "settings.sky": "Небо",
   "settings.stopJobsMany": "Нова адреса перезапускає сервер, і це зупиняє завдання, які виконують скрипти й застосунки (їх {0}). Вони завершуються як скасовані.",
   "settings.stopJobsOne": "Нова адреса перезапускає сервер, і це зупиняє завдання, яке виконує скрипт або застосунок. Воно завершується як скасоване.",

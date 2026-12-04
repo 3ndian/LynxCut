@@ -606,6 +606,8 @@
   "settings.shuttlePitchHint": "Desactivado: J y L reproducen más rápido o hacia atrás con el mismo tono, hasta 4×. Activado: el tono sigue la velocidad, como en una cinta.",
   "settings.scrubAudio": "Sound while scrubbing",
   "settings.scrubAudioHint": "Dragging the playhead along the timeline plays the sound at the speed of your drag, forward or backward, with the pitch unchanged. Holding still is silent. Off by default; if it lags on your machine, turn it off.",
+  "settings.scrubGrain": "Scrub sound detail",
+  "settings.scrubGrainHint": "How finely the sound follows your drag. Shorter is finer and follows the hand closely; longer is smoother. 30 ms is the default.",
   "settings.sky": "Celeste",
   "settings.stopJobsMany": "Una dirección nueva reinicia el servidor, y eso detiene los {0} trabajos que los scripts y apps están ejecutando. Terminan como cancelados.",
   "settings.stopJobsOne": "Una dirección nueva reinicia el servidor, y eso detiene el trabajo que un script o una app está ejecutando. Termina como cancelado.",
