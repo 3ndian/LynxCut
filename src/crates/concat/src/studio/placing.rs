@@ -689,6 +689,7 @@ impl Studio {
         if !self.edit_targets().is_empty() {
             self.apply_catalogue(id, true);
         } else {
+            self.handles_shown = true;
             self.place_filter_layer(id, label);
         }
     }
@@ -699,6 +700,7 @@ impl Studio {
         // current one, whichever was before.
         self.fx_focus = None;
         self.fx_hidden = None;
+        self.handles_shown = true;
         let ids = self.edit_targets();
         let Some(first) = ids
             .first()

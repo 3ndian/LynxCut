@@ -522,3 +522,35 @@ Left out on purpose or not reached:
   a drag; check.
 - **Retime (owner wants this to be great):** Cmd+R and speed ramps are to be
   designed together; see the Speed ramps section.
+
+## Patch 37 notes
+
+- **B16 (Built, unverified).** A clip's effect handles show after a press on
+  the clip itself (the body, not an edge), a newly applied effect, or a pick in
+  the effects panel or a grip. A press on an edge to trim it hides them, and
+  they are never drawn while playing.
+
+## Patch 38 notes
+
+- **B17 (Built, unverified).** Mirrored/smeared edges in the Bulge. Causes found
+  by reading the shader: a sink pushed points outwards by a plain multiplier,
+  which folds the picture over itself where the fade is steep (a mirrored
+  ring), and a sink (or a reach past the frame) draws from beyond the frame's
+  edge, which the clamped sampler smears. Now a sink is the swell run
+  backwards (found by bisection, so it cannot fold at any strength; at the
+  middle it is still 1.8x at -100), and a point that would draw from outside
+  the frame draws from itself over a 5 percent band. A swell never folded and
+  never drew from outside (it draws from nearer the middle). If the owner
+  still sees mirrored edges on a swell, get a screenshot with its settings.
+
+## Patch 39 notes
+
+- **B18 (Built, unverified).** The Bulge no longer holds the frame's own edge
+  still (that was the rectangular frame the owner saw: a 6 percent band at the
+  edge where the effect faded to nothing). A swell carries the picture off the
+  screen; a sink's draw from past the edge still fades to the pixel's own
+  (B17).
+- **B19 (Built, unverified).** With an effect's grips out on the selected clip,
+  a press on the preview that misses them does not move the picture. Escape
+  puts the grips away (then it drags as before). Owner's other idea, undo
+  bringing the grips back after a stray move, is not needed then.

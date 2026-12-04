@@ -331,6 +331,13 @@ impl Studio {
             self.gesture = Gesture::None;
             return;
         }
+        // With an effect's grips out on the clip, a press that misses them
+        // is a miss, not a move of the picture: Escape puts the grips away
+        // and then the clip can be dragged.
+        if already && self.sole_selection().as_deref() == Some(id.as_str()) && self.handles_open(&id) {
+            self.gesture = Gesture::None;
+            return;
+        }
         let playhead = self.playhead;
         let origins: Vec<StageOrigin> = self
             .stage_clips()

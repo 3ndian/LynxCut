@@ -1380,6 +1380,10 @@ pub struct Studio {
     /// back on a press on one of its dots, a pick in the effects panel or
     /// a new effect.
     fx_hidden: Option<String>,
+    /// Whether the selected clip's effect handles are out: a press on the
+    /// clip itself, a new effect or a pick in the effects panel brings them,
+    /// a trim of its edge or playing takes them away.
+    handles_shown: bool,
     /// The time a dragged or trimmed clip edge is snapped to, while it is.
     snap_at: Option<f32>,
     /// A dragged clip is past the top (false) or bottom (true) of the rows:
@@ -3127,6 +3131,7 @@ impl Studio {
             mask_focus: None,
             fx_focus: None,
             fx_hidden: None,
+            handles_shown: false,
             snap_at: None,
             new_row: None,
             alt_held: false,

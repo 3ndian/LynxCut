@@ -77,6 +77,9 @@ impl Studio {
             vec![id.to_owned()]
         };
 
+        // A press on the clip itself brings its effect handles; one on an
+        // edge, to trim it, does not.
+        self.handles_shown = edge < 0;
         self.begin_echo();
         if edge >= 0 && self.selection.len() <= 1 {
             self.gesture = Gesture::Trim {

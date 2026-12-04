@@ -730,11 +730,25 @@ impl Studio {
         }
     }
 
+    /// Whether clip `id` has an effect's grips out on the preview just now.
+    pub(super) fn handles_open(&self, id: &str) -> bool {
+        self.handles_shown
+            && !self.playing
+            && self.fx_hidden.as_deref() != Some(id)
+            && self.clip(id).is_some_and(|clip| {
+                (self.kind(clip).is_visual() || self.kind(clip) == Kind::Layer)
+                    && self.current_handled(clip).is_some()
+            })
+    }
+
     /// Fills the overlay's effect fields for clip `id`: a dot for each
     /// effect but the current one, and for that one its outline and grips -
     /// or, with the grips put away, a dot for every one.
     pub(super) fn effect_fields(&self, id: &str, clip: &Item, item: &mut StageItemData) {
         if !self.kind(clip).is_visual() && self.kind(clip) != Kind::Layer {
+            return;
+        }
+        if !self.handles_shown || self.playing {
             return;
         }
         let all = self.handled(clip);
@@ -822,6 +836,7 @@ impl Studio {
         self.inspector_jump = (self.inspector_jump.0 + 1, "Effects", "");
         self.fx_focus = Some(effect.clone());
         self.fx_hidden = None;
+        self.handles_shown = true;
         self.flush_commit();
         self.begin_echo();
         self.gesture = Gesture::StageEffect {
@@ -856,6 +871,7 @@ impl Studio {
         {
             self.fx_focus = Some(effect);
             self.fx_hidden = None;
+            self.handles_shown = true;
         }
     }
 
