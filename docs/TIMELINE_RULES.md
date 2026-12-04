@@ -1004,3 +1004,30 @@ The bake, end to end, in the order it is built. Each step stands on the one befo
   grips were put away with Escape, so Escape still frees the picture to drag.
   Rule from here: any new effect with a place gets this by having grips; no
   per-effect code. A masks's shape is not covered yet.
+
+## Patch 66
+
+- **L8. One navigation column in the library pane.** The page rail (156 px)
+  and the category sidebar (104 px) are one column. Every page is one line
+  (mark, name, chevron); under the page being browsed hang its categories.
+  Three levels, told apart by weight, size and tone, not boxes: the page
+  (12 px, medium or bold, bright), a category or a group heading (11 px,
+  softer, one guide line in), and the items of a group (11 px, dimmer, two
+  guide lines in: Generated -> Speech, Voices -> Styles, Video effects ->
+  a shelf). The current one at each level is lit. A group heading that only
+  repeated its page's name (Media, Text, Captions, Stickers, Transitions,
+  Filters, Adjustments, Templates) is gone, so those pages' categories sit
+  straight under the page. Groups that name something else (Generated,
+  Sounds, Voices, Video effects, Audio effects) stay, and still fold.
+- The column is 156 px at the start and is dragged by its right edge (floor
+  120 px, at most half the pane), the same divider the sidebar had. A name
+  that does not fit is cut with an ellipsis and says itself in full on
+  hover (`Tip`, only while cut).
+- Row sizes: page 30 px, category 24 px, group heading 26 px. The spacing
+  slider in the design mock-up was to find these; "Default" was chosen.
+- One column, one scroll: it scrolls only when a page's categories are taller
+  than the pane. Not built: pinned page names while scrolling, and the
+  fold-to-icons button (the mock-up's third pane); both are on the roadmap.
+- Removed: `rail-w`, `row-h`, `sidebar-w`, `min-sidebar`, `sidebar`, and the
+  `*-open` flags of the headings that went; the Captions jump no longer sets
+  `captions-open` (it only turns to the page).

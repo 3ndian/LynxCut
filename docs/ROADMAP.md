@@ -35,6 +35,10 @@ placing an effect, handles on tiny clips (patch 60).
 
 ## 3. Planned features, in the order to do them
 
+0. **Library pane: one navigation column** (L8, patch 66) - Built. Still to
+   do: fold the column to icons, pin page names while a long list scrolls,
+   remember the dragged width, a "List spacing" setting if wanted.
+
 1. **Captions** (high priority). Auto-generate, styles, word highlight, edit.
    Needs a short plan first: speech engine, where text lives, preview and
    export agreeing.
