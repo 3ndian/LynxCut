@@ -328,6 +328,8 @@ pub(crate) fn build_timeline(
             engine_clip.speed =
                 Rational::approximate(audio::clamp_speed(clip.speed)).unwrap_or(Rational::ONE);
             engine_clip.retime = clip.engine_curve();
+            engine_clip.time_map = concat_core::TimeMap::new(clip.time_map.iter().copied())
+                .filter(|map| map.points().len() > 1);
         }
         engine_clip.animation = animation_of(&clip.animation);
         engine_clip.motion = clip.motion.filter(|motion| !motion.is_empty());

@@ -303,6 +303,16 @@ impl Studio {
             };
             return;
         }
+        // With a Bulge's grips out, a press anywhere in the box they draw
+        // moves the Bulge, as its middle grip does: it never falls through
+        // to the picture (or the layer's lane-mate) underneath.
+        if !additive
+            && let Some(id) = self.fx_inside(x, y)
+            && let Some(clip) = self.clip(&id).cloned()
+        {
+            self.bulge_grip_pressed(&clip, &id, BulgeGrip::FIRST, x, y);
+            return;
+        }
         let (x, y) = (f64::from(x), f64::from(y));
         // As on the lanes: what the inspector holds for the current
         // selection lands before the selection changes under it - and a
@@ -789,7 +799,20 @@ impl Studio {
                 from,
             } => {
                 let to = (x * f64::from(width), y * f64::from(height));
-                let next = frame.dragged(*grip, *from, to, snap);
+                let mut next = frame.dragged(*grip, *from, to, snap);
+                // A soft magnet at the middle of the picture, for putting a
+                // smaller Bulge dead centre: it takes hold only when the
+                // middle is within a hair of the middle of the picture, so
+                // a Bulge placed anywhere else is never pulled off its spot.
+                if *grip == BulgeGrip::Move
+                    && let bulges::FxAt::Bulge(bulge) = &mut next
+                {
+                    for number in [&mut bulge.x, &mut bulge.y] {
+                        if (*number - 50.0).abs() < 0.8 {
+                            *number = 50.0;
+                        }
+                    }
+                }
                 let start = frame.at();
                 let effect = effect.clone();
                 self.echo_edit(clip, |clip| {

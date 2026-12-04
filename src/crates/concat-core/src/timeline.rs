@@ -19,6 +19,7 @@ use crate::mask::MaskStack;
 use crate::motion::{Motion, Pose};
 use crate::retime::SpeedCurve;
 use crate::time::{FrameRate, Rational, TimeRange};
+use crate::timemap::TimeMap;
 
 /// Handle to a [`Track`].
 pub type TrackId = Id<Track>;
@@ -92,6 +93,12 @@ pub struct Clip {
     /// for the time map; `speed` is then the curve's mean, kept so a sound
     /// path that needs one number has one. See [`SpeedCurve`].
     pub retime: Option<SpeedCurve>,
+    /// Source time as the hand set it, second by second on the clip, for a
+    /// baked scratch: it may stop, run backward and jump, which a speed
+    /// curve cannot. When set it is the whole map (`speed` and `retime` are
+    /// not read for the picture) and the source seconds are counted from
+    /// `source_start`. See [`TimeMap`].
+    pub time_map: Option<TimeMap>,
     /// Keys over the clip's placement and opacity, when it has any. See
     /// [`Animation`].
     pub animation: Option<Animation>,
@@ -265,6 +272,7 @@ impl Clip {
             video_fade_out: Rational::ZERO,
             transform: Transform::IDENTITY,
             retime: None,
+            time_map: None,
             animation: None,
             motion: None,
             frozen: None,
@@ -382,16 +390,22 @@ impl Clip {
         if self.hold {
             return Some(self.source_start);
         }
-        let forward = match &self.retime {
-            // The area under the curve, in fractions of the clip's length,
-            // scaled back to seconds. Approximated to a rational at the end
-            // so the rest of the arithmetic stays exact.
-            Some(curve) => {
-                let x = ((time - self.start) / self.duration).as_f64();
-                let consumed = curve.consumed(x) * self.duration.as_f64();
-                Rational::approximate(consumed).unwrap_or(Rational::ZERO)
+        let forward = match (&self.time_map, &self.retime) {
+            (Some(map), _) => {
+                let local = (time - self.start).as_f64();
+                Rational::approximate(map.source_at(local)).unwrap_or(Rational::ZERO)
             }
-            None => (time - self.start) * self.speed,
+            (None, retime) => match retime {
+                // The area under the curve, in fractions of the clip's length,
+                // scaled back to seconds. Approximated to a rational at the end
+                // so the rest of the arithmetic stays exact.
+                Some(curve) => {
+                    let x = ((time - self.start) / self.duration).as_f64();
+                    let consumed = curve.consumed(x) * self.duration.as_f64();
+                    Rational::approximate(consumed).unwrap_or(Rational::ZERO)
+                }
+                None => (time - self.start) * self.speed,
+            },
         };
         let at = self.source_start + forward;
         Some(match self.loop_length {
@@ -419,7 +433,7 @@ impl Clip {
     /// the speed changes over it, or when it holds one frame, in which case
     /// every frame has to be sought by its own source time.
     pub fn is_paced(&self) -> bool {
-        self.retime.is_none() && !self.hold && self.loop_length.is_none()
+        self.retime.is_none() && self.time_map.is_none() && !self.hold && self.loop_length.is_none()
     }
 }
 
@@ -653,6 +667,29 @@ mod tests {
 
     /// A curve makes the map the area under the speed line, and keeps the
     /// source covered the same.
+    /// A baked scratch: the picture goes forward, back and holds as the hand
+    /// did, from the clip's own in-point.
+    #[test]
+    fn a_time_map_can_run_backward_and_hold() {
+        let mut clip = Clip::new(
+            MediaRef::new("a.mp4"),
+            Rational::from_int(2),
+            Rational::from_int(4),
+        );
+        clip.source_start = Rational::from_int(10);
+        clip.time_map = crate::TimeMap::new([(0.0, 0.0), (2.0, 2.0), (3.0, 1.0), (4.0, 1.0)]);
+        fn at(clip: &Clip, seconds: i64) -> f64 {
+            clip.source_time_at(Rational::from_int(seconds))
+                .unwrap()
+                .as_f64()
+        }
+        assert!((at(&clip, 2) - 10.0).abs() < 1e-6);
+        assert!((at(&clip, 4) - 12.0).abs() < 1e-6);
+        assert!((at(&clip, 5) - 11.0).abs() < 1e-6);
+        assert!((at(&clip, 5) - at(&clip, 5)).abs() < 1e-9);
+        assert!(!clip.is_paced());
+    }
+
     #[test]
     fn a_curve_bends_the_map() {
         let mut clip = Clip::new(

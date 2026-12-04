@@ -745,3 +745,92 @@ The Bulge's Strength now has a slider of -100 to 100 and a number of -300 to
   Reach, grain length) is stored with the clip as its recipe for re-baking.
 - Touches concat-core (the clip's source-time), concat-export and a render job;
   best started once the current patches are known to compile.
+
+## Patch 48 (built, unverified)
+- **H1.** With a Bulge's grips out on the selected clip or layer, a press anywhere
+  inside the box they draw (turned as the box is turned) moves the Bulge, like
+  its middle grip, and never reaches the picture or clip underneath
+  (`bulges::fx_inside`, called first in `stage_pressed`). A press outside the
+  box behaves as before. To do: the same for a mask's shape.
+- **H2.** Handle look "dark glass": outlines are a charcoal line (1.3 px, 85%)
+  over a wide white edge (2.6 px, 35%); grips stay the accent green with a dark
+  ring. Alternative kept in mind: black line with a white shadow a little below.
+- **M1.** The library pane's pages are all in view, in two rows of one-line chips
+  (mark beside the word): Media, Audio, Text, Captions, Stickers, Transitions /
+  Effects, Filters, Adjustments, Templates. No scrolling the strip. The header
+  is 74 px, taller than the other panes' 52 px.
+- **M2 (to do).** A mask leaving the frame and coming back: a short fade (about 4
+  frames) at the crossing, and/or a minimum 2-3 px edge softness; asked which.
+
+### Patch 49 notes
+- M3 Soft centre magnet: dragging a Bulge by Move snaps its centre to the picture centre (50%) when within 0.8%. Bulge only; mask move has no magnet yet.
+- M4 Bulge lives in the Distort category, so it appears on the "Distortion & Glitch" shelf and on "Optical & Lens" (test-covered).
+- M5 Library tab layout: undecided (one-row icons, shrink-to-fit, left rail, or two rows). Handle style: undecided (dark glass built; alternatives mocked).
+
+### Patch 50 notes (bake, first slice)
+- B1. `concat-core/src/timemap.rs`: `TimeMap`, source second as a function of clip
+  second, piecewise straight, held at the ends; can stop, run backward and jump
+  (a speed curve cannot). Tested standalone (5 tests pass).
+- B2. `ScratchState::time_map(origin)` turns a take into a `TimeMap`. Unused until the
+  renderer and the offline sound render read it (next slices of the bake plan).
+- Decisions pending from mockups: side panel (C variations / A–D), handle style
+  (neutral, no green; pro-style set drawn), mask fade at screen edge.
+
+### Patch 51 notes
+- **L1 Library left rail (built, uncompiled).** The library pane's pages are a column down the
+  left (156 px): mark + word a row, 38 px high, a hairline between the content pages
+  (Media … Stickers) and the effect pages (Transitions … Templates). The current page: 3 px
+  accent bar on the edge, a wash of the accent fading to nothing, accent mark, bold word
+  (variation "C1"). The header stays 52 px (same edge as the other panes) and shows the
+  current page's name with the pane switcher at its right. `LibraryTab` has a `rail` mode;
+  `StripEnd` and the compact/two-row modes are now unused.
+- **L2 Handle look: pending.** Chosen direction: "style 1" (hairline white, tight shadow,
+  dashed inner ring, centre cross, dot grips) with accent grips; brightness variations drawn,
+  one to pick. Not built yet.
+- **B3 Renderer reads a time map (built; core compiled and tested standalone).**
+  `Clip.time_map: Option<TimeMap>` (concat-core): when set, picture source time is
+  `source_start + map(time - start)`, `is_paced()` is false so every frame is sought by its
+  own source time (the path reversed and curved clips already use). `ExportClip.time_map`
+  `Vec<(clip second, source second)>` (serde default empty) is turned into it in
+  `resolve.rs`; held stand-ins clear it. concat-core: 103 tests pass compiled alone.
+- **B4 (corrected).** The document model does not change: a baked scratch is made into
+  *new media files* (picture and sound) and placed as an ordinary linked pair, so nothing
+  in the project format learns of back-and-forth time. The recipe lives in a sidecar file
+  beside the baked files (B6).
+
+### Patch 52 notes (bake, holistic order)
+The bake, end to end, in the order it is built. Each step stands on the one before.
+1. **Time map** (done, tested): `concat_core::TimeMap`, `Clip.time_map`, `ExportClip.time_map`.
+2. **Sound render** (done, tested standalone, 11 host tests pass): `concat-host/src/scratch_render.rs`,
+   the live pad's own grains run offline over decoded sound at the take's map, with the same
+   stopped-hand silence (rate below 0.002 and no finger) and 15 ms fades. `Sound::at` reads
+   decoded samples (linear, silence outside the file).
+3. **Recipe** (done): `scratch_recipe.rs`, JSON sidecar `{media, source_start, reach, grain_ms,
+   take[{at, place, down}]}`; `map()` and `held()` feed the sound render and the picture.
+4. **Picture render** (next): one export of the footage over the take's length with
+   `ExportClip.time_map` set, written into the project's `scratch/` folder.
+5. **Sound file** (next): decode the clip's audio, `scratch_render::render`, write a WAV beside it.
+6. **Place** (next): import both into the bin, put them on the timeline as a linked
+   video + audio pair over the scratched clip's span (or on a free track), recipe beside them.
+7. **Bake button + progress** in the Scratch tab; **Re-bake** from the recipe; J/K/L to cue.
+- **B6.** The sidecar is the recipe; the baked files are normal media, so they export,
+  copy and relink like any other.
+- **L2 (built).** Handle look = quiet line, bright grips: a 1 px white hairline at 45% over
+  a soft dark line 2 px, 1 px lower (stands in for the shadow); grips 10 px (13 px for the
+  rotation grip) in the accent with a soft dark ring. Applies to mask and effect outlines.
+
+### Patch 53 notes (bake, steps 4-7 built, uncompiled)
+- **B7 Files.** A bake writes `<project>/scratch/scratch N.mov` (picture and sound together; QuickTime
+  because it holds the sound as it is, uncompressed) and `scratch N.scratch.json` (the recipe).
+  The picture (`.scratch N.picture.mp4`) and sound (`.scratch N.sound.wav`) are made apart and
+  joined by `concat_media::audio::mux` (streams copied), then removed. A bake that stops or fails
+  removes everything it wrote.
+- **B8 Picture** (`scratch_bake::picture_request`): the footage over the take's length, project size
+  and rate, H.264 crf 18, no sound, `ExportClip.time_map` = the take. **Sound** (`sound_of`): the
+  footage's audio decoded 0.5 s either side of where the hand went, read through the live grains.
+- **B9 Placing.** Scratch tab "Bake to clip" (needs a take, not recording): on the export lane; when
+  done the file goes in the bin and is placed at the scratched clip's start on the first free lane
+  (so above it), selected, as ordinary footage with sound (the usual linked pair). The scratched clip
+  is untouched. A clip with a speed curve is refused with a message (constant speed is multiplied in).
+- **B10 To do.** Progress and Cancel for the bake; Re-bake from the recipe (open the sidecar, change
+  the take); "replace the original" as an option; J/K/L tied to the cue; picture solo.

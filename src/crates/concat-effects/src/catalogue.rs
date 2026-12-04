@@ -1509,6 +1509,8 @@ mod tests {
             ("concat.gaussian-blur", "Optical & Lens"),
             ("concat.motion-blur", "Optical & Lens"),
             ("concat.swirl", "Distortion & Glitch"),
+            ("concat.bulge", "Distortion & Glitch"),
+            ("concat.bulge", "Optical & Lens"),
             ("concat.shake", "Shake & Motion"),
             ("concat.beat-shake", "Shake & Motion"),
             ("concat.impact", "Featured"),

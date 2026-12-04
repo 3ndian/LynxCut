@@ -222,6 +222,12 @@ pub struct ExportClip {
     /// straight lines.
     #[serde(default)]
     pub speed_tangents: Vec<f64>,
+    /// A baked scratch: `(second on the clip, second of the source)` points,
+    /// straight between, held at the ends; empty for none. It can stop, run
+    /// backward and jump, and when set it is the picture's whole time map
+    /// (see `concat_core::TimeMap`).
+    #[serde(default)]
+    pub time_map: Vec<(f64, f64)>,
     /// Keys over the clip's placement and opacity, resolved by the UI from
     /// Empty for none.
     #[serde(default)]
@@ -452,6 +458,7 @@ impl ExportClip {
             preserve_pitch: true,
             speed_curve: Vec::new(),
             speed_tangents: Vec::new(),
+            time_map: Vec::new(),
             animation: Vec::new(),
             flip_h: false,
             flip_v: false,
@@ -1007,6 +1014,7 @@ fn held_at(clip: &ExportClip, start: f64, length: f64, head: bool) -> ExportClip
     held.speed = 1.0;
     held.speed_curve.clear();
     held.speed_tangents.clear();
+    held.time_map.clear();
     held.muted = true;
     held.has_audio = Some(false);
     held.volume = 0.0;

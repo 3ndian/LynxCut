@@ -17,6 +17,8 @@ export global Scratch {
     /// The take is playing back.
     in property <bool> replaying;
     in property <bool> has-take;
+    /// A bake is being made.
+    in property <bool> baking;
     /// Seconds of clip across the whole pad.
     in property <float> reach: 2;
     /// Where the playhead stands on the clip, 0..1; -1 when it is elsewhere.
@@ -37,6 +39,7 @@ export global Scratch {
     callback stop();
     callback clear();
     callback play();
+    callback bake();
     callback set-reach(seconds: float);
 }
 
@@ -123,6 +126,15 @@ export component ScratchPanel inherits VerticalLayout {
                 if (Scratch.recording) { Scratch.stop(); } else { Scratch.record(); }
             }
         }
+    }
+
+    // The take made into a clip of its own: picture and sound as the hand
+    // made them, put on the timeline above the scratched clip.
+    Button {
+        label: Scratch.baking ? I18n.t("scratch.baking") : I18n.t("scratch.bake");
+        primary: true;
+        enabled: Scratch.usable && Scratch.has-take && !Scratch.recording && !Scratch.baking;
+        clicked => { Scratch.bake(); }
     }
 
     // The pad: drag along it to move the picture and the sound. The move

@@ -25,7 +25,6 @@ pub struct Sample {
     /// The timeline position the hand had reached, in seconds.
     pub position: f64,
     /// Kept for the bake, which needs to know a hold from a move.
-    #[allow(dead_code)]
     pub down: bool,
 }
 
@@ -51,6 +50,8 @@ pub struct ScratchState {
     hold_timer: slint::Timer,
     /// Only the scratched clip's sound is in the engine.
     solo: bool,
+    /// A bake is being made.
+    pub baking: bool,
 }
 
 impl Default for ScratchState {
@@ -69,7 +70,18 @@ impl Default for ScratchState {
             timer: slint::Timer::default(),
             hold_timer: slint::Timer::default(),
             solo: false,
+            baking: false,
         }
+    }
+}
+
+impl ScratchState {
+    /// The take as a time map for the bake: seconds since Record against the
+    /// second of the clip the hand had reached, `origin` being where the clip
+    /// starts on the timeline. `None` for an empty take.
+    #[allow(dead_code)]
+    pub fn time_map(&self, origin: f64) -> Option<concat_core::TimeMap> {
+        concat_core::TimeMap::new(self.take.iter().map(|s| (s.at, s.position - origin)))
     }
 }
 
@@ -86,8 +98,7 @@ impl Studio {
     /// Whether the take on show is the selected clip's own: a take belongs
     /// to the clip it was made on, and another clip chosen shows none.
     fn scratch_mine(&self) -> bool {
-        self.scratch.clip.is_some()
-            && self.scratch.clip == self.scratch_target().map(|(id, ..)| id)
+        self.scratch.clip.is_some() && self.scratch.clip == self.scratch_target().map(|(id, ..)| id)
     }
 
     /// The sound of the hand going from `from` to `to`: its speed, smoothed
@@ -139,9 +150,10 @@ impl Studio {
             .into_iter()
             .filter(|clip| (clip.start - start).abs() < 1e-3 && (clip.duration - len).abs() < 1e-3)
             .collect();
-        self.host
-            .playback
-            .set_clips(std::path::PathBuf::from(session.path()), audio_specs(&clips));
+        self.host.playback.set_clips(
+            std::path::PathBuf::from(session.path()),
+            audio_specs(&clips),
+        );
         self.scratch.solo = true;
     }
 
@@ -389,6 +401,120 @@ impl Studio {
         }
     }
 
+    /// Makes the take into a clip: the picture drawn along the hand's path,
+    /// the sound the pad's grains made, joined as one file in the project's
+    /// `scratch` folder with its recipe, and put on the timeline above the
+    /// scratched clip, which is left as it was. On a worker; see
+    /// [`Studio::scratch_baked`].
+    pub fn scratch_bake(&mut self) {
+        if self.scratch.baking
+            || self.scratch.recording
+            || self.scratch.take.len() < 2
+            || !self.scratch_mine()
+        {
+            return;
+        }
+        let Some((_, start, len)) = self.scratch_target() else {
+            return;
+        };
+        let Some((clip, folder)) = self.session.as_ref().and_then(|session| {
+            let clip = session.flattened_clips().into_iter().find(|clip| {
+                clip.kind == concat_export::ClipKind::Video
+                    && (clip.start - start).abs() < 1e-3
+                    && (clip.duration - len).abs() < 1e-3
+            })?;
+            Some((clip, std::path::Path::new(session.path()).join("scratch")))
+        }) else {
+            return;
+        };
+        if !clip.speed_curve.is_empty() {
+            self.notify(&t("scratch.bakeSpeed"), true);
+            return;
+        }
+        let take = self
+            .scratch
+            .take
+            .iter()
+            .map(|sample| concat_host::scratch_recipe::Moment {
+                at: sample.at,
+                place: (sample.position - start) * clip.speed,
+                down: sample.down,
+            })
+            .collect();
+        let recipe = concat_host::scratch_recipe::Recipe {
+            media: clip.path.clone(),
+            source_start: clip.source_start,
+            reach: self.scratch.reach,
+            grain_ms: self.prefs.scrub_grain(),
+            take,
+        };
+        let size = self.output_size();
+        let rate = custom_rate(f64::from(self.frame_rate()));
+        let at = start;
+        self.scratch.baking = true;
+        crate::host::spawn_export(
+            move || {
+                let stem = concat_host::scratch_bake::free_stem(&folder);
+                let cancel = std::sync::atomic::AtomicBool::new(false);
+                concat_host::scratch_bake::bake(
+                    &recipe,
+                    &folder,
+                    &stem,
+                    size,
+                    rate,
+                    &cancel,
+                    |_| {},
+                )
+                .map(|baked| (baked, stem))
+            },
+            move |studio, _, _, result| studio.scratch_baked(result, at),
+        );
+    }
+
+    /// A bake is done: its file goes into the bin and onto the timeline at
+    /// `at`, on the first lane that is free there - the picture and the
+    /// sound a pair, as any footage with sound is - and is selected.
+    fn scratch_baked(
+        &mut self,
+        result: Result<(concat_host::scratch_bake::Baked, String), concat_core::Halt>,
+        at: f64,
+    ) {
+        self.scratch.baking = false;
+        let (baked, stem) = match result {
+            Ok(done) => done,
+            Err(concat_core::Halt::Cancelled) => return,
+            Err(concat_core::Halt::Failed(error)) => {
+                self.notify(&tf("scratch.bakeFailed", &[&error]), true);
+                return;
+            }
+        };
+        let path = baked.files.video.to_string_lossy().into_owned();
+        let summary = match concat_host::media::probe(&path) {
+            Ok(summary) => summary,
+            Err(error) => {
+                self.notify(&tf("scratch.bakeFailed", &[&error]), true);
+                return;
+            }
+        };
+        let created = self.apply(Command::AddMedia {
+            media: summary.to_new_media(),
+        });
+        let Some(media) = created
+            .and_then(|id| id.typed::<MediaId>())
+            .or_else(|| doc_view::media_at_path(self.committed(), &path).map(|(id, _)| id))
+        else {
+            return;
+        };
+        let clip = self.apply(Command::AddClipAtFirstFree {
+            media,
+            start: doc_view::tick(at),
+        });
+        if let Some(id) = clip {
+            self.selection = vec![id];
+        }
+        self.notify(&tf("scratch.baked", &[&stem]), false);
+    }
+
     /// The Scratch tab's word to the window: whether it can work, where the
     /// cue stands, and the take drawn on a unit square.
     pub(super) fn publish_scratch(&self, app: &App) {
@@ -399,6 +525,7 @@ impl Studio {
         global.set_replaying(self.scratch.replay.is_some());
         let mine = self.scratch_mine();
         global.set_has_take(mine && self.scratch.take.len() > 1);
+        global.set_baking(self.scratch.baking);
         global.set_reach(self.scratch.reach as f32);
         let Some((_, start, len)) = target else {
             global.set_cue_at(-1.0);

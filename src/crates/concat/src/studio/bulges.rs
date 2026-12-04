@@ -205,6 +205,18 @@ impl BulgeFrame {
         )
     }
 
+    /// Whether `at`, in frame pixels, is on or inside the box the grips
+    /// draw, turned as it is turned.
+    pub fn contains(&self, at: (f64, f64)) -> bool {
+        let centre = self.centre();
+        let (hx, hy) = self.half();
+        let (sin, cos) = self.turn().sin_cos();
+        let (dx, dy) = (at.0 - centre.0, at.1 - centre.1);
+        let across = dx * cos + dy * sin;
+        let down = -dx * sin + dy * cos;
+        across.abs() <= hx && down.abs() <= hy
+    }
+
     /// Half its width and height, in frame pixels.
     fn half(&self) -> (f64, f64) {
         let (width, height) = self.picture();
@@ -750,6 +762,32 @@ impl Studio {
         } else {
             FxFrame::Bulge(BulgeFrame::new(BulgeAt::of(effect, at), foot, size))
         }
+    }
+
+    /// The clip whose Bulge a press at `x`, `y` (fractions of the frame)
+    /// lands inside: with a Bulge's grips out on the selected clip, the
+    /// whole box they draw is the Bulge's to move, so a press there never
+    /// reaches the picture underneath.
+    pub(super) fn fx_inside(&self, x: f32, y: f32) -> Option<String> {
+        let id = self.sole_selection()?;
+        if !self.handles_open(&id) {
+            return None;
+        }
+        let clip = self.clip(&id)?;
+        if self.lane_locked(clip.lane) {
+            return None;
+        }
+        let effect = self.current_handled(clip)?;
+        let FxFrame::Bulge(frame) = self.fx_frame(clip, effect) else {
+            return None;
+        };
+        let (width, height) = self.output_size();
+        frame
+            .contains((
+                f64::from(x) * f64::from(width),
+                f64::from(y) * f64::from(height),
+            ))
+            .then_some(id)
     }
 
     /// Whether clip `id` has an effect's grips out on the preview just now.

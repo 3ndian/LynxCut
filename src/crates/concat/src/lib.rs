@@ -1550,6 +1550,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         scratch.on_play(on_window!(|state| {
             state.scratch_play();
         }));
+        scratch.on_bake(on_window!(|state| {
+            state.scratch_bake();
+        }));
         scratch.on_set_reach(on_window!(|state, seconds: f32| {
             state.scratch_set_reach(seconds);
         }));
