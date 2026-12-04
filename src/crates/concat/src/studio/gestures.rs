@@ -201,8 +201,8 @@ impl Studio {
     /// The trim of each of `items` by `delta` seconds at `edge`, as one
     /// command: the clip's own trim for one, a batch for several. A
     /// magnetic lane closes up behind the edge.
-    fn trim_command(&self, items: &[ItemId], edge: TrimEdge, delta: f64) -> Command {
-        let delta = doc_view::dur(delta);
+    fn trim_command(&self, items: &[ItemId], edge: TrimEdge, delta: f32) -> Command {
+        let delta = doc_view::dur(f64::from(delta));
         let trims: Vec<Command> = items
             .iter()
             .map(|item| Command::TrimClip {
@@ -222,7 +222,7 @@ impl Studio {
     /// What every one of `items` can take of a trim of `wanted` seconds:
     /// the least any of them is able to, so their edges stay level. Each is
     /// tried alone on the document and its real change measured.
-    fn shared_trim(&self, items: &[ItemId], edge: TrimEdge, wanted: f64) -> f64 {
+    fn shared_trim(&self, items: &[ItemId], edge: TrimEdge, wanted: f32) -> f32 {
         let mut least = wanted;
         for item in items {
             let command = self.trim_command(std::slice::from_ref(item), edge, wanted);
@@ -239,7 +239,7 @@ impl Studio {
                 TrimEdge::Head => now.offset - then.offset,
                 TrimEdge::Tail => now.len.dur() - then.len.dur(),
             };
-            let got = doc_view::dur_secs(got);
+            let got = doc_view::dur_secs(got) as f32;
             if got.abs() < least.abs() {
                 least = got;
             }

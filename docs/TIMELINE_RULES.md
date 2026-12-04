@@ -1,5 +1,9 @@
 # Timeline and editing rules
 
+> **Where things stand lives in `ROADMAP.md`.** This file is the record of
+> rules and decisions, and of each patch; the lists called "To do" below are
+> older and the roadmap supersedes them.
+
 The single source of truth for how the editor behaves. When a behaviour
 changes, edit its rule here in place (do not add a "later we changed it"
 note): the file always describes how things work now, and the history is
@@ -978,3 +982,9 @@ The bake, end to end, in the order it is built. Each step stands on the one befo
 - Option-drag on a clip already duplicates (the press reads Option); the
   idea of Option-drag on a preview Bulge handle was dropped: a second bulge
   is its own clip, made by duplicating the first.
+
+- **R1. One roadmap.** `docs/ROADMAP.md` is the single list of what is open,
+  planned, built (unverified) and verified. Every patch updates it in the same
+  zip; this file keeps the reasons and the history.
+- **S4.** The trim helpers take and give `f32` seconds, as the drag's own
+  numbers are (patch 62 build error, E0308).

@@ -1,0 +1,76 @@
+# LynxCut roadmap
+
+The one place that says what is open. Details and the reasons behind each
+decision stay in `TIMELINE_RULES.md` (the section is named on each line).
+
+**Keeping it honest.** Every patch updates this file in the same zip: a
+finished item moves to its new state, a new idea gets a line the day it is
+said, and nothing is dropped without a line saying why. States:
+
+- **Open** - not started, or a bug not found yet.
+- **Planned** - agreed, design written, not built.
+- **Built** - written, not yet confirmed on a real build and run.
+- **Verified** - built, run, and the owner confirmed it works.
+
+Nothing below is marked Verified yet: the sandbox cannot compile, so only the
+owner can move an item to Verified. Say "X works" and it moves.
+
+## 1. Bugs
+
+| Item | State | Notes |
+|---|---|---|
+| Effect one frame off while playing; Bulge first frame (B11, B12) | Open | Traces in patch 60; waiting for `LYNXCUT_TRACE=1` output of one play-through and one step-through across a cut. Also touches export. |
+| Playhead shows the frame before it (Owner's list 5) | Built | Touches preview, cut, scrub, export boundaries. May be tied to the bug above. |
+
+## 2. Built, waiting for the owner to try (and report)
+
+Patches 20-27: effect reset menu, scrub sound, Shift+J/L half speed, pinch
+zoom, Option-drop insert, seam rows, GIF loop, Option-drag copy, Bulge handles
+on layers, wider Bulge ranges, snap line, new row by drag, row height drag.
+Later: Bulge hit box (patch 48), keys after app switch (K1), Stretch Line and
+Zoom Blur/Lens Flare grips (E1, E2), effects inside a mask (M6), saving
+(patch 44), scratch step 1 (patch 45), patch 59-61 fixes, inspector opens on
+placing an effect, handles on tiny clips (patch 60).
+
+## 3. Planned features, in the order to do them
+
+1. **Captions** (high priority). Auto-generate, styles, word highlight, edit.
+   Needs a short plan first: speech engine, where text lives, preview and
+   export agreeing.
+2. **Retime**: Cmd+R retime bar, drag speed points on the clip, Ramp Up/Down/
+   Ease, audio following with pitch kept. (Speed ramps section; the curve
+   graph and presets are Built.)
+3. **Effect presets**: save a clip's effects and grade as a named preset (N3).
+4. **Sound library** (`AUDIO_LIBRARY.md`): browse, preview, drag to timeline.
+5. **Numbers past the slider** for other effects (To do, 2026-12-04).
+6. **Masks**: on effects-lane clips (needs the compositor to draw a treatment
+   through a matte), keyframing a mask, and the mask's own hit box (H1).
+7. **Scratch bake** (step 2) - after the current patches compile.
+8. **Compound clips** (G1-G3).
+9. **Roll trim, T key, slip and slide** (T2, T5).
+10. **Layout**: row heights saved with the project, zones, named layouts
+    (L1-L7); Option-copy onto a new row (L6).
+11. **Native Mac menu bar** (H2 plan; waiting for go-ahead).
+12. **Empty-timeline start screen.**
+13. **Small:** effect thumbnails animate on hover; snap line for transitions
+    and captions; phone layout for the patch 24-27 timeline changes.
+
+## 4. Cleanup and identity
+
+- Remove or repoint the update checker in Settings (still points at Concat).
+- Keep the Concat credit and AGPL-3.0-or-later notices.
+
+## 5. Owner to-dos
+
+GitHub name; footage type and length for the demo; icon ear shape; real app
+name and icon files; macOS signing and notarising; Windows signing.
+
+## 6. Questions waiting for an answer
+
+- Did "horizontal row" also mean the inspector tabs, or only the library
+  chips (M1)?
+
+## 7. Decided against
+
+- Option-drag on a preview Bulge handle to add a second bulge: a second bulge
+  is its own clip, made by duplicating the first (patch 61).
