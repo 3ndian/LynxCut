@@ -2150,7 +2150,11 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                 }
                 // J, K and L: the shuttle. Each moves the transport, so the
                 // playhead and the lanes follow as they do for Space.
-                key @ ("shuttle-back" | "shuttle-stop" | "shuttle-forward") => {
+                key @ ("shuttle-back"
+                | "shuttle-stop"
+                | "shuttle-forward"
+                | "shuttle-back-slow"
+                | "shuttle-forward-slow") => {
                     shell.studio.borrow_mut().shuttle_key(key);
                     shell.studio.borrow_mut().refresh_art();
                     shell.studio.borrow().publish(&app, &shell.models);

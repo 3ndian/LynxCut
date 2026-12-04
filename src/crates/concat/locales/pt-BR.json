@@ -677,6 +677,8 @@
   "shortcuts.selectAll": "Selecionar tudo",
   "shortcuts.shuttleBack": "Shuttle para trás",
   "shortcuts.shuttleForward": "Shuttle para frente",
+  "shortcuts.shuttleBackSlow": "Shuttle back, half speed",
+  "shortcuts.shuttleForwardSlow": "Shuttle forward, half speed",
   "shortcuts.shuttleStop": "Parar shuttle",
   "shortcuts.splitTool": "Ferramenta Dividir",
   "shortcuts.stepBack": "Voltar um quadro",

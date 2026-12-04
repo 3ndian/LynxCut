@@ -273,7 +273,7 @@ impl Studio {
             .set_rate(rate, !self.prefs.shuttle_follows_speed);
     }
 
-    /// J, K or L. L plays forward and, pressed again, faster (2x, 4x, 8x);
+    /// J, K or L (Shift with J or L: half speed). L plays forward and, pressed again, faster (2x, 4x, 8x);
     /// J the same backward; K stops. Against the direction it slows a step
     /// before it turns; see [`concat_host::shuttle`].
     pub fn shuttle_key(&mut self, key: &str) {
@@ -289,10 +289,19 @@ impl Studio {
                 if self.source.is_some() || self.session.is_none() {
                     return;
                 }
-                if forward_or_back == "shuttle-forward" {
-                    self.shuttle.forward();
-                } else {
-                    self.shuttle.reverse();
+                match forward_or_back {
+                    "shuttle-forward" => {
+                        self.shuttle.forward();
+                    }
+                    "shuttle-forward-slow" => {
+                        self.shuttle.slow(1.0);
+                    }
+                    "shuttle-back-slow" => {
+                        self.shuttle.slow(-1.0);
+                    }
+                    _ => {
+                        self.shuttle.reverse();
+                    }
                 }
                 // Backward from the head has nowhere to go.
                 if self.shuttle.rate() < 0.0 && self.playhead <= 0.0 {

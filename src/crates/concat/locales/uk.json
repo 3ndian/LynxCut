@@ -677,6 +677,8 @@
   "shortcuts.selectAll": "Вибрати все",
   "shortcuts.shuttleBack": "Човник назад",
   "shortcuts.shuttleForward": "Човник уперед",
+  "shortcuts.shuttleBackSlow": "Shuttle back, half speed",
+  "shortcuts.shuttleForwardSlow": "Shuttle forward, half speed",
   "shortcuts.shuttleStop": "Зупинити човник",
   "shortcuts.splitTool": "Інструмент розрізання",
   "shortcuts.stepBack": "Назад на кадр",

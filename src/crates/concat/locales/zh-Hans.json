@@ -677,6 +677,8 @@
   "shortcuts.selectAll": "全选",
   "shortcuts.shuttleBack": "向后穿梭",
   "shortcuts.shuttleForward": "向前穿梭",
+  "shortcuts.shuttleBackSlow": "Shuttle back, half speed",
+  "shortcuts.shuttleForwardSlow": "Shuttle forward, half speed",
   "shortcuts.shuttleStop": "停止穿梭",
   "shortcuts.splitTool": "分割工具",
   "shortcuts.stepBack": "后退一帧",

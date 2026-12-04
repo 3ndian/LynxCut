@@ -677,6 +677,8 @@
   "shortcuts.selectAll": "Select all",
   "shortcuts.shuttleBack": "Shuttle back",
   "shortcuts.shuttleForward": "Shuttle forward",
+  "shortcuts.shuttleBackSlow": "Shuttle back, half speed",
+  "shortcuts.shuttleForwardSlow": "Shuttle forward, half speed",
   "shortcuts.shuttleStop": "Shuttle stop",
   "shortcuts.splitTool": "Split tool",
   "shortcuts.stepBack": "Step back a frame",

@@ -677,6 +677,8 @@
   "shortcuts.selectAll": "Alles selecteren",
   "shortcuts.shuttleBack": "Shuttle achteruit",
   "shortcuts.shuttleForward": "Shuttle vooruit",
+  "shortcuts.shuttleBackSlow": "Shuttle back, half speed",
+  "shortcuts.shuttleForwardSlow": "Shuttle forward, half speed",
   "shortcuts.shuttleStop": "Shuttle stoppen",
   "shortcuts.splitTool": "Splitsgereedschap",
   "shortcuts.stepBack": "Eén frame terug",

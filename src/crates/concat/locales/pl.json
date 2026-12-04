@@ -677,6 +677,8 @@
   "shortcuts.selectAll": "Zaznacz wszystko",
   "shortcuts.shuttleBack": "Shuttle do tyłu",
   "shortcuts.shuttleForward": "Shuttle do przodu",
+  "shortcuts.shuttleBackSlow": "Shuttle back, half speed",
+  "shortcuts.shuttleForwardSlow": "Shuttle forward, half speed",
   "shortcuts.shuttleStop": "Zatrzymaj shuttle",
   "shortcuts.splitTool": "Narzędzie podziału",
   "shortcuts.stepBack": "Klatka wstecz",

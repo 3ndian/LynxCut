@@ -677,6 +677,8 @@
   "shortcuts.selectAll": "انتخاب همه",
   "shortcuts.shuttleBack": "حرکت به عقب",
   "shortcuts.shuttleForward": "حرکت به جلو",
+  "shortcuts.shuttleBackSlow": "Shuttle back, half speed",
+  "shortcuts.shuttleForwardSlow": "Shuttle forward, half speed",
   "shortcuts.shuttleStop": "توقف حرکت",
   "shortcuts.splitTool": "ابزار برش",
   "shortcuts.stepBack": "یک فریم به عقب",

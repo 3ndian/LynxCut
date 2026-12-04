@@ -677,6 +677,8 @@
   "shortcuts.selectAll": "Seleziona tutto",
   "shortcuts.shuttleBack": "Shuttle indietro",
   "shortcuts.shuttleForward": "Shuttle avanti",
+  "shortcuts.shuttleBackSlow": "Shuttle back, half speed",
+  "shortcuts.shuttleForwardSlow": "Shuttle forward, half speed",
   "shortcuts.shuttleStop": "Ferma shuttle",
   "shortcuts.splitTool": "Strumento Dividi",
   "shortcuts.stepBack": "Indietro di un fotogramma",

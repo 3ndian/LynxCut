@@ -677,6 +677,8 @@
   "shortcuts.selectAll": "Chọn tất cả",
   "shortcuts.shuttleBack": "Shuttle lùi",
   "shortcuts.shuttleForward": "Shuttle tiến",
+  "shortcuts.shuttleBackSlow": "Shuttle back, half speed",
+  "shortcuts.shuttleForwardSlow": "Shuttle forward, half speed",
   "shortcuts.shuttleStop": "Dừng shuttle",
   "shortcuts.splitTool": "Công cụ tách",
   "shortcuts.stepBack": "Lùi một khung hình",

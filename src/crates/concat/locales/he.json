@@ -677,6 +677,8 @@
   "shortcuts.selectAll": "בחירת הכול",
   "shortcuts.shuttleBack": "שאטל אחורה",
   "shortcuts.shuttleForward": "שאטל קדימה",
+  "shortcuts.shuttleBackSlow": "Shuttle back, half speed",
+  "shortcuts.shuttleForwardSlow": "Shuttle forward, half speed",
   "shortcuts.shuttleStop": "עצירת שאטל",
   "shortcuts.splitTool": "כלי פיצול",
   "shortcuts.stepBack": "פריים אחד אחורה",

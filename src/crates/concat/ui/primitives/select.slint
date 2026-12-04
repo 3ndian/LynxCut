@@ -166,6 +166,11 @@ export component Select inherits Rectangle {
             root.ring = false;
         }
         key-pressed(event) => {
+            // After a click the field keeps focus, and Space there is the
+            // window's Play: only a Tab-focused field opens on Space.
+            if (event.text == " " && !root.ring) {
+                return EventResult.reject;
+            }
             if (event.text == Key.DownArrow || event.text == Key.UpArrow
                 || event.text == "\n" || event.text == " ") {
                 root.reveal();

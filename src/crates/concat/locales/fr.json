@@ -677,6 +677,8 @@
   "shortcuts.selectAll": "Tout sélectionner",
   "shortcuts.shuttleBack": "Navette arrière",
   "shortcuts.shuttleForward": "Navette avant",
+  "shortcuts.shuttleBackSlow": "Shuttle back, half speed",
+  "shortcuts.shuttleForwardSlow": "Shuttle forward, half speed",
   "shortcuts.shuttleStop": "Arrêter la navette",
   "shortcuts.splitTool": "Outil Scinder",
   "shortcuts.stepBack": "Reculer d'une image",

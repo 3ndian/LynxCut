@@ -292,6 +292,12 @@ export component IconButton inherits Rectangle {
             root.ring = false;
         }
         key-pressed(event) => {
+            // Space presses a button only while the keyboard put focus on it
+            // (Tab). After a mouse click the button keeps focus, and Space
+            // there is the window's Play, so it passes on up.
+            if (event.text == " " && !root.ring) {
+                return EventResult.reject;
+            }
             if (event.text == " " || event.text == "\n") {
                 root.clicked();
                 return EventResult.accept;

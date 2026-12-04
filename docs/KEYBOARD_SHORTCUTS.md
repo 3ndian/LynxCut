@@ -16,6 +16,8 @@ On the start screen only `Ctrl` + `O`, `Ctrl` + `Q` (Windows/Linux) and `Ctrl` +
 | `L` | Play forward; press again for 2×, 4×, 8× |
 | `J` | Play backward; press again for 2×, 4×, 8× |
 | `K` | Stop |
+| `Shift` + `L` | Play forward at half speed |
+| `Shift` + `J` | Play backward at half speed |
 | `Home` / `End` | Go to start / end of timeline |
 | `↑` / `↓` | Go to the previous / next cut: the nearest clip start or end on any track |
 | `←` / `→` | Step one frame back / forward |

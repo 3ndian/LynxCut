@@ -1141,6 +1141,25 @@ export component PreviewPane inherits Rectangle {
                 }
                 double-clicked => { viewport.fit(); }
 
+            // A trackpad pinch (or two fingers) zooms the view about the
+            // fingers' middle, smoothly: each update applies the change
+            // since the last, so the picture grows and shrinks with them.
+            // Under the stage, not over it, as the timeline's own pinch is:
+            // the surfaces above turn a pinch down and it falls through to
+            // here. The fit button and a double click bring the view back.
+            pinch := ScaleRotateGestureHandler {
+                width: 100%;
+                height: 100%;
+                property <float> last: 1;
+                started => { self.last = 1; }
+                updated => {
+                    if (self.scale > 0 && self.last > 0) {
+                        viewport.zoom-about(self.scale / self.last, self.center.x, self.center.y);
+                        self.last = self.scale;
+                    }
+                }
+            }
+
             stage := Rectangle {
                 x: (parent.width - self.width) / 2 + viewport.shown-x;
                 y: (parent.height - self.height) / 2 + viewport.shown-y;

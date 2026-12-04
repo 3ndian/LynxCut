@@ -677,6 +677,8 @@
   "shortcuts.selectAll": "Pilih semua",
   "shortcuts.shuttleBack": "Shuttle mundur",
   "shortcuts.shuttleForward": "Shuttle maju",
+  "shortcuts.shuttleBackSlow": "Shuttle back, half speed",
+  "shortcuts.shuttleForwardSlow": "Shuttle forward, half speed",
   "shortcuts.shuttleStop": "Hentikan shuttle",
   "shortcuts.splitTool": "Alat pisah",
   "shortcuts.stepBack": "Mundur satu bingkai",

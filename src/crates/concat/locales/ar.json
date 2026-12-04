@@ -677,6 +677,8 @@
   "shortcuts.selectAll": "تحديد الكل",
   "shortcuts.shuttleBack": "تمرير للخلف",
   "shortcuts.shuttleForward": "تمرير للأمام",
+  "shortcuts.shuttleBackSlow": "Shuttle back, half speed",
+  "shortcuts.shuttleForwardSlow": "Shuttle forward, half speed",
   "shortcuts.shuttleStop": "إيقاف التمرير",
   "shortcuts.splitTool": "أداة التقسيم",
   "shortcuts.stepBack": "إطار واحد للخلف",

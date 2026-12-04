@@ -6,7 +6,7 @@ category = "Voice"
 order = 45
 intensity = "frequency"
 aliases = ["ringmod", "ring-mod"]
-description = "A metallic, alien voice: the sound multiplied by a tone."
+description = "A metallic, robotic voice: the sound multiplied by a tone, with the original kept underneath."
 
 [[param]]
 key = "frequency"
@@ -18,4 +18,4 @@ step = 10
 unit = "Hz"
 
 [ffmpeg]
-chain = "aeval=val(0)*sin(2*PI*{fixed(frequency, 0)}*t):c=same,alimiter=limit=0.94:level=false"
+chain = "tremolo=f={fixed(frequency, 0)}:d=1,alimiter=limit=0.94:level=false"

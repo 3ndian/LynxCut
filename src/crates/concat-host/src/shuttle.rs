@@ -19,6 +19,9 @@
 /// The speeds, as multiples of normal, one rung per press.
 pub const LADDER: [f64; 4] = [1.0, 2.0, 4.0, 8.0];
 
+/// The speed of Shift+J and Shift+L, as a multiple of normal.
+pub const SLOW: f64 = 0.5;
+
 /// Where the shuttle is: a signed rate, 0 for stopped.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shuttle {
@@ -63,6 +66,14 @@ impl Shuttle {
         self.press(-1.0)
     }
 
+    /// Shift+L (`direction` 1) or Shift+J (-1): half speed that way, from
+    /// rest or from any speed. A plain press after it goes to 1x, as from
+    /// rest. Returns the new rate.
+    pub fn slow(&mut self, direction: f64) -> f64 {
+        self.rate = direction * SLOW;
+        self.rate
+    }
+
     /// K pressed, or the transport paused by other means.
     pub fn stop(&mut self) {
         self.rate = 0.0;
@@ -105,6 +116,15 @@ impl Shuttle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shift_j_and_l_play_at_half_speed() {
+        let mut s = Shuttle::stopped();
+        assert_eq!(s.slow(1.0), 0.5);
+        assert_eq!(s.slow(-1.0), -0.5);
+        assert_eq!(s.label(), "\u{2212}0.5\u{00d7}");
+        assert_eq!(s.forward(), 1.0, "a plain press goes to 1x");
+    }
 
     #[test]
     fn l_from_rest_plays_forward_at_one() {

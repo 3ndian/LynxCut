@@ -677,6 +677,8 @@
   "shortcuts.selectAll": "Összes kijelölése",
   "shortcuts.shuttleBack": "Shuttle hátra",
   "shortcuts.shuttleForward": "Shuttle előre",
+  "shortcuts.shuttleBackSlow": "Shuttle back, half speed",
+  "shortcuts.shuttleForwardSlow": "Shuttle forward, half speed",
   "shortcuts.shuttleStop": "Shuttle megállítása",
   "shortcuts.splitTool": "Vágóeszköz",
   "shortcuts.stepBack": "Egy képkocka vissza",

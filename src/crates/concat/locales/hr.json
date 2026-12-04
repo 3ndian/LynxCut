@@ -677,6 +677,8 @@
   "shortcuts.selectAll": "Odaberi sve",
   "shortcuts.shuttleBack": "Shuttle unatrag",
   "shortcuts.shuttleForward": "Shuttle naprijed",
+  "shortcuts.shuttleBackSlow": "Shuttle back, half speed",
+  "shortcuts.shuttleForwardSlow": "Shuttle forward, half speed",
   "shortcuts.shuttleStop": "Zaustavi shuttle",
   "shortcuts.splitTool": "Alat za razdvajanje",
   "shortcuts.stepBack": "Korak unatrag za jedan kadar",

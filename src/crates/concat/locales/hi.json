@@ -677,6 +677,8 @@
   "shortcuts.selectAll": "सब चुनें",
   "shortcuts.shuttleBack": "पीछे शटल",
   "shortcuts.shuttleForward": "आगे शटल",
+  "shortcuts.shuttleBackSlow": "Shuttle back, half speed",
+  "shortcuts.shuttleForwardSlow": "Shuttle forward, half speed",
   "shortcuts.shuttleStop": "शटल रोकें",
   "shortcuts.splitTool": "स्प्लिट टूल",
   "shortcuts.stepBack": "एक फ़्रेम पीछे",

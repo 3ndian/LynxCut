@@ -677,6 +677,8 @@
   "shortcuts.selectAll": "すべて選択",
   "shortcuts.shuttleBack": "シャトル逆再生",
   "shortcuts.shuttleForward": "シャトル再生",
+  "shortcuts.shuttleBackSlow": "Shuttle back, half speed",
+  "shortcuts.shuttleForwardSlow": "Shuttle forward, half speed",
   "shortcuts.shuttleStop": "シャトル停止",
   "shortcuts.splitTool": "分割ツール",
   "shortcuts.stepBack": "1 フレーム戻る",

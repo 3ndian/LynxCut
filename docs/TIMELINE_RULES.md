@@ -207,10 +207,33 @@ Status key: **Built** (in the app), **Proposed** (not built yet).
 ## New effects agreed (not built)
 
 - **N1 (Proposed).** Video: Bulge (B1-B5), Stretch line (B6).
-- **N2 (Proposed).** Audio: Bitcrusher, Overdrive (Drive control), Ring
-  modulator (Frequency control).
+- **N2 (Built).** Audio: Bitcrusher, Overdrive (Drive control), Ring
+  modulator (Frequency control). Package chains may only use filters on the
+  allowlist in `concat-effects/src/filters.rs` (no `aeval`), and aliases are
+  lowercase letters, digits and dashes. Ring modulator uses `tremolo` at full
+  depth, so the original voice stays under the metallic tone; a true ring
+  modulator needs a filter that is not on the list.
 - **N3 (Proposed).** Save a clip's effects and colour grade together as a
   named preset, reusable on any clip.
+
+## Keyboard focus
+
+- **F1 (Built, unverified).** Clicking a button or menu with the mouse never
+  makes Space (or the arrows, on tab strips and segmented controls) act on
+  that control afterwards. Space always plays/pauses unless the control was
+  reached with Tab. Implemented as: the control only answers Space when its
+  keyboard ring is showing (focus came from Tab). Number fields and text
+  boxes still take their own keys while being typed in. Arrow keys on
+  steppers, knobs and sliders still adjust them after a click (deliberate);
+  say if that should change too.
+
+## Preview view
+
+- **V1 (Built, unverified for pinch).** On the preview window: pinch (trackpad
+  or two fingers) zooms smoothly about the fingers' middle; Ctrl/Cmd + wheel
+  zooms about the pointer; plain wheel pans; drag pans; a double click or the
+  Fit button (to the right of the quality picker, enabled once the view has
+  moved off fit) puts it back to fitting the pane. Zoom range 2% to 800%.
 
 ## Timeline ruler
 
@@ -233,6 +256,10 @@ Status key: **Built** (in the app), **Proposed** (not built yet).
   there.
 
 ## Playback
+
+- **K2 (Built, unverified).** Shift+L plays forward and Shift+J backward at
+  half speed (0.5x, readout shows it), from rest or from any speed. A plain
+  J or L after it goes to 1x. Rebindable like the other shuttle keys.
 
 - **K1 (Built).** J plays backward, K stops, L plays forward; repeated
   presses step 1, 2, 4, 8 times speed. Pitch is kept unless the Settings

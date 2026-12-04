@@ -43,6 +43,11 @@ export component SectionTabs inherits Rectangle {
             root.ring = false;
         }
         key-pressed(event) => {
+            // Arrows move the choice only for a Tab-focused control; after a
+            // click they pass on up (frame stepping and the like).
+            if (!root.ring) {
+                return EventResult.reject;
+            }
             if (event.text == Key.RightArrow || event.text == Key.DownArrow) {
                 root.select(Math.mod(root.current + 1, root.options.length));
                 return EventResult.accept;

@@ -677,6 +677,8 @@
   "shortcuts.selectAll": "เลือกทั้งหมด",
   "shortcuts.shuttleBack": "ชัตเทิลถอยหลัง",
   "shortcuts.shuttleForward": "ชัตเทิลไปข้างหน้า",
+  "shortcuts.shuttleBackSlow": "Shuttle back, half speed",
+  "shortcuts.shuttleForwardSlow": "Shuttle forward, half speed",
   "shortcuts.shuttleStop": "หยุดชัตเทิล",
   "shortcuts.splitTool": "เครื่องมือแยก",
   "shortcuts.stepBack": "ถอยหลังหนึ่งเฟรม",

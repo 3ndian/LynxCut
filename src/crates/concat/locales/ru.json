@@ -677,6 +677,8 @@
   "shortcuts.selectAll": "Выделить всё",
   "shortcuts.shuttleBack": "Челнок назад",
   "shortcuts.shuttleForward": "Челнок вперёд",
+  "shortcuts.shuttleBackSlow": "Shuttle back, half speed",
+  "shortcuts.shuttleForwardSlow": "Shuttle forward, half speed",
   "shortcuts.shuttleStop": "Остановить челнок",
   "shortcuts.splitTool": "Инструмент разрезания",
   "shortcuts.stepBack": "Шаг назад на кадр",

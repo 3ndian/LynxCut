@@ -677,6 +677,8 @@
   "shortcuts.selectAll": "Tümünü seç",
   "shortcuts.shuttleBack": "Geri mekik",
   "shortcuts.shuttleForward": "İleri mekik",
+  "shortcuts.shuttleBackSlow": "Shuttle back, half speed",
+  "shortcuts.shuttleForwardSlow": "Shuttle forward, half speed",
   "shortcuts.shuttleStop": "Mekiği durdur",
   "shortcuts.splitTool": "Böl aracı",
   "shortcuts.stepBack": "Bir kare geri git",

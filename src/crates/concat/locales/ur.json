@@ -677,6 +677,8 @@
   "shortcuts.selectAll": "سب منتخب کریں",
   "shortcuts.shuttleBack": "پیچھے شٹل",
   "shortcuts.shuttleForward": "آگے شٹل",
+  "shortcuts.shuttleBackSlow": "Shuttle back, half speed",
+  "shortcuts.shuttleForwardSlow": "Shuttle forward, half speed",
   "shortcuts.shuttleStop": "شٹل روکیں",
   "shortcuts.splitTool": "تقسیم ٹول",
   "shortcuts.stepBack": "ایک فریم پیچھے",

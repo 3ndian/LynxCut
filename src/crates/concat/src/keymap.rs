@@ -169,6 +169,15 @@ pub const ACTIONS: &[Action] = &[
         id: "shuttle-forward",
         defaults: &["l"],
     },
+    // Shift with J or L: the same, at half speed.
+    Action {
+        id: "shuttle-back-slow",
+        defaults: &["shift+j"],
+    },
+    Action {
+        id: "shuttle-forward-slow",
+        defaults: &["shift+l"],
+    },
     // The marks: where the part to export begins and ends, on the keys
     // every editor uses; Alt+X lets go of both.
     Action {
@@ -252,6 +261,8 @@ pub fn name(id: &str) -> String {
         "shuttle-back" => i18n::t("shortcuts.shuttleBack"),
         "shuttle-stop" => i18n::t("shortcuts.shuttleStop"),
         "shuttle-forward" => i18n::t("shortcuts.shuttleForward"),
+        "shuttle-back-slow" => i18n::t("shortcuts.shuttleBackSlow"),
+        "shuttle-forward-slow" => i18n::t("shortcuts.shuttleForwardSlow"),
         "mark-in" => i18n::t("shortcuts.markIn"),
         "mark-out" => i18n::t("shortcuts.markOut"),
         "clear-marks" => i18n::t("shortcuts.clearMarks"),

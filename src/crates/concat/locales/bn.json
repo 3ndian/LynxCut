@@ -677,6 +677,8 @@
   "shortcuts.selectAll": "সব নির্বাচন করুন",
   "shortcuts.shuttleBack": "পিছনে শাটল",
   "shortcuts.shuttleForward": "সামনে শাটল",
+  "shortcuts.shuttleBackSlow": "Shuttle back, half speed",
+  "shortcuts.shuttleForwardSlow": "Shuttle forward, half speed",
   "shortcuts.shuttleStop": "শাটল থামান",
   "shortcuts.splitTool": "বিভক্তকরণ টুল",
   "shortcuts.stepBack": "এক ফ্রেম পিছনে",

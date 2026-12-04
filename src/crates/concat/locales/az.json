@@ -677,6 +677,8 @@
   "shortcuts.selectAll": "Hamısını seç",
   "shortcuts.shuttleBack": "Geri sürüşdür",
   "shortcuts.shuttleForward": "İrəli sürüşdür",
+  "shortcuts.shuttleBackSlow": "Shuttle back, half speed",
+  "shortcuts.shuttleForwardSlow": "Shuttle forward, half speed",
   "shortcuts.shuttleStop": "Sürüşdürməni dayandır",
   "shortcuts.splitTool": "Bölmə aləti",
   "shortcuts.stepBack": "Bir kadr geri",
