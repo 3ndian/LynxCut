@@ -122,6 +122,17 @@ impl Studio {
                     crate::panes::settings::SettingsMsg::ServerApply { stop_jobs: true },
                 ));
             }
+            Some(Confirm::UnsavedChanges { leaving }) => match self.save_for_leaving() {
+                Ok(()) => self.leave(leaving),
+                Err(error) => {
+                    log::error!(
+                        "close: saving {} before leaving failed: {error}; it stays open",
+                        self.project_name
+                    );
+                    self.confirm = Some(Confirm::QuitWithoutSaving { error });
+                }
+            },
+            Some(Confirm::RestoreRecovery) => self.restore_recovery(),
             Some(Confirm::QuitWithoutSaving { .. }) => {
                 crate::closing("by Quit without saving");
                 log::warn!(
@@ -170,6 +181,26 @@ impl Studio {
                 action: t("close.quitWithoutSaving").into(),
                 ..Default::default()
             },
+            Confirm::UnsavedChanges { .. } => crate::ui::ConfirmData {
+                open: true,
+                title: tf("close.saveTitle", &[&self.project_name]).into(),
+                message: t("close.saveMessage").into(),
+                action: t("close.save").into(),
+                alt: t("close.dontSave").into(),
+                calm: true,
+                glyph: crate::ui::Glyph::Check,
+                ..Default::default()
+            },
+            Confirm::RestoreRecovery => crate::ui::ConfirmData {
+                open: true,
+                title: t("close.restoreTitle").into(),
+                message: t("close.restoreMessage").into(),
+                action: t("close.restore").into(),
+                alt: t("close.discardRecovery").into(),
+                cancel: t("close.later").into(),
+                calm: true,
+                glyph: crate::ui::Glyph::Reset,
+            },
             Confirm::Restart => crate::ui::ConfirmData {
                 open: true,
                 title: t("settings.restartTitle").into(),
@@ -178,6 +209,7 @@ impl Studio {
                 cancel: t("settings.restartLater").into(),
                 calm: true,
                 glyph: crate::ui::Glyph::Reset,
+                ..Default::default()
             },
             Confirm::StopServerJobs { jobs } => crate::ui::ConfirmData {
                 open: true,
@@ -583,7 +615,7 @@ impl Studio {
         self.assign_media_rows();
         let survivors: HashSet<String> = self.clips().into_iter().map(|(id, _)| id).collect();
         self.selection.retain(|id| survivors.contains(id));
-        self.schedule_autosave();
+        self.schedule_saving();
         self.sync_audio();
         self.request_media_art();
         self.request_preview();
@@ -642,6 +674,131 @@ impl Studio {
         echo.items.update(id, change).is_ok()
     }
 
+    /// What a change sets going: the project file a moment later when the
+    /// setting says every change is saved; otherwise a recovery copy a few
+    /// minutes after the first change no Save has written, so the project's
+    /// own file is changed only by Save.
+    fn schedule_saving(&mut self) {
+        if self.prefs.saves_every_change() {
+            self.schedule_autosave();
+            return;
+        }
+        if self.recovery.running() {
+            return;
+        }
+        let minutes = u64::from(self.prefs.recovery_minutes());
+        self.recovery.start(
+            slint::TimerMode::SingleShot,
+            std::time::Duration::from_secs(minutes * 60),
+            || {
+                crate::host::Shell::with(|shell, app| {
+                    shell.studio.borrow_mut().save_recovery();
+                    shell.studio.borrow().publish_status(&app);
+                });
+            },
+        );
+    }
+
+    /// Writes the recovery copy beside the project, on the save lane: the
+    /// project's own file is left alone, and so is its unsaved mark.
+    pub fn save_recovery(&mut self) {
+        self.recovery.stop();
+        if !self.dirty {
+            return;
+        }
+        let Some(session) = self.session.as_mut() else {
+            return;
+        };
+        let pending = session.prepare_save(None);
+        let key = format!("{}#recovery", pending.folder.to_string_lossy());
+        let name = self.project_name.clone();
+        let began = std::time::Instant::now();
+        crate::host::spawn_save(
+            key,
+            false,
+            move || concat_host::session::write_recovery(&pending),
+            move |_, _, _, result, _| match result {
+                Ok(()) => log::debug!(
+                    "project: recovery copy of {name} written in {}",
+                    concat_log::span(began.elapsed())
+                ),
+                Err(error) => log::warn!(
+                    "project: writing the recovery copy of {name} failed: {error}; the next change tries again"
+                ),
+            },
+            |studio, app, _| studio.publish_status(app),
+        );
+    }
+
+    /// Writes the project's file at once, for a way out that asks first:
+    /// the recovery copy has done its work and goes.
+    fn save_for_leaving(&mut self) -> Result<(), String> {
+        self.flush_commit();
+        let Some(session) = self.session.as_mut() else {
+            return Ok(());
+        };
+        let pending = session.prepare_save(None);
+        concat_host::session::write_save(&pending)?;
+        concat_host::session::clear_recovery(&pending.folder);
+        self.dirty = false;
+        Ok(())
+    }
+
+    /// Goes on from the unsaved-changes question: the project let go, and
+    /// the app with it unless the way out was back to the start screen.
+    fn leave(&mut self, leaving: Leaving) {
+        if leaving == Leaving::Quit {
+            crate::closing("after the save question");
+        }
+        self.release_project();
+        if let Some(after) = self.after_leave.take() {
+            after();
+        }
+        if leaving == Leaving::Quit {
+            slint::quit_event_loop().ok();
+        }
+    }
+
+    /// The recovery copy put in the project's place, and the project opened
+    /// again from it.
+    fn restore_recovery(&mut self) {
+        let Some(path) = self.session.as_ref().map(|s| s.path().to_owned()) else {
+            return;
+        };
+        if let Err(error) = concat_host::session::adopt_recovery(std::path::Path::new(&path)) {
+            log::error!("project: restoring the recovery copy failed: {error}");
+            self.notify(&tf("studio.couldNotSave", &[&error]), true);
+            return;
+        }
+        log::info!("project: restoring {} from its recovery copy", self.project_name);
+        self.release_project();
+        if let Err(error) = self.open_project_at(&path) {
+            self.notify(&tf("studio.couldNotSave", &[&error]), true);
+        }
+    }
+
+    /// The confirmation sheet's middle button: Don't Save, or Discard.
+    pub fn confirm_alternate(&mut self) {
+        match self.confirm.take() {
+            Some(Confirm::UnsavedChanges { leaving }) => {
+                log::warn!(
+                    "close: {} left without saving; the changes since the last save are let go",
+                    self.project_name
+                );
+                if let Some(session) = self.session.as_ref() {
+                    concat_host::session::clear_recovery(std::path::Path::new(session.path()));
+                }
+                self.leave(leaving);
+            }
+            Some(Confirm::RestoreRecovery) => {
+                if let Some(session) = self.session.as_ref() {
+                    concat_host::session::clear_recovery(std::path::Path::new(session.path()));
+                }
+            }
+            other => self.confirm = other,
+        }
+    }
+
     fn schedule_autosave(&mut self) {
         // A second and a half after the last change, not after the first:
         // a drag that commits ten edits saves once.
@@ -670,6 +827,7 @@ impl Studio {
             return;
         };
         self.autosave.stop();
+        self.recovery.stop();
         // The write order is captured with the snapshot, not later when a
         // worker happens to pick it up.
         let pending = session.prepare_save(None);
@@ -680,7 +838,14 @@ impl Studio {
         crate::host::spawn_save(
             path,
             announce,
-            move || concat_host::session::write_save(&pending),
+            move || {
+                let written = concat_host::session::write_save(&pending);
+                if written.is_ok() {
+                    // What the recovery copy kept is in the file now.
+                    concat_host::session::clear_recovery(&pending.folder);
+                }
+                written
+            },
             move |studio, _, _, result, announce| match result {
                 Ok(_) if announce => {
                     log::info!(

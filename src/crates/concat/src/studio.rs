@@ -86,6 +86,7 @@ mod merge_words_tests;
 mod monitor;
 mod placing;
 mod project_files;
+mod scratch;
 mod publish;
 mod speech;
 #[cfg(test)]
@@ -1077,6 +1078,16 @@ pub struct Studio {
     /// Unsaved changes, and the timer that writes them.
     dirty: bool,
     autosave: slint::Timer,
+    /// Writes the recovery copy while changes wait for a Save.
+    recovery: slint::Timer,
+    /// Where an unsaved-changes question, if one is asked, goes on to:
+    /// set by the way out that is not leaving the app.
+    pub leaving: Leaving,
+    /// The Scratch tab: the take and where the hand is.
+    pub scratch: scratch::ScratchState,
+    /// What a quit for an update or a restart goes on to once the project
+    /// is let go, held while the unsaved-changes question is up.
+    pub after_leave: Option<Box<dyn FnOnce()>>,
 
     // ── the bin ──
     pub media: crate::panes::media_bin::MediaBin,
@@ -2878,6 +2889,14 @@ fn retired_effects(doc: &Doc) -> Vec<String> {
     names
 }
 
+/// Where leaving a project goes: out of the app, or back to the start
+/// screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Leaving {
+    Quit,
+    Project,
+}
+
 /// What the confirmation sheet can ask about.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Confirm {
@@ -2890,6 +2909,12 @@ pub enum Confirm {
     /// this a disk unplugged, full or read-only made a window that would
     /// never close.
     QuitWithoutSaving { error: String },
+    /// Leaving with changes no Save has written: Save, Don't Save or
+    /// Cancel, and then on to `leaving`.
+    UnsavedChanges { leaving: Leaving },
+    /// A recovery copy newer than the project's file was found as the
+    /// project opened: Restore, Discard or decide later.
+    RestoreRecovery,
     /// Restarting for a setting that is read only at launch: the project
     /// is saved, and opens again in the new window.
     Restart,
@@ -3021,6 +3046,10 @@ impl Studio {
             document: Document::default(),
             dirty: false,
             autosave: slint::Timer::default(),
+            recovery: slint::Timer::default(),
+            leaving: Leaving::Quit,
+            scratch: Default::default(),
+            after_leave: None,
             media: crate::panes::media_bin::MediaBin::default(),
             peaks: HashMap::new(),
             beats: HashMap::new(),

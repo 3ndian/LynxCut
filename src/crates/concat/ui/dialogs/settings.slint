@@ -81,6 +81,8 @@ export struct SettingsData {
     scrub-audio: bool,
     /// the scrub sound's grain length, as a place in the list of lengths
     scrub-grain: int,
+    save-every-change: bool,
+    recovery: int,
     /// large files get a smaller copy for playback
     proxies: bool,
     /// a launch opens with the panels and the window where the last
@@ -703,6 +705,8 @@ export component SettingsDialog inherits Sheet {
     callback shuttle-pitch-changed(on: bool);
     callback scrub-audio-changed(on: bool);
     callback scrub-grain-chosen(index: int);
+    callback save-every-change-changed(on: bool);
+    callback recovery-chosen(index: int);
     callback proxies-changed(on: bool);
     callback remember-layout-changed(on: bool);
     callback gpu-changed(on: bool);
@@ -1069,6 +1073,31 @@ export component SettingsDialog inherits Sheet {
                     choice: root.data.scrub-grain;
                     open: false;
                     chose(index) => { root.scrub-grain-chosen(index); }
+                }
+
+                // Off, the project file changes only when Save is pressed,
+                // and a recovery copy beside it covers a crash. On, it is
+                // written a moment after every change.
+                DialogSection {
+                    ruled: false;
+                    title: I18n.t("settings.saveEveryChange");
+                    hint: I18n.t("settings.saveEveryChangeHint");
+                    switchable: true;
+                    on: root.data.save-every-change;
+                    open: false;
+                    switched(on) => { root.save-every-change-changed(on); }
+                }
+
+                // How often the recovery copy is written while changes
+                // wait for a Save.
+                DialogSection {
+                    ruled: false;
+                    title: I18n.t("settings.recoveryEvery");
+                    hint: I18n.t("settings.recoveryEveryHint");
+                    choices: ["1 min", "2 min", "3 min", "5 min", "10 min"];
+                    choice: root.data.recovery;
+                    open: false;
+                    chose(index) => { root.recovery-chosen(index); }
                 }
 
                 // Off, playback reads the files themselves. On, a file

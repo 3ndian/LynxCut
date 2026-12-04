@@ -321,6 +321,13 @@ pub struct Preferences {
     /// How long the grains of the scrub's sound are, in milliseconds: one of
     /// `SCRUB_GRAINS`. `None` is 30.
     pub scrub_grain_ms: Option<u32>,
+    /// Saves the project file about a second after every change, as the
+    /// app used to. `None` is off: the project is written by Save, and a
+    /// recovery copy beside it every `recovery_minutes`.
+    pub save_every_change: Option<bool>,
+    /// Minutes between recovery copies while changes are unsaved: one of
+    /// `RECOVERY_MINUTES`. `None` is 5.
+    pub recovery_minutes: Option<u32>,
     /// Scrub copies: every video gets a small copy written in the
     /// background, every frame of it a keyframe, which a scrub reads so the
     /// picture keeps up with the hand, and playback at Half and Quarter
@@ -495,6 +502,16 @@ impl Preferences {
     /// Whether the timeline shows its VU meters; see `vu_meters`.
     pub fn meters_shown(&self) -> bool {
         self.vu_meters.unwrap_or(true)
+    }
+
+    /// Whether every change writes the project file; see `save_every_change`.
+    pub fn saves_every_change(&self) -> bool {
+        self.save_every_change.unwrap_or(false)
+    }
+
+    /// Minutes between recovery copies, 1 to 10.
+    pub fn recovery_minutes(&self) -> u32 {
+        self.recovery_minutes.unwrap_or(5).clamp(1, 10)
     }
 
     /// The scrub sound's grain length in milliseconds.

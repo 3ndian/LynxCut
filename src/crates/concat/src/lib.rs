@@ -425,7 +425,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                 if studio.session.is_some() {
                     closing("by Quit");
                     terminating.set(true);
-                    if let Err(error) = studio.close_project() {
+                    if let Err(error) = studio.close_project_unasked() {
                         log::error!(
                             "close: saving {} before quitting failed: {error}; Concat quits without it",
                             studio.project_name
@@ -1524,6 +1524,36 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
             state.frame_selected(fill);
         }));
     }
+    // The Scratch tab: the pad, the cue strip and Record, Stop, Clear and
+    // Play. The pad's moves arrive as a stream, so they republish the lanes
+    // alone, as a drag of the playhead does.
+    {
+        let scratch = app.global::<Scratch>();
+        scratch.on_cue(on_lanes!(|state, across: f32| {
+            state.scratch_cue(across);
+        }));
+        scratch.on_cue_end(on_lanes!(|state| {
+            state.scratch_cue_end();
+        }));
+        scratch.on_pad(on_lanes!(|state, phase: i32, dx: f32| {
+            state.scratch_pad(phase, dx);
+        }));
+        scratch.on_record(on_window!(|state| {
+            state.scratch_record();
+        }));
+        scratch.on_stop(on_window!(|state| {
+            state.scratch_stop();
+        }));
+        scratch.on_clear(on_window!(|state| {
+            state.scratch_clear();
+        }));
+        scratch.on_play(on_window!(|state| {
+            state.scratch_play();
+        }));
+        scratch.on_set_reach(on_window!(|state, seconds: f32| {
+            state.scratch_set_reach(seconds);
+        }));
+    }
     // The Speed tab's curve: each verb edits the clip as it is previewed,
     // and the panel's commit lands it.
     {
@@ -2255,6 +2285,10 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     }));
     app.on_confirm_dismissed(on_window!(|state| {
         state.confirm = None;
+        state.after_leave = None;
+    }));
+    app.on_confirm_alternate(on_window!(|state| {
+        state.confirm_alternate();
     }));
 
     app.on_relink_all(on_window!(|state| {
@@ -2498,6 +2532,12 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     }));
     app.on_settings_scrub_audio_changed(on_window!(|state, on: bool| {
         state.handle(Msg::Settings(SettingsMsg::ScrubAudioChanged(on)));
+    }));
+    app.on_settings_save_every_change_changed(on_window!(|state, on: bool| {
+        state.handle(Msg::Settings(SettingsMsg::SaveEveryChangeChanged(on)));
+    }));
+    app.on_settings_recovery_chosen(on_window!(|state, index: i32| {
+        state.handle(Msg::Settings(SettingsMsg::RecoveryChosen(index)));
     }));
     app.on_settings_scrub_grain_chosen(on_window!(|state, index: i32| {
         state.handle(Msg::Settings(SettingsMsg::ScrubGrainChosen(index)));
@@ -2796,6 +2836,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                             // Back to the launch screen, not out of the
                             // app: a failed save keeps the project open and
                             // the notice below lands it on screen.
+                            state.leaving = crate::studio::Leaving::Project;
                             let _ = state.close_project();
                         }
                         "undo" => state.undo(),

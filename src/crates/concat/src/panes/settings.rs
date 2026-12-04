@@ -38,6 +38,9 @@ use crate::ui::{ModelData, SettingsData, ShortcutData};
 /// The grain lengths the scrub sound can have, in milliseconds.
 pub const SCRUB_GRAINS: [u32; 5] = [10, 20, 30, 45, 60];
 
+/// The minutes between recovery copies the settings sheet offers.
+pub const RECOVERY_MINUTES: [u32; 5] = [1, 2, 3, 5, 10];
+
 /// Everything that can happen to the settings sheet.
 #[derive(Clone, Debug)]
 pub enum SettingsMsg {
@@ -71,6 +74,10 @@ pub enum SettingsMsg {
     ScrubAudioChanged(bool),
     /// The scrub sound's grain length: an index into `SCRUB_GRAINS`.
     ScrubGrainChosen(i32),
+    /// Whether every change writes the project file.
+    SaveEveryChangeChanged(bool),
+    /// The recovery interval: an index into `RECOVERY_MINUTES`.
+    RecoveryChosen(i32),
     /// The scrub copies switch: whether every video gets a small copy that
     /// a scrub reads; see `Preferences::scrub_copies`.
     ProxiesChanged(bool),
@@ -287,6 +294,8 @@ pub struct SettingsPane {
     pub scrub_audio: bool,
     /// The scrub grain length's place in `SCRUB_GRAINS`.
     pub scrub_grain: i32,
+    /// The recovery interval's place in `RECOVERY_MINUTES`.
+    pub recovery: i32,
     /// Index into `SourcePreference::ALL`: where model downloads look first.
     pub download_source: usize,
     /// The base URL of a custom download source.
@@ -344,6 +353,10 @@ impl SettingsPane {
                     .iter()
                     .position(|ms| *ms == studio.prefs.scrub_grain())
                     .unwrap_or(2) as i32;
+                self.recovery = RECOVERY_MINUTES
+                    .iter()
+                    .position(|minutes| *minutes == studio.prefs.recovery_minutes())
+                    .unwrap_or(3) as i32;
                 // Not a choice: the app decodes on whatever hardware the
                 // platform has, and a file the hardware will not take opens
                 // in software (concat_media::hardware). Linux has no default
@@ -469,6 +482,19 @@ impl SettingsPane {
                 log::info!("settings: Sound while scrubbing {}", on_off(on));
                 self.scrub_audio = on;
                 studio.prefs.scrub_audio = on;
+                studio.prefs.save(&studio.host.dirs);
+            }
+            SettingsMsg::SaveEveryChangeChanged(on) => {
+                log::info!("settings: Save after every change {}", on_off(on));
+                studio.prefs.save_every_change = Some(on);
+                studio.prefs.save(&studio.host.dirs);
+            }
+            SettingsMsg::RecoveryChosen(index) => {
+                let index = index.clamp(0, RECOVERY_MINUTES.len() as i32 - 1);
+                let minutes = RECOVERY_MINUTES[index as usize];
+                log::info!("settings: Recovery copy every {minutes} min");
+                self.recovery = index;
+                studio.prefs.recovery_minutes = Some(minutes);
                 studio.prefs.save(&studio.host.dirs);
             }
             SettingsMsg::ScrubGrainChosen(index) => {
@@ -1262,6 +1288,8 @@ impl SettingsPane {
             shuttle_pitch: self.shuttle_pitch,
             scrub_audio: self.scrub_audio,
             scrub_grain: self.scrub_grain,
+            save_every_change: studio.prefs.saves_every_change(),
+            recovery: self.recovery,
             proxies: studio.prefs.scrub_copies(),
             remember_layout: studio.prefs.remembers_layout(),
             layout_switchable: !crate::platform::phone(),
@@ -1372,16 +1400,24 @@ fn quit_for_switch(how: &'static str, after: impl FnOnce() + Send + 'static) {
     on_ui(move |studio, app, models| {
         crate::closing(how);
         studio.save_layout(slint::ComponentHandle::window(app));
+        // Held where the unsaved-changes question can reach it: when the
+        // project has changes no Save has written, the person is asked, and
+        // the start of the new build waits for the answer.
+        let after: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+            std::cell::RefCell::new(Some(Box::new(after)));
         let outcome = close_window(
             || studio.close_project(),
             || {
-                after();
+                if let Some(after) = after.borrow_mut().take() {
+                    after();
+                }
                 slint::ComponentHandle::window(app).hide().ok();
                 slint::quit_event_loop().ok();
             },
         );
         if let Err(error) = outcome {
-            log::debug!("close: not switching, project could not be saved: {error}");
+            log::debug!("close: not switching yet, project not closed: {error}");
+            studio.after_leave = after.into_inner();
             studio.offer_quit_without_saving(error);
             studio.refresh_art();
             studio.publish(app, models);

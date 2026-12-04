@@ -429,6 +429,62 @@ pub fn write_save(pending: &PendingSave) -> Result<(), String> {
     .map(|_| ())
 }
 
+/// Where the recovery copy is kept, beside the project's document: what
+/// the app writes every few minutes while there are changes that no Save
+/// has written, so a crash costs those minutes and not the session.
+pub fn recovery_path(root: &Path) -> PathBuf {
+    root.join("project.recovery.concat")
+}
+
+/// Writes the recovery copy of a snapshot [`Session::prepare_save`]
+/// captured. The project's own file and its manifest are not touched.
+pub fn write_recovery(pending: &PendingSave) -> Result<(), String> {
+    std::fs::create_dir_all(&pending.folder)
+        .map_err(|error| format!("could not create {}: {error}", pending.folder.display()))?;
+    let file = recovery_path(&pending.folder);
+    concat_doc::save::save_document(&file, &pending.document)
+        .map(|_| ())
+        .map_err(|error| format!("could not write {}: {error}", file.display()))
+}
+
+/// Takes the recovery copy away, with the leftovers the steps of a save
+/// leave beside it: after a Save, or when the person lets the changes go.
+pub fn clear_recovery(root: &Path) {
+    let base = recovery_path(root);
+    for suffix in ["", ".prev", ".new"] {
+        let mut name = base.as_os_str().to_owned();
+        name.push(suffix);
+        let _ = std::fs::remove_file(PathBuf::from(name));
+    }
+}
+
+/// Whether a recovery copy newer than the project's own file is waiting:
+/// what an app that closed without a Save leaves.
+pub fn recovery_waiting(root: &Path) -> bool {
+    let modified = |path: PathBuf| std::fs::metadata(path).and_then(|meta| meta.modified());
+    match (modified(recovery_path(root)), modified(document_path(root))) {
+        (Ok(recovered), Ok(saved)) => recovered > saved,
+        (Ok(_), Err(_)) => true,
+        _ => false,
+    }
+}
+
+/// Puts the recovery copy in the project's place. The project's own file
+/// is kept beside it as `project.before-restore.concat`, so a restore is
+/// never a loss.
+pub fn adopt_recovery(root: &Path) -> Result<(), String> {
+    let document = document_path(root);
+    if document.is_file() {
+        let kept = root.join("project.before-restore.concat");
+        std::fs::copy(&document, &kept)
+            .map_err(|error| format!("could not keep {}: {error}", document.display()))?;
+    }
+    std::fs::copy(recovery_path(root), &document)
+        .map_err(|error| format!("could not restore {}: {error}", document.display()))?;
+    clear_recovery(root);
+    Ok(())
+}
+
 /// Where the copy of the document as it was last opened is kept, beside
 /// it: what the person can go back to whatever this run's saves did.
 pub fn opened_copy_path(root: &Path) -> PathBuf {

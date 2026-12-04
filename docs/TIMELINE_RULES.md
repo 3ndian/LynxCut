@@ -687,3 +687,61 @@ The Bulge's Strength now has a slider of -100 to 100 and a number of -300 to
   the one that answers to strength. To do: strength grip marker past the
   slider's end (beyond 100 / -100). A Bulge laid as a layer (not on a clip)
   still starts at the package's 30 x 30; make that round too.
+
+## Saving (patch 44, built, unverified)
+- **V1.** Cmd+S is the real save: it writes the project file and removes the
+  recovery copy. By default nothing else writes the project file.
+- **V2.** While changes wait for a Save, a recovery copy (`project.recovery.concat`,
+  beside the project) is written every N minutes (setting, 1/2/3/5/10, default 5),
+  counted from the first change after the last write. Save and a project's close
+  remove it.
+- **V3.** After a crash, opening the project finds a recovery copy newer than the
+  file and asks: Restore / Discard / Later. Restore keeps the old file beside the
+  project as `project.before-restore.concat`.
+- **V4.** Closing (window button, system close, Close Window, Close Project) with
+  unsaved changes asks Save / Don't Save / Cancel. Don't Save drops the recovery
+  copy too. Cancel keeps the project open.
+- **V5.** Setting "Save after every change" restores the old behaviour (project file
+  rewritten about 1.5 s after each change); no questions are asked on close.
+- **V6.** Quit for an update or restart asks the same question (the new build
+  starts after the answer). Cmd+Q on a Mac is bound to the same Close Window
+  route; if the system's own Quit takes it first, or the Dock's Quit is used, the
+  app cannot ask: the changes go into the recovery copy and the project file is
+  left as the last Save made it. Opening another project from inside an open one
+  does the same. Nothing is lost on any route.
+
+## Scratch step 1 (patch 45, built, unverified)
+- A fourth tab, Scratch, on a video clip with sound (last tab). One selected
+  video clip; a take belongs to its clip and is not shown on another.
+- Cue strip (the clip's length, small playhead; drag to find the place, with sound;
+  J/K/L work as everywhere). Clear (left), Play (middle), Record / Stop (right)
+  above the pad. Pad: drag to move picture and sound, relative to where the
+  finger lands; Reach slider (0.25 to 20 s of clip across the pad, default 2,
+  shown "pad = N s"). Record begins the take at once, nothing trimmed (SC19);
+  Stop ends it, nothing plays by itself. Play replays the take (hand and sound);
+  with no take it plays the clip from the cue.
+- Sound is heard live through the scrub engine at the scrub-sound detail setting,
+  whatever the timeline's own scrub-audio setting says. With a finger on the pad
+  the sound goes on at rest (repeating what is under the hand) and stops the
+  moment it lifts; the cue strip sounds only while it moves.
+- Solo (sound): while the pad, the cue strip, Record or a replay has the hand,
+  the engine is given only the scratched clip's sound (clips with the same start
+  and length, so a detached linked sound comes with it); the timeline's own sound
+  returns when the hand is off. The other lanes' pictures still show (picture
+  solo is not built).
+- Record moves a playhead outside the clip to the clip's start first.
+- To do: solo (only that clip's sound and picture while scratching), baking a take
+  into a linked clip, editing the curve, reopening a recipe, J/K/L tied to the cue.
+
+## Scratch bake plan (step 2, not built)
+- Picture: one new file rendered through the export renderer with a general
+  time map on the clip (timeline second -> source second, from the take, held
+  at the clip's ends) instead of a speed curve, which can only run forward.
+- Sound: the take's grains rendered offline (`grain::GrainPlayer` is pure; it
+  reads the clip's decoded sound through a function of time) at the same grain
+  length as live, written as a sound file, so the baked clip sounds as it did.
+- Both go into the project's bin and onto the timeline as a linked
+  video + audio pair in place of the scratched clip's span; the take (the path,
+  Reach, grain length) is stored with the clip as its recipe for re-baking.
+- Touches concat-core (the clip's source-time), concat-export and a render job;
+  best started once the current patches are known to compile.

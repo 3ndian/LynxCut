@@ -1,0 +1,434 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Jareer Abdullah
+
+//! The Scratch tab: a video clip's picture and sound played by hand on a
+//! pad, and what the hand did kept as a path (see the Scratch rules in
+//! docs/TIMELINE_RULES.md). This is the first step: the pad, the cue strip,
+//! Record, Stop, Clear and Play, with the sound heard as the hand moves.
+//! Turning a take into a clip on the timeline is the next.
+
+use super::*;
+use std::fmt::Write;
+use std::time::{Duration, Instant};
+
+/// How much of the clip one full width of the pad moves, to begin with.
+const DEFAULT_REACH: f64 = 2.0;
+/// The reach the slider offers, in seconds of clip across the pad.
+pub const REACH_RANGE: (f64, f64) = (0.25, 20.0);
+
+/// One moment of a take: when, where on the timeline, and whether a finger
+/// was on the pad.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sample {
+    /// Seconds since Record.
+    pub at: f64,
+    /// The timeline position the hand had reached, in seconds.
+    pub position: f64,
+    /// Kept for the bake, which needs to know a hold from a move.
+    #[allow(dead_code)]
+    pub down: bool,
+}
+
+/// The Scratch tab's state: what Record has kept and where the hand is.
+pub struct ScratchState {
+    /// Seconds of clip across the pad.
+    pub reach: f64,
+    pub recording: bool,
+    /// A finger is on the pad.
+    pub down: bool,
+    pub began: Option<Instant>,
+    pub take: Vec<Sample>,
+    /// The clip the take belongs to, by id.
+    pub clip: Option<String>,
+    /// The hand's last move: when and where, for the speed of the next.
+    last: Option<(Instant, f64)>,
+    rate: f64,
+    /// The take being played back: when it began.
+    replay: Option<Instant>,
+    replay_last: f64,
+    timer: slint::Timer,
+    /// Keeps the sound going while a finger rests on the pad.
+    hold_timer: slint::Timer,
+    /// Only the scratched clip's sound is in the engine.
+    solo: bool,
+}
+
+impl Default for ScratchState {
+    fn default() -> Self {
+        ScratchState {
+            reach: DEFAULT_REACH,
+            recording: false,
+            down: false,
+            began: None,
+            take: Vec::new(),
+            clip: None,
+            last: None,
+            rate: 0.0,
+            replay: None,
+            replay_last: 0.0,
+            timer: slint::Timer::default(),
+            hold_timer: slint::Timer::default(),
+            solo: false,
+        }
+    }
+}
+
+impl Studio {
+    /// The clip the tab works on - the one selected video clip - with where
+    /// it starts and how long it lasts, in timeline seconds.
+    fn scratch_target(&self) -> Option<(String, f64, f64)> {
+        let id = self.sole_selection()?;
+        let clip = self.clip(&id)?;
+        matches!(self.kind(clip), Kind::Video)
+            .then(|| (id, doc_view::start_s(clip), doc_view::len_s(clip)))
+    }
+
+    /// Whether the take on show is the selected clip's own: a take belongs
+    /// to the clip it was made on, and another clip chosen shows none.
+    fn scratch_mine(&self) -> bool {
+        self.scratch.clip.is_some()
+            && self.scratch.clip == self.scratch_target().map(|(id, ..)| id)
+    }
+
+    /// The sound of the hand going from `from` to `to`: its speed, smoothed
+    /// with the last move's, so the sound follows it. Always heard here,
+    /// whatever the timeline's own scrub setting says.
+    fn scratch_sound(&mut self, from: f64, to: f64, hold: bool) {
+        self.host.playback.set_scrub_grain(self.prefs.scrub_grain());
+        let now = Instant::now();
+        let raw = match self.scratch.last.replace((now, to)) {
+            Some((last, _)) => {
+                let gap = now.duration_since(last).as_secs_f64();
+                if gap > 0.0005 && gap < 0.25 {
+                    (to - from) / gap
+                } else {
+                    self.scratch.rate = 0.0;
+                    0.0
+                }
+            }
+            None => {
+                self.scratch.rate = 0.0;
+                0.0
+            }
+        };
+        let rate = (0.5 * self.scratch.rate + 0.5 * raw).clamp(-24.0, 24.0);
+        self.scratch.rate = rate;
+        self.host.playback.scrub(to, rate, hold);
+    }
+
+    /// Only the scratched clip is heard while the hand is on it: the
+    /// engine is given that clip's sound alone, and the timeline's own
+    /// afterwards. The picture of the other lanes still shows.
+    fn scratch_solo(&mut self, on: bool) {
+        if on == self.scratch.solo {
+            return;
+        }
+        if !on {
+            self.scratch.solo = false;
+            self.sync_audio();
+            return;
+        }
+        let Some((_, start, len)) = self.scratch_target() else {
+            return;
+        };
+        let Some(session) = self.session.as_ref() else {
+            return;
+        };
+        let clips: Vec<_> = session
+            .flattened_clips()
+            .into_iter()
+            .filter(|clip| (clip.start - start).abs() < 1e-3 && (clip.duration - len).abs() < 1e-3)
+            .collect();
+        self.host
+            .playback
+            .set_clips(std::path::PathBuf::from(session.path()), audio_specs(&clips));
+        self.scratch.solo = true;
+    }
+
+    /// While a finger rests on the pad the sound goes on, repeating what is
+    /// under the hand, and dies the moment it lifts.
+    fn scratch_hold(&mut self) {
+        if !self.scratch.down {
+            self.scratch.hold_timer.stop();
+            return;
+        }
+        let still = self
+            .scratch
+            .last
+            .is_none_or(|(at, _)| at.elapsed() > Duration::from_millis(60));
+        if still {
+            self.scratch.rate = 0.0;
+            self.host
+                .playback
+                .scrub(f64::from(self.playhead), 0.0, true);
+        }
+    }
+
+    /// Everything the hand was making sound with stops.
+    fn scratch_quiet(&mut self) {
+        self.scratch.hold_timer.stop();
+        self.scratch.last = None;
+        self.host.playback.scrub_end();
+        if !self.scratch.recording && self.scratch.replay.is_none() {
+            self.scratch_solo(false);
+        }
+    }
+
+    /// Moves the playhead to `to` inside the clip, with sound, and keeps
+    /// the move if a take is being made.
+    fn scratch_go(&mut self, to: f64) {
+        let Some((_, start, len)) = self.scratch_target() else {
+            return;
+        };
+        let to = to.clamp(start, start + len);
+        let from = f64::from(self.playhead);
+        self.seek(to as f32);
+        let hold = self.scratch.down;
+        self.scratch_sound(from, to, hold);
+        self.scratch_note();
+    }
+
+    /// Puts the hand's present place into the take, while recording.
+    fn scratch_note(&mut self) {
+        if !self.scratch.recording {
+            return;
+        }
+        let Some(began) = self.scratch.began else {
+            return;
+        };
+        let sample = Sample {
+            at: began.elapsed().as_secs_f64(),
+            position: f64::from(self.playhead),
+            down: self.scratch.down,
+        };
+        self.scratch.take.push(sample);
+    }
+
+    /// The cue strip dragged: `across` is 0 at the clip's start, 1 at its
+    /// end. Finds the place before a take; during one it is only a gauge.
+    pub fn scratch_cue(&mut self, across: f32) {
+        if self.scratch.recording || self.scratch.replay.is_some() {
+            return;
+        }
+        let Some((_, start, len)) = self.scratch_target() else {
+            return;
+        };
+        self.scratch_solo(true);
+        self.scratch_go(start + f64::from(across.clamp(0.0, 1.0)) * len);
+    }
+
+    /// The cue strip let go: its sound stops.
+    pub fn scratch_cue_end(&mut self) {
+        if !self.scratch.recording && self.scratch.replay.is_none() {
+            self.scratch_quiet();
+        }
+    }
+
+    /// The pad: `phase` 0 a finger lands, 1 it moves by `dx` (a fraction of
+    /// the pad's width), 2 it lifts. The move is relative, so wherever the
+    /// finger lands the picture does not jump; `reach` is how far a whole
+    /// width goes.
+    pub fn scratch_pad(&mut self, phase: i32, dx: f32) {
+        if self.scratch.replay.is_some() {
+            return;
+        }
+        match phase {
+            0 => {
+                self.scratch_solo(true);
+                self.scratch.down = true;
+                self.scratch.last = None;
+                self.scratch_note();
+                // The sound begins with the touch, at rest, and keeps on.
+                self.host
+                    .playback
+                    .scrub(f64::from(self.playhead), 0.0, true);
+                self.scratch.hold_timer.start(
+                    slint::TimerMode::Repeated,
+                    Duration::from_millis(30),
+                    || {
+                        crate::host::Shell::with(|shell, _| {
+                            shell.studio.borrow_mut().scratch_hold();
+                        });
+                    },
+                );
+            }
+            1 => {
+                let to = f64::from(self.playhead) + f64::from(dx) * self.scratch.reach;
+                self.scratch_go(to);
+            }
+            _ => {
+                self.scratch.down = false;
+                self.scratch_note();
+                self.scratch_quiet();
+            }
+        }
+    }
+
+    /// Record: the take begins at once, from where the playhead is, and
+    /// nothing of its start is trimmed.
+    pub fn scratch_record(&mut self) {
+        let Some((id, ..)) = self.scratch_target() else {
+            return;
+        };
+        self.scratch_stop_replay();
+        self.pause();
+        // The hand starts on the clip: a playhead outside it comes to its
+        // start, so the first move does not jump the picture.
+        if let Some((_, start, len)) = self.scratch_target() {
+            let at = f64::from(self.playhead);
+            if at < start || at > start + len {
+                self.seek(start as f32);
+            }
+        }
+        self.scratch_solo(true);
+        self.scratch.clip = Some(id);
+        self.scratch.take.clear();
+        self.scratch.recording = true;
+        self.scratch.began = Some(Instant::now());
+        self.scratch_note();
+    }
+
+    /// Stop: the take ends where it is. Nothing plays on its own after.
+    pub fn scratch_stop(&mut self) {
+        if self.scratch.recording {
+            self.scratch.down = false;
+            self.scratch_note();
+            self.scratch.recording = false;
+            self.scratch.began = None;
+            self.scratch_quiet();
+        }
+        self.scratch_stop_replay();
+    }
+
+    /// Clear: the take is let go.
+    pub fn scratch_clear(&mut self) {
+        self.scratch_stop();
+        self.scratch.take.clear();
+    }
+
+    /// The reach changed, in seconds of clip across the pad.
+    pub fn scratch_set_reach(&mut self, seconds: f32) {
+        self.scratch.reach = f64::from(seconds).clamp(REACH_RANGE.0, REACH_RANGE.1);
+    }
+
+    /// Play: the take, hand and sound as they were; with no take, the clip
+    /// from the cue.
+    pub fn scratch_play(&mut self) {
+        if self.scratch.recording {
+            return;
+        }
+        if self.scratch.replay.is_some() {
+            self.scratch_stop_replay();
+            return;
+        }
+        let Some((_, start, len)) = self.scratch_target() else {
+            return;
+        };
+        if self.scratch.take.len() < 2 || !self.scratch_mine() {
+            let at = f64::from(self.playhead);
+            if at < start || at >= start + len - 0.05 {
+                self.seek(start as f32);
+            }
+            self.play_toggle();
+            return;
+        }
+        self.pause();
+        self.scratch_solo(true);
+        self.scratch.replay = Some(Instant::now());
+        self.scratch.replay_last = self.scratch.take[0].position;
+        self.scratch.last = None;
+        self.scratch.timer.start(
+            slint::TimerMode::Repeated,
+            Duration::from_millis(16),
+            || {
+                crate::host::Shell::with(|shell, app| {
+                    shell.studio.borrow_mut().scratch_tick();
+                    // The playhead and the picture move with the hand.
+                    shell.studio.borrow().publish_lanes(&app, &shell.models);
+                });
+            },
+        );
+    }
+
+    fn scratch_stop_replay(&mut self) {
+        if self.scratch.replay.take().is_some() {
+            self.scratch.timer.stop();
+            self.scratch_quiet();
+        }
+    }
+
+    /// One step of the replay: where the hand was at this moment of the
+    /// take, with the sound of getting there.
+    pub fn scratch_tick(&mut self) {
+        let Some(began) = self.scratch.replay else {
+            return;
+        };
+        let now = began.elapsed().as_secs_f64();
+        let take = &self.scratch.take;
+        let end = take.last().map_or(0.0, |sample| sample.at);
+        let (position, hold) = match take.iter().position(|sample| sample.at > now) {
+            None => take
+                .last()
+                .map_or((0.0, false), |sample| (sample.position, false)),
+            Some(0) => (take[0].position, take[0].down),
+            Some(next) => {
+                let (a, b) = (take[next - 1], take[next]);
+                let span = (b.at - a.at).max(1e-6);
+                (
+                    a.position + (b.position - a.position) * ((now - a.at) / span),
+                    a.down,
+                )
+            }
+        };
+        let from = self.scratch.replay_last;
+        self.scratch.replay_last = position;
+        self.seek(position as f32);
+        self.scratch_sound(from, position, hold);
+        if now >= end {
+            self.scratch_stop_replay();
+        }
+    }
+
+    /// The Scratch tab's word to the window: whether it can work, where the
+    /// cue stands, and the take drawn on a unit square.
+    pub(super) fn publish_scratch(&self, app: &App) {
+        let global = app.global::<crate::ui::Scratch>();
+        let target = self.scratch_target();
+        global.set_usable(target.is_some());
+        global.set_recording(self.scratch.recording);
+        global.set_replaying(self.scratch.replay.is_some());
+        let mine = self.scratch_mine();
+        global.set_has_take(mine && self.scratch.take.len() > 1);
+        global.set_reach(self.scratch.reach as f32);
+        let Some((_, start, len)) = target else {
+            global.set_cue_at(-1.0);
+            global.set_take_path(Default::default());
+            return;
+        };
+        let across = (f64::from(self.playhead) - start) / len.max(1e-6);
+        global.set_cue_at(if (0.0..=1.0).contains(&across) {
+            across as f32
+        } else {
+            -1.0
+        });
+        let take: &[Sample] = if mine { &self.scratch.take } else { &[] };
+        let end = take.last().map_or(0.0, |sample| sample.at).max(1e-3);
+        let mut path = String::new();
+        let (mut low, mut high) = (1.0_f64, 0.0_f64);
+        for (index, sample) in take.iter().enumerate() {
+            let y = ((sample.position - start) / len.max(1e-6)).clamp(0.0, 1.0);
+            low = low.min(y);
+            high = high.max(y);
+            let _ = write!(
+                path,
+                "{} {:.4} {:.4} ",
+                if index == 0 { 'M' } else { 'L' },
+                sample.at / end,
+                1.0 - y
+            );
+        }
+        global.set_take_path(path.trim_end().into());
+        global.set_range_low(if take.is_empty() { 0.0 } else { low as f32 });
+        global.set_range_high(if take.is_empty() { 0.0 } else { high as f32 });
+    }
+}

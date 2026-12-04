@@ -40,6 +40,14 @@ impl Studio {
                 log::error!("project: opening {name} failed: {error}; {left}");
             }
         }
+        // Edits a crash left in a recovery copy are offered back.
+        if opened.is_ok()
+            && let Some(session) = self.session.as_ref()
+            && concat_host::session::recovery_waiting(std::path::Path::new(session.path()))
+        {
+            log::info!("project: {name} has a recovery copy newer than its file");
+            self.confirm = Some(Confirm::RestoreRecovery);
+        }
         // A Text to speech pane the layout brought back, or one the last
         // project left up, opens on this project's selection and bin.
         if opened.is_ok() && self.dock.contains(crate::ui::PaneKind::Speech) && !self.speech.running
@@ -87,7 +95,7 @@ impl Studio {
                 log::debug!("project: {} is already open", info.name);
                 return Ok(());
             }
-            self.save_and_release()
+            self.save_and_release(true)
                 .map_err(|error| tf("studio.couldNotSave", &[&error]))?;
         }
         match self
@@ -339,14 +347,34 @@ impl Studio {
     /// failure does not reach is the teardown: the worker cancellations, the
     /// job lists, the autosave timer and the session itself.
     pub fn close_project(&mut self) -> Result<(), String> {
-        self.save_and_release().inspect_err(|error| {
+        let leaving = std::mem::replace(&mut self.leaving, Leaving::Quit);
+        // Words still being typed count as changes.
+        self.flush_commit();
+        // With changes no Save has written, and the setting not saving every
+        // change, the person is asked: the window stays up and the sheet
+        // goes on to the way out that asked (`Studio::leave`).
+        if self.session.is_some() && self.dirty && !self.prefs.saves_every_change() {
+            self.confirm = Some(Confirm::UnsavedChanges { leaving });
+            return Err("unsaved changes".to_owned());
+        }
+        self.save_and_release(false).inspect_err(|error| {
+            self.notify(&tf("studio.couldNotSave", &[error]), true);
+        })
+    }
+
+    /// [`Studio::close_project`] for a way out that cannot ask - the system
+    /// ending the app (a Mac's Quit from the Dock or menu): with unsaved
+    /// changes the project's own file is left as the last Save made it, and
+    /// the changes go in the recovery copy, which the next open offers back.
+    pub fn close_project_unasked(&mut self) -> Result<(), String> {
+        self.save_and_release(true).inspect_err(|error| {
             self.notify(&tf("studio.couldNotSave", &[error]), true);
         })
     }
 
     /// [`Studio::close_project`] without the notice: the project saved, then
     /// let go, or left open when the save fails.
-    fn save_and_release(&mut self) -> Result<(), String> {
+    fn save_and_release(&mut self, unasked: bool) -> Result<(), String> {
         log::debug!("project: closing {}", self.project_name);
         // Words still being typed land in the save, not on the floor.
         self.flush_commit();
@@ -366,12 +394,30 @@ impl Studio {
         // not ours to throw away.
         if let Some(session) = self.session.as_mut() {
             let pending = session.prepare_save(None);
-            if let Err(error) = concat_host::session::write_save(&pending) {
-                log::error!(
-                    "project: saving {} to close it failed: {error}; it stays open",
+            if unasked && self.dirty && !self.prefs.saves_every_change() {
+                // Nobody pressed Save, and nobody was asked: the changes
+                // are kept beside the project and the file is not touched.
+                if let Err(error) = concat_host::session::write_recovery(&pending) {
+                    log::error!(
+                        "project: keeping {}'s changes to close it failed: {error}; it stays open",
+                        self.project_name
+                    );
+                    return Err(error);
+                }
+                log::info!(
+                    "project: {} closed with unsaved changes kept in its recovery copy",
                     self.project_name
                 );
-                return Err(error);
+            } else {
+                if let Err(error) = concat_host::session::write_save(&pending) {
+                    log::error!(
+                        "project: saving {} to close it failed: {error}; it stays open",
+                        self.project_name
+                    );
+                    return Err(error);
+                }
+                // What the recovery copy kept is in the file now.
+                concat_host::session::clear_recovery(&pending.folder);
             }
         }
         let name = self.session.is_some().then(|| self.project_name.clone());
@@ -385,6 +431,11 @@ impl Studio {
     /// Asks whether to quit though the project could not be saved: the
     /// window's ways out call it when `close_project` refused.
     pub fn offer_quit_without_saving(&mut self, error: String) {
+        // The question about unsaved changes is already up: this was only
+        // `close_project` saying it asked.
+        if matches!(self.confirm, Some(Confirm::UnsavedChanges { .. })) {
+            return;
+        }
         self.confirm = Some(Confirm::QuitWithoutSaving { error });
     }
 

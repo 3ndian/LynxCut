@@ -113,6 +113,7 @@ import {
     KeyRowData,
 } from "workspace/keyframes-pane.slint";
 import { SpeedRamp } from "inspector/speed-ramp.slint";
+import { Scratch } from "inspector/scratch-panel.slint";
 
 export {
     Curves,
@@ -161,6 +162,7 @@ export {
     KeyMarkData,
     KeyRowData,
     SpeedRamp,
+    Scratch,
     SelectedClipData,
     SelectedTransitionData,
     StageGuideData,
@@ -409,6 +411,8 @@ export component App inherits Window {
     callback settings-shuttle-pitch-changed(on: bool);
     callback settings-scrub-audio-changed(on: bool);
     callback settings-scrub-grain-chosen(index: int);
+    callback settings-save-every-change-changed(on: bool);
+    callback settings-recovery-chosen(index: int);
     callback settings-proxies-changed(on: bool);
     callback settings-remember-layout-changed(on: bool);
     callback settings-gpu-changed(on: bool);
@@ -625,7 +629,6 @@ export component App inherits Window {
 
         KeyBinding {
             keys: @keys(Control + Q);
-            enabled: !root.macos;
             activated => { root.app-menu-selected("close-window"); }
         }
         // Everything the keymap owns lands here only when nothing else
@@ -1020,6 +1023,8 @@ export component App inherits Window {
         shuttle-pitch-changed(on) => { root.settings-shuttle-pitch-changed(on); }
         scrub-audio-changed(on) => { root.settings-scrub-audio-changed(on); }
         scrub-grain-chosen(index) => { root.settings-scrub-grain-chosen(index); }
+        save-every-change-changed(on) => { root.settings-save-every-change-changed(on); }
+        recovery-chosen(index) => { root.settings-recovery-chosen(index); }
         proxies-changed(on) => { root.settings-proxies-changed(on); }
         remember-layout-changed(on) => { root.settings-remember-layout-changed(on); }
         gpu-changed(on) => { root.settings-gpu-changed(on); }
@@ -1119,6 +1124,7 @@ export component App inherits Window {
     in property <ConfirmData> confirm;
     callback confirm-accepted();
     callback confirm-dismissed();
+    callback confirm-alternate();
 
     ConfirmDialog {
         inset-top: root.safe-area-insets.top;
@@ -1132,6 +1138,7 @@ export component App inherits Window {
         data: root.confirm;
         confirmed => { root.confirm-accepted(); }
         dismissed => { root.confirm-dismissed(); }
+        alternate => { root.confirm-alternate(); }
     }
 
     // Over everything but the tooltips and the menus, the sheets included:

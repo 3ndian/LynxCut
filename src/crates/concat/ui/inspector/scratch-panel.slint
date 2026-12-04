@@ -1,0 +1,232 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Jareer Abdullah
+
+import { I18n } from "../i18n.slint";
+import { Theme } from "../theme/theme.slint";
+import { Button } from "../primitives/modal.slint";
+import { Rail } from "controls.slint";
+
+/// The Scratch tab's word on the selected video clip, and its verbs. Rust
+/// publishes the truth after every change; the pad's moves go back as
+/// fractions of its width, so what they mean (the reach, the clip's length)
+/// is Rust's.
+export global Scratch {
+    /// Exactly one video clip is selected.
+    in property <bool> usable;
+    in property <bool> recording;
+    /// The take is playing back.
+    in property <bool> replaying;
+    in property <bool> has-take;
+    /// Seconds of clip across the whole pad.
+    in property <float> reach: 2;
+    /// Where the playhead stands on the clip, 0..1; -1 when it is elsewhere.
+    in property <float> cue-at: -1;
+    /// The take as path commands on a unit square: across the take's time,
+    /// up the clip.
+    in property <string> take-path;
+    /// The lowest and highest the hand went on the clip, 0..1.
+    in property <float> range-low;
+    in property <float> range-high;
+
+    callback cue(across: float);
+    /// The cue strip let go.
+    callback cue-end();
+    /// 0 a finger lands, 1 it moves by `dx` of the pad's width, 2 it lifts.
+    callback pad(phase: int, dx: float);
+    callback record();
+    callback stop();
+    callback clear();
+    callback play();
+    callback set-reach(seconds: float);
+}
+
+/// The Scratch tab: find the place on the cue strip, press Record, and play
+/// the clip by hand on the pad. Clear, Play and Record sit above the pad.
+export component ScratchPanel inherits VerticalLayout {
+    padding: Theme.pad;
+    spacing: 10px;
+    opacity: Scratch.usable ? 1 : 0.45;
+
+    if !Scratch.usable: Text {
+        text: I18n.t("scratch.noClip");
+        color: Theme.fg-muted;
+        font-size: Theme.fs;
+        wrap: word-wrap;
+    }
+
+    // The cue strip: the clip's length, with a small playhead on it, for
+    // finding the place before a take. J, K and L work too.
+    Text {
+        text: I18n.t("scratch.cue");
+        color: Theme.fg-muted;
+        font-size: Theme.fs-sm;
+    }
+
+    cue-strip := Rectangle {
+        height: 18px;
+        background: Theme.well;
+        border-width: 1px;
+        border-color: Theme.line;
+        border-radius: Theme.r;
+        clip: true;
+
+        Rectangle {
+            x: Scratch.cue-at < 0 ? -10px : Scratch.cue-at * (parent.width - self.width);
+            y: 0;
+            width: 4px;
+            height: parent.height;
+            background: Theme.accent;
+            border-radius: 2px;
+        }
+
+        cue-touch := TouchArea {
+            enabled: Scratch.usable && !Scratch.recording;
+            pointer-event(event) => {
+                if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                    Scratch.cue(self.mouse-x / self.width);
+                } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                    Scratch.cue-end();
+                }
+            }
+            moved => {
+                if (self.pressed) {
+                    Scratch.cue(self.mouse-x / self.width);
+                }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        Button {
+            label: I18n.t("scratch.clear");
+            enabled: Scratch.usable && (Scratch.has-take || Scratch.recording);
+            horizontal-stretch: 1;
+            clicked => { Scratch.clear(); }
+        }
+
+        Button {
+            label: Scratch.replaying ? I18n.t("scratch.stop") : I18n.t("scratch.play");
+            enabled: Scratch.usable && !Scratch.recording;
+            horizontal-stretch: 1;
+            clicked => { Scratch.play(); }
+        }
+
+        Button {
+            label: Scratch.recording ? I18n.t("scratch.stop") : I18n.t("scratch.record");
+            primary: Scratch.recording;
+            danger: !Scratch.recording;
+            enabled: Scratch.usable;
+            horizontal-stretch: 1;
+            clicked => {
+                if (Scratch.recording) { Scratch.stop(); } else { Scratch.record(); }
+            }
+        }
+    }
+
+    // The pad: drag along it to move the picture and the sound. The move
+    // is relative to where the finger landed, so it never jumps. What was
+    // recorded is drawn on it.
+    pad-box := Rectangle {
+        height: 150px;
+        background: Theme.well;
+        border-width: Scratch.recording ? 2px : 1px;
+        border-color: Scratch.recording ? #e5484d : Theme.line;
+        border-radius: Theme.r;
+        clip: true;
+
+        Text {
+            text: Scratch.recording ? I18n.t("scratch.recording") : I18n.t("scratch.padHint");
+            color: Theme.fg-dim;
+            font-size: Theme.fs-sm;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            width: parent.width;
+            height: parent.height;
+            visible: !Scratch.has-take || Scratch.recording;
+        }
+
+        if Scratch.take-path != "": Path {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 1;
+            viewbox-height: 1;
+            fit: fill;
+            commands: Scratch.take-path;
+            fill: transparent;
+            stroke: Theme.accent;
+            stroke-width: 2px;
+        }
+
+        pad-touch := TouchArea {
+            enabled: Scratch.usable && !Scratch.replaying;
+            property <length> last-x;
+            mouse-cursor: MouseCursor.ew-resize;
+            pointer-event(event) => {
+                if (event.button == PointerEventButton.left) {
+                    if (event.kind == PointerEventKind.down) {
+                        self.last-x = self.mouse-x;
+                        Scratch.pad(0, 0);
+                    } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                        Scratch.pad(2, 0);
+                    }
+                }
+            }
+            moved => {
+                if (self.pressed) {
+                    Scratch.pad(1, (self.mouse-x - self.last-x) / self.width);
+                    self.last-x = self.mouse-x;
+                }
+            }
+        }
+    }
+
+    // How much of the clip the take covered, on the clip's own length.
+    if Scratch.has-take && !Scratch.recording: Rectangle {
+        height: 6px;
+        background: Theme.well;
+        border-radius: 3px;
+        clip: true;
+
+        Rectangle {
+            x: Scratch.range-low * parent.width;
+            width: Math.max(2px, (Scratch.range-high - Scratch.range-low) * parent.width);
+            height: parent.height;
+            background: Theme.accent;
+            border-radius: 3px;
+        }
+    }
+
+    // Reach: how much of the clip one width of the pad moves.
+    HorizontalLayout {
+        spacing: 8px;
+
+        Text {
+            text: I18n.t("scratch.reach");
+            color: Theme.fg;
+            font-size: Theme.fs;
+            vertical-alignment: center;
+        }
+
+        Rail {
+            horizontal-stretch: 1;
+            minimum: 0.25;
+            maximum: 20;
+            step: 0.05;
+            default-value: 2;
+            value: Scratch.reach;
+            enabled: Scratch.usable;
+            changed(v) => { Scratch.set-reach(v); }
+        }
+
+        Text {
+            text: I18n.t("scratch.pad") + " " + Math.round(Scratch.reach * 10) / 10 + " s";
+            color: Theme.fg-muted;
+            font-size: Theme.fs-sm;
+            vertical-alignment: center;
+        }
+    }
+}

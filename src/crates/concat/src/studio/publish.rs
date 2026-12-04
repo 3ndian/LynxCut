@@ -219,6 +219,7 @@ impl Studio {
     /// The timeline and the readouts that follow it: what runs on every
     /// event of a scrub, a drag, a trim or a knob.
     pub fn publish_lanes(&self, app: &App, models: &Models) {
+        self.publish_scratch(app);
         let editor = app.global::<Editor>();
         let beats = self.beats_shown();
         editor.set_beats_shown(beats.shown);
@@ -439,6 +440,7 @@ impl Studio {
                 }),
         );
         self.publish_speed_ramp(app, models);
+        self.publish_scratch(app);
         let rows = self.key_rows();
         keys.set_available(!rows.is_empty());
         sync(&models.key_rows, rows);
