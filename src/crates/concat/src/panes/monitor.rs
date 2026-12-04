@@ -369,6 +369,15 @@ impl MonitorPane {
         if !refine {
             self.rest.stop();
         }
+        if concat_core::trace_frames() {
+            eprintln!(
+                "[trace] ask playhead {:.4}s shows {:.4}s moving {} lane {}",
+                studio.playhead,
+                time,
+                moving,
+                if refine { "refine" } else { "main" },
+            );
+        }
         let quality = self.quality_of(studio.doc());
         let (width, height) = Self::frame_size(quality, studio.output_size());
         let Some((clips, settings)) = studio.preview_clips() else {

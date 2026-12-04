@@ -259,9 +259,14 @@ component Clip inherits Rectangle {
         || root.right-handle-hover || root.right-handle-drag
         || root.left-handle-hover || root.left-handle-drag;
 
-    property <int> edge-at: (root.has-transition && touch.mouse-x < root.edge-grab) ? -1
-        : touch.mouse-x < root.edge-grab ? 0
-        : touch.mouse-x > root.width - root.edge-grab ? 1
+    // How wide each edge's grab is: the setting, but never more than a third
+    // of the clip, so the middle is always its body. A clip a few frames long
+    // at a wide zoom was all edge at 6px a side, every press on it a trim,
+    // and a press on an edge does not bring a clip's effect handles out.
+    property <length> edge-reach: Math.min(root.edge-grab, root.width / 3);
+    property <int> edge-at: (root.has-transition && touch.mouse-x < root.edge-reach) ? -1
+        : touch.mouse-x < root.edge-reach ? 0
+        : touch.mouse-x > root.width - root.edge-reach ? 1
         : -1;
 
     pure function format-seconds(s: float) -> string {

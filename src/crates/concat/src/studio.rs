@@ -1223,6 +1223,10 @@ pub struct Studio {
     /// Where the inspector should go, and a count that changes every time
     /// something is applied from the library; see `Editor.inspector-jump-token`.
     pub inspector_jump: (i32, &'static str, &'static str),
+    /// Set when something was just placed that has its knobs in the
+    /// inspector, and read by the window's handler, which puts the inspector
+    /// back in the dock if it was closed; see `open_inspector`.
+    pub wants_inspector: bool,
     /// Bumped when the library should show its Media page: a file the
     /// editor just made and put in the bin. See `Editor.media-jump-token`.
     pub media_jump: i32,
@@ -3157,6 +3161,7 @@ impl Studio {
             gesture: Gesture::None,
             stage_guides: Vec::new(),
             inspector_jump: (0, "", ""),
+            wants_inspector: false,
             media_jump: 0,
             captions_jump: 0,
             audition: None,

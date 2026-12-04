@@ -895,6 +895,11 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                         let mut $state = shell.studio.borrow_mut();
                         #[allow(clippy::redundant_closure_call)]
                         (|| $body)();
+                        // Something with its knobs in the inspector was just
+                        // placed: the inspector is there to show them.
+                        if std::mem::take(&mut $state.wants_inspector) {
+                            open_inspector(&mut $state);
+                        }
                     }
                     let handled = began.elapsed();
                     shell.studio.borrow_mut().refresh_art();
@@ -3298,6 +3303,19 @@ fn text_edit_shortcut(app: &App, action: &str) -> bool {
         }
         _ => false,
     }
+}
+
+/// Brings the inspector back into the dock when it was closed, as the
+/// Keyframes pane is brought by a key mark: beside the largest seat. Not on
+/// a phone or in the compact dock, where the panes are a switch apart and a
+/// third seat would squeeze the monitor and the timeline.
+fn open_inspector(state: &mut Studio) {
+    if state.compact || state.meters.phone || state.dock.contains(PaneKind::Inspector) {
+        return;
+    }
+    add_pane(state, PaneKind::Inspector);
+    state.speech_from_dock();
+    state.remember_layout_soon();
 }
 
 /// Adds a pane of `kind` beside the largest seat: to its right when that

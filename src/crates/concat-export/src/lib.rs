@@ -3622,6 +3622,26 @@ pub fn preview_sources_of(
     frame_plan
         .treatments
         .sort_by_key(|treatment| treatment.track);
+    if concat_core::trace_frames() && !treatments.is_empty() {
+        let held: Vec<String> = treatments
+            .iter()
+            .map(|treatment| {
+                format!(
+                    "track {} {:.4}..{:.4}s {}",
+                    treatment.track,
+                    treatment.start.as_f64(),
+                    treatment.end.as_f64(),
+                    if treatment.covers(time) { "LIVE" } else { "-" }
+                )
+            })
+            .collect();
+        eprintln!(
+            "[trace] t {:.4}s layers {} treatments {}",
+            time.as_f64(),
+            frame_plan.layers.len(),
+            held.join(" | ")
+        );
+    }
     Ok(PreviewSources {
         plan: frame_plan,
         treatments: treatments.clone(),

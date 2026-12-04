@@ -930,3 +930,51 @@ The bake, end to end, in the order it is built. Each step stands on the one befo
   the selection holds text. Fixed where it was found (`scratch.rs`). The rest
   of the bake path was read against the signatures it calls - the recipe, the
   bake, the export worker, the bin and the clip commands - and agrees.
+
+## Patch 60
+
+- **P1. What is placed opens in the inspector.** A drop on the lanes, or a
+  library card added at the playhead, that makes an effect, filter,
+  adjustment, transition, sound layer, title or figure goes the way a look
+  put on a chain already went: the inspector is told which page the knobs
+  are on (an effect or filter layer: Effects; an adjustment: Adjust; a
+  transition: Layer; a sound layer: its sound effects; a title or figure:
+  its own), and the inspector pane is put back in the dock if it had been
+  closed, beside the largest seat as the Keyframes pane is by a key mark.
+  Footage and pictures bring nothing: their panel is the one already up.
+  Not in the compact dock or on a phone, where the panes are a switch apart.
+- **H2. A clip a few frames wide is not all edge.** The edge grab (6px a
+  side) is now no more than a third of the clip, so its middle is always its
+  body. At a wide zoom a short clip was edge from end to end; every press on
+  it was a trim, and a trim press does not bring the effect handles out
+  (`handles_shown = edge < 0`), which is why they appeared only after zooming
+  in and clicking again. Handles still show only while the playhead is on the
+  clip: an effect is not live anywhere else.
+- **B12. Effect one frame off while playing - still open.** What the read of
+  the playback path found: the picture and every effect on it are worked out
+  from one instant (`preview_sources_of`: one `quantise`, one `plan_frame`,
+  the treatments' `covers` at the same `time`), and a paused frame and a
+  playing one ask the same function; playback asks for each frame as the
+  audio clock enters it (8 ms timer, `shown_time` floors). So the frame
+  itself cannot disagree with the clip's edges; if the effect looks a frame
+  long or late, either that composed frame is wrong (then the trace shows it
+  below) or the picture arrives a frame after the playhead has moved on
+  (the monitor draws on the event loop after a worker decodes it). The
+  trace now adds, per frame asked for, the playhead and the instant shown
+  (`[trace] ask`), and per frame drawn every effect-layer clip's span and
+  whether it was live (`[trace] t ... treatments`), beside the pass lines.
+  Two runs side by side - stepping across the cut, then playing across it -
+  show which. Until then no change is made to the timing, since a guess
+  there moves every frame.
+
+## Patch 61
+
+- **S3. Trim preview helpers.** The edge-drag preview in `gestures.rs` called
+  `shared_trim` and `trim_command`, which were never written (E0599 at
+  build). Both now exist: `trim_command` makes the trim of one or several
+  clips by a delta (batch for several, magnetic ripple per prefs);
+  `shared_trim` tries each clip alone on the document and keeps the least
+  change any of them can take, so grouped edges stay level.
+- Option-drag on a clip already duplicates (the press reads Option); the
+  idea of Option-drag on a preview Bulge handle was dropped: a second bulge
+  is its own clip, made by duplicating the first.

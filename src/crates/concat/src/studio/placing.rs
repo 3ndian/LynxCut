@@ -28,7 +28,11 @@ fn on_seam(seam: Option<Option<LaneId>>, command: Command) -> Command {
 fn seam_kind(kind: ClipKind) -> bool {
     matches!(
         kind,
-        ClipKind::Text | ClipKind::Shape | ClipKind::Filter | ClipKind::Effect | ClipKind::Adjustment
+        ClipKind::Text
+            | ClipKind::Shape
+            | ClipKind::Filter
+            | ClipKind::Effect
+            | ClipKind::Adjustment
     )
 }
 
@@ -83,8 +87,8 @@ impl Studio {
                 start: 0.0,
                 duration: LAYER_DURATION,
                 row: 0,
-                    new_row: false,
-                    pieces: Vec::new(),
+                new_row: false,
+                pieces: Vec::new(),
             }),
             // A figure from the Stickers page: the shape's name rides
             // where a file's media id would, and the label is what the
@@ -96,8 +100,8 @@ impl Studio {
                 start: 0.0,
                 duration: LAYER_DURATION,
                 row: 0,
-                    new_row: false,
-                    pieces: Vec::new(),
+                new_row: false,
+                pieces: Vec::new(),
             }),
             // A sound from the Audio page: not in the bin yet, so its card
             // rides in `media` behind `sound:`, and the drop imports it.
@@ -123,8 +127,8 @@ impl Studio {
                 start: 0.0,
                 duration: LAYER_DURATION,
                 row: 0,
-                    new_row: false,
-                    pieces: Vec::new(),
+                new_row: false,
+                pieces: Vec::new(),
             }),
             // A transition dragged from the Transitions page: a clip of its
             // own over the lanes beneath it (#621), drawn as a layer is. The
@@ -137,8 +141,8 @@ impl Studio {
                 start: 0.0,
                 duration: TRANSITION_DURATION,
                 row: 0,
-                    new_row: false,
-                    pieces: Vec::new(),
+                new_row: false,
+                pieces: Vec::new(),
             }),
             // A sound effect dragged from the Effects page's sound shelf:
             // a sound layer over a span, treating everything heard there.
@@ -150,8 +154,8 @@ impl Studio {
                 start: 0.0,
                 duration: LAYER_DURATION,
                 row: 0,
-                    new_row: false,
-                    pieces: Vec::new(),
+                new_row: false,
+                pieces: Vec::new(),
             }),
             _ => None,
         }
@@ -183,8 +187,10 @@ impl Studio {
         // there. (A card dragged out of a selection lays several clips end
         // to end on it.)
         if let Some(edge) = self.edge_at(y)
-            && (matches!(plan.kind, ClipKind::Video | ClipKind::Image | ClipKind::Audio)
-                && parse_media(&plan.media).is_some()
+            && (matches!(
+                plan.kind,
+                ClipKind::Video | ClipKind::Image | ClipKind::Audio
+            ) && parse_media(&plan.media).is_some()
                 || seam_kind(plan.kind))
         {
             plan.new_row = true;
@@ -245,6 +251,24 @@ impl Studio {
         )
     }
 
+    /// What was just placed shows in the inspector: the panel goes to the
+    /// page its knobs are on - an effect's chain, an adjustment's colour,
+    /// a sound layer's sound effects, a title's or a figure's own - and
+    /// comes back into the dock if it had been closed. A picture, a clip
+    /// of footage, brings nothing: its panel is the one already there.
+    fn show_placed(&mut self, kind: ClipKind) {
+        let (tab, section) = match kind {
+            ClipKind::Filter | ClipKind::Effect => ("Layer", "Effects"),
+            ClipKind::Adjustment => ("Layer", "Adjust"),
+            ClipKind::Transition => ("Layer", ""),
+            ClipKind::SoundLayer => ("Audio", "AudioEffects"),
+            ClipKind::Text | ClipKind::Shape => ("Video", ""),
+            _ => return,
+        };
+        self.inspector_jump = (self.inspector_jump.0 + 1, tab, section);
+        self.wants_inspector = true;
+    }
+
     /// Commits a plan that has a lane, and selects what it made.
     pub fn place(&mut self, plan: &DropPlan) {
         if plan.new_row {
@@ -268,6 +292,7 @@ impl Studio {
             );
             if let Some(id) = created {
                 self.selection = vec![id];
+                self.show_placed(ClipKind::Transition);
             }
             return;
         }
@@ -302,6 +327,7 @@ impl Studio {
         };
         if let Some(id) = created {
             self.selection = vec![id];
+            self.show_placed(plan.kind);
         }
     }
 
@@ -421,6 +447,7 @@ impl Studio {
         };
         if let Some(id) = created {
             self.selection = vec![id];
+            self.show_placed(plan.kind);
         }
     }
 
@@ -434,7 +461,10 @@ impl Studio {
         // a small row keeps most of itself as a drop onto that row.
         const NEAR: f32 = 6.0;
         let mut seam = 0.0_f32;
-        for (edge, height) in std::iter::once(0.0).chain(heights.iter().copied()).enumerate() {
+        for (edge, height) in std::iter::once(0.0)
+            .chain(heights.iter().copied())
+            .enumerate()
+        {
             seam += height;
             let shorter = [edge.checked_sub(1), Some(edge)]
                 .into_iter()
@@ -470,6 +500,7 @@ impl Studio {
             );
             if let Some(id) = created {
                 self.selection = vec![id];
+                self.show_placed(ClipKind::Transition);
             }
             return;
         }
@@ -498,6 +529,7 @@ impl Studio {
         };
         if let Some(id) = created {
             self.selection = vec![id];
+            self.show_placed(plan.kind);
         }
     }
 
@@ -855,6 +887,7 @@ impl Studio {
         };
         if let Some(created) = self.place_transition(id, &label, None, at, duration) {
             self.selection = vec![created];
+            self.show_placed(ClipKind::Transition);
         }
     }
 
