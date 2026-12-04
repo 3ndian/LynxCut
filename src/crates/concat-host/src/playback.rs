@@ -1684,6 +1684,10 @@ fn supervise_stream(
                             // itself, in `pause`; the message is only the
                             // stream's to act on.
                             Msg::Pause | Msg::Seek(_) => {}
+                            // A scrub is a moment of sound under the
+                            // hand: with no stream there is nothing to
+                            // make it with, and a later one is no use.
+                            Msg::Scrub { .. } | Msg::ScrubEnd => {}
                         }
                     }
                 }
