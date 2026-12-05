@@ -1426,7 +1426,14 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                                       id: SharedString,
                                       additive: bool,
                                       edge: i32| {
-        // The lanes add 100 to the edge when Option was down at the press.
+        // The lanes add 200 to an edge pressed on its upper half in retime
+        // mode, and 100 when Option was down at the press.
+        let (retime, edge) = if edge >= 150 {
+            (true, edge - 200)
+        } else {
+            (false, edge)
+        };
+        state.set_retime_press(retime);
         let (alt, edge) = if edge >= 50 {
             (true, edge - 100)
         } else {

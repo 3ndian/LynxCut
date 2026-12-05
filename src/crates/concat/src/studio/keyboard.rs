@@ -26,6 +26,8 @@ impl Studio {
                 let at = self.playhead;
                 self.split_at(at, true);
             }
+            // Cmd+R: the selected clip into retime mode, and out again.
+            "retime" => self.toggle_retime(),
             // B: the razor, on and off.
             "split-tool" => {
                 self.lanes.tool = if self.lanes.tool == TimelineTool::Split {

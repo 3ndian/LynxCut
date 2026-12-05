@@ -418,6 +418,13 @@ pub struct Preferences {
     /// phone has saved `magnetic: false` without anyone choosing it, so
     /// this is what tells a phone's chosen Off from the default it got.
     pub magnetic_chosen: bool,
+    /// The monitor's quality tier as last chosen - 0 Full, 1 Half, 2 Quarter
+    /// - which a timeline without a choice of its own opens on. `None` is
+    /// Full.
+    pub monitor_quality: Option<u8>,
+    /// The same for a 4K or larger timeline, whose own default is Half:
+    /// what it costs to draw at Full is a laptop's to feel.
+    pub monitor_quality_uhd: Option<u8>,
     /// Trim follow: while a clip's edge is dragged, the playhead rides the
     /// edge, so the monitor shows the exact frame the cut lands on. Off by
     /// default; the tray's button beside the hand turns it on.

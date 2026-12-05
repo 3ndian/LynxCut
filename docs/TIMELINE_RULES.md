@@ -1138,6 +1138,15 @@ second place for the same thing.
   itself before Rust republishes; (3) Hide / Services / the app name in the first menu are the
   system's and say what the bundle says.
 
+## Retime, as built (patch 79, uncompiled)
+- Cmd+R toggles retime mode on the one selected clip; a clip with a speed curve says to use the
+  Speed tab. The mode is a session state (not saved in the project); the speed itself is saved.
+- In the mode, the upper half of a clip's edges has its own cursor and pulls the speed: the
+  source the clip shows stays, its length follows the pointer, held to the room before the next
+  clip on the lane (RT6), to 1/60 s, and to 1/16x..16x. Pulling the start edge keeps the end
+  fixed (a move plus the speed change, one undo step). The lower half trims as before.
+- A clip with a speed other than 100% shows a quiet badge outside the mode.
+
 ## Retime decisions (user, 2026-12-04)
 - **RT5.** Cmd+R works on one selected clip. With several selected it is ignored.
 - **RT6.** A retime drag that meets the next clip stops there, Magnetic or not. The user clears
@@ -1150,3 +1159,34 @@ second place for the same thing.
   before quitting?" Yes saves; No keeps the changes in the recovery copy offered at the next
   open. There is no Cancel, because the quit is already under way. File > Close project, Cmd+W
   and the window's close button still use the in-app sheet, which does have Cancel.
+
+## Preview quality (user, 2026-12-04; patch 76, uncompiled)
+- **Q1.** The monitor's quality (Full/Half/Quarter) is remembered across sessions as one setting
+  (`Preferences.monitor_quality`), the last tier picked. A timeline with no choice of its own opens
+  on it; Full when nothing was ever picked (it was Half). Each timeline still keeps its own choice
+  for the session. Not stored in the project file: it is the machine's trade, not the document's.
+- **Q2.** The default depends on the frame: a timeline 4K or larger (long side 3000 px or more)
+  opens on Half until a tier is picked for that size class; smaller ones open on Full. The
+  last pick is remembered per class (`monitor_quality`, `monitor_quality_uhd`).
+
+## Transition scrubbing (idea, not built)
+- **TS1.** Hovering a transition card left to right scrubs the real transition, not the looping
+  placeholder sweep the card draws now (`sweep` in media-pane.slint). Plan: render each transition
+  once, over two sample pictures, into a short strip of frames (cached), and let the pointer's x
+  pick the frame.
+- **TS2.** Optional second step: while a card is hovered, the monitor shows that transition between
+  the clip under the playhead and the next one.
+
+## Transition scrub (TS1 built, patch 78, uncompiled)
+- A transition's card now has a strip beside it: 12 frames side by side (`SCRUB_STEPS`), drawn by
+  the card painter with the same `Catalogue::transition_pass` and compositor `combine` that export
+  and the timeline use for a placed transition (concat-export/src/lib.rs), at progress 0 to 1 over
+  the sample picture and its turned copy. Kept as `<id>~strip-<print>.jpg` in the cards folder,
+  swept by `prune` with the cards.
+- On the shelf, hovering a transition card and moving left to right shows frame by frame: left edge
+  is all the outgoing picture, right edge all the incoming one. A card with no strip yet (not drawn,
+  or a software adapter, where no cards are drawn) keeps the old looping sweep.
+- It shows the package's defaults (and its `[card]` knobs), not the values of one already placed.
+- Strips are not in the shipped card set (`scripts/bundle-cards.sh`): they are drawn on the user's
+  GPU the first time, then kept.
+- TS2 (monitor preview from the hovered card) is still an idea.

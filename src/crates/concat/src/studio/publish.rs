@@ -336,6 +336,8 @@ impl Studio {
                         bars: marks.1,
                         has_audio: self.clip_has_sound(clip),
                         strip: self.strip_of(clip),
+                        retime: self.retime.contains(id.as_str()),
+                        speed: speed_label(clip).into(),
                     }
                 })
                 .collect(),
@@ -684,5 +686,24 @@ impl Studio {
         }
         sync(&models.visual_wheels, wheel_groups);
         sync(&models.visual_curves, curve_groups);
+    }
+}
+
+/// A clip's steady speed as a percentage, empty at normal speed and for a
+/// clip with no steady speed.
+fn speed_label(clip: &concat_doc::model::Item) -> String {
+    let Some(speed) = doc_view::constant_speed(clip) else {
+        return String::new();
+    };
+    if speed == concat_doc::model::Speed::NORMAL {
+        return String::new();
+    }
+    let percent = speed.display() * 100.0;
+    let sign = if percent < 0.0 { "-" } else { "" };
+    let size = percent.abs();
+    if (size - size.round()).abs() < 0.05 {
+        format!("{sign}{size:.0}%")
+    } else {
+        format!("{sign}{size:.1}%")
     }
 }

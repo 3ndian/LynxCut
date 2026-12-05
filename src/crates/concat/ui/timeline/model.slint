@@ -143,6 +143,11 @@ export struct ClipData {
     /// Whether the clip has sound: a sound clip, or a video whose file
     /// carries an audio stream. A silent video draws no sound band.
     has-audio: bool,
+    /// In retime mode (Cmd+R): the upper half of its edges pulls its speed.
+    retime: bool,
+    /// Its steady speed as a label such as "250%"; empty at 100% and for a
+    /// clip with a speed curve.
+    speed: string,
     /// The frames a picture clip tiles along its body; `frames` is 0 when
     /// there are none yet.
     strip: StripData,

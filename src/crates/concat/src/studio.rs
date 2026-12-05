@@ -527,6 +527,23 @@ pub enum Gesture {
         /// The pointer has left the dead zone around the press.
         started: bool,
     },
+    /// An edge of a clip in retime mode pulled from its upper half: the clip's
+    /// speed changes so its length follows the pointer, the source it shows
+    /// staying the same. It stops at the neighbouring clips.
+    Retime {
+        clip: String,
+        edge: Edge,
+        start: f32,
+        duration: f32,
+        /// The pace at the press.
+        speed: concat_doc::model::Speed,
+        /// How far the clip may grow later, and earlier, before it meets a
+        /// neighbour on its lane, in seconds.
+        room_after: f32,
+        room_before: f32,
+        /// The pointer has left the dead zone around the press.
+        started: bool,
+    },
     /// Dragging a transition's duration handle on the timeline.
     TransitionResize {
         clip: String,
@@ -1403,6 +1420,14 @@ pub struct Studio {
     /// id: where the person is looking, not a fact about the edit. None, or
     /// an id the clip no longer has, means its newest.
     fx_focus: Option<String>,
+    /// The clips in retime mode (Cmd+R): an edge pulled from its upper half
+    /// changes the clip's speed instead of trimming it. A clip stays in it
+    /// until Cmd+R is pressed again with that clip selected; its speed is
+    /// kept either way.
+    pub retime: HashSet<String>,
+    /// The press now landing was on the upper half of an edge of a clip in
+    /// retime mode; read once by `clip_pressed`.
+    retime_press: bool,
     /// The clip whose effect grips Escape has put away, by id: they come
     /// back on a press on one of its dots, a pick in the effects panel or
     /// a new effect.
@@ -1650,6 +1675,26 @@ fn package_art(
         .clone()
 }
 
+/// A transition's scrub strip - its frames side by side - read once and
+/// kept like its card; empty for anything else, and until it is drawn.
+fn package_strip(
+    package: &concat_effects::catalogue::Package,
+    look_art: &std::cell::RefCell<HashMap<String, slint::Image>>,
+    card_paths: &HashMap<String, std::path::PathBuf>,
+) -> slint::Image {
+    let key = format!("{}~strip", package.id());
+    look_art
+        .borrow_mut()
+        .entry(key.clone())
+        .or_insert_with(|| {
+            card_paths
+                .get(&key)
+                .and_then(|path| image_at(path))
+                .unwrap_or_default()
+        })
+        .clone()
+}
+
 /// Whether two project paths name one folder: the same string, or the same
 /// folder once both are resolved, so a path spelled another way is not
 /// mistaken for another project.
@@ -1727,6 +1772,7 @@ fn shelves(
             continue;
         }
         let art = package_art(package, look_art, card_paths);
+        let strip = package_strip(package, look_art, card_paths);
         entries.push(CatalogueEntryData {
             id: meta.id.as_str().into(),
             name: name.into(),
@@ -1735,6 +1781,7 @@ fn shelves(
             description: description.into(),
             favourite: starred,
             art,
+            strip,
         });
     }
     (
@@ -3068,6 +3115,12 @@ impl Studio {
         // to; a saved dock this build cannot read is the default instead.
         let board_dir = prefs.sound_board_dir.clone();
         let saved = prefs.layout.as_ref().filter(|_| prefs.remembers_layout());
+        let monitor_quality = prefs
+            .monitor_quality
+            .map_or(0, |tier| usize::from(tier.min(2)));
+        let monitor_quality_uhd = prefs
+            .monitor_quality_uhd
+            .map(|tier| usize::from(tier.min(2)));
         let library_nav = saved
             .and_then(|layout| layout.library_nav)
             .filter(|width| width.is_finite())
@@ -3145,7 +3198,11 @@ impl Studio {
             hover: None,
             hover_hush: slint::Timer::default(),
             clipboard: Vec::new(),
-            monitor: crate::panes::monitor::MonitorPane::default(),
+            monitor: crate::panes::monitor::MonitorPane {
+                fallback: monitor_quality,
+                fallback_uhd: monitor_quality_uhd,
+                ..Default::default()
+            },
             export: Default::default(),
             settings: crate::panes::settings::SettingsPane::default(),
             relink: crate::panes::relink::RelinkPane::default(),
@@ -3230,6 +3287,8 @@ impl Studio {
             failed_analyses: HashSet::new(),
             mask_focus: None,
             fx_focus: None,
+            retime: HashSet::new(),
+            retime_press: false,
             fx_hidden: None,
             handles_shown: false,
             snap_at: None,

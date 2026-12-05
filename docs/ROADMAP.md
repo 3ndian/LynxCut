@@ -44,9 +44,12 @@ placing an effect, handles on tiny clips (patch 60).
 1. **Captions** (high priority). Auto-generate, styles, word highlight, edit.
    Needs a short plan first: speech engine, where text lives, preview and
    export agreeing.
-2. **Retime**: Cmd+R retime bar, drag speed points on the clip, Ramp Up/Down/
-   Ease, audio following with pitch kept. (Speed ramps section; the curve
-   graph and presets are Built.)
+2. **Retime**: Cmd+R retime (patch 79, uncompiled, not yet tried): one selected clip goes
+   into retime mode (amber border, "R 250%" badge); pulling an edge from its upper half
+   changes the speed so the length follows the pointer, stopping at the neighbouring clip;
+   the lower half still trims; Cmd+R again leaves the mode and the speed stays. Steady-speed
+   clips only; Ramp Up/Down/Ease and audio pitch still to do. (The curve graph and presets
+   are Built.)
 3. **Effect presets**: save a clip's effects and grade as a named preset (N3).
 4. **Sound board** (SB1-SB5; built in patch 68, uncompiled, not yet tried):
    the board folder is the truth and its sub-folders are the categories - a folder the user chooses, Show in Finder, export and import of

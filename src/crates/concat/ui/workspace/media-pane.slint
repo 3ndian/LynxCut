@@ -1025,6 +1025,8 @@ struct CatalogueItemData {
     /// The rendered preview, for effects; empty for transitions and filters,
     /// whose tiles carry a mark on a sunken ground instead.
     art: image,
+    /// A transition's scrub strip; see CatalogueEntryData.
+    strip: image,
     /// What that tile shows when there is no artwork. Carried per entry rather
     /// than fixed by the card, because a transition and an audio filter are
     /// both artless and are not the same thing.
@@ -1055,6 +1057,14 @@ component CatalogueCard inherits Rectangle {
     /// Transitions and audio effects have nothing to show but their name,
     /// and a name in a box says it in a third of the room.
     in property <bool> compact;
+
+    /// A transition with its strip drawn: the pointer's way across the card
+    /// scrubs the real transition, frame by frame, instead of the looping
+    /// sweep an artless one draws.
+    property <bool> scrubs: root.item.strip.width > 0 && root.glyph == Glyph.transition;
+    property <float> scrub: Math.max(0.0, Math.min(1.0, card.mouse-x / card.width));
+    property <int> strip-w: Math.floor(root.item.strip.width / 12);
+    property <int> strip-frame: Math.floor(Math.min(11.0, root.scrub * 12.0));
 
     property <float> sweep: card.has-hover ? 1.0 : 0.0;
     animate sweep { duration: 1.2s; easing: ease-in-out; iteration-count: -1; }
@@ -1130,8 +1140,22 @@ component CatalogueCard inherits Rectangle {
                     tint: Theme.fg-dim;
                 }
 
-                // Transitions: animated sweep line / wipe overlay across card image
-                if (root.glyph == Glyph.transition || root.item.glyph == Glyph.transition) && card.has-hover: Rectangle {
+                // Transitions: the real cut, frame by frame under the pointer.
+                if root.scrubs && card.has-hover: Image {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    source: root.item.strip;
+                    source-clip-x: root.strip-frame * root.strip-w;
+                    source-clip-y: 0;
+                    source-clip-width: root.strip-w;
+                    source-clip-height: root.item.strip.height;
+                    image-fit: cover;
+                }
+
+                // Transitions with no strip yet: animated sweep line / wipe overlay across card image
+                if !root.scrubs && (root.glyph == Glyph.transition || root.item.glyph == Glyph.transition) && card.has-hover: Rectangle {
                     x: 0;
                     y: 0;
                     width: parent.width * root.sweep;
@@ -1363,6 +1387,7 @@ export component ShelfGrid inherits Rectangle {
             label: entry.name,
             enabled: true,
             art: entry.art,
+            strip: entry.strip,
             glyph: root.glyph,
         };
         compact: root.compact;
@@ -1405,6 +1430,7 @@ component AdjustmentShelf inherits Rectangle {
             label: I18n.t("mediaPane.adjustmentLayer"),
             enabled: true,
             art: root.art,
+            strip: root.art,
             glyph: Glyph.sun,
         };
         payload: "filter:concat.adjust:\{root.name}";

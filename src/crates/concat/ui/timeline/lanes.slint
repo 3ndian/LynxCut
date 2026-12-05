@@ -269,6 +269,11 @@ component Clip inherits Rectangle {
         : touch.mouse-x > root.width - root.edge-reach ? 1
         : -1;
 
+    // The upper half of an edge of a clip in retime mode pulls its speed;
+    // the lower half still trims.
+    property <bool> retime-grab: root.item.retime && root.edge-at >= 0
+        && touch.mouse-y < root.height * 0.5;
+
     pure function format-seconds(s: float) -> string {
         let rounded = Math.round(s * 100);
         let sec = Math.floor(rounded / 100);
@@ -589,12 +594,50 @@ component Clip inherits Rectangle {
         width: parent.width;
         height: parent.height;
         border-radius: Theme.r-sm;
-        border-width: touch.lifted ? 3px : root.item.selected ? 2px : 1px;
-        border-color: root.item.selected || touch.lifted ? Theme.accent : root.mark;
+        border-width: touch.lifted ? 3px : (root.item.selected || root.item.retime) ? 2px : 1px;
+        border-color: root.item.retime ? #f5a524
+            : root.item.selected || touch.lifted ? Theme.accent : root.mark;
         // Picked up by a hold: it rises off the lane until it is let go.
         drop-shadow-blur: touch.lifted ? 10px : 0px;
         drop-shadow-offset-y: touch.lifted ? 3px : 0px;
         drop-shadow-color: #00000080;
+    }
+
+    // ── retime ───────────────────────────────────────────────────────────
+    //
+    // A clip in retime mode says so: an amber badge with its pace, and an
+    // amber strip along the top half of each edge, where the speed is
+    // pulled. A clip with a pace of its own outside the mode shows it
+    // quietly.
+    if root.item.retime && root.width > 30px: Rectangle {
+        x: 0;
+        y: 0;
+        width: Math.min(root.edge-reach, root.width / 3);
+        height: root.height * 0.5;
+        background: #f5a52488;
+    }
+    if root.item.retime && root.width > 30px: Rectangle {
+        x: root.width - Math.min(root.edge-reach, root.width / 3);
+        y: 0;
+        width: Math.min(root.edge-reach, root.width / 3);
+        height: root.height * 0.5;
+        background: #f5a52488;
+    }
+    if (root.item.retime || root.item.speed != "") && root.width > 56px: Rectangle {
+        x: Math.min(root.edge-reach, root.width / 3) + 3px;
+        y: 3px;
+        width: badge-text.preferred-width + 8px;
+        height: 14px;
+        border-radius: 3px;
+        background: root.item.retime ? #f5a524 : #00000099;
+        badge-text := Text {
+            x: 4px;
+            text: (root.item.retime ? "R " : "") + (root.item.speed != "" ? root.item.speed : "100%");
+            color: root.item.retime ? #1a1100 : #ffffffdd;
+            font-size: 10px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
     }
 
     // ── locked ───────────────────────────────────────────────────────────
@@ -623,6 +666,7 @@ component Clip inherits Rectangle {
     touch := TouchArea {
         enabled: !root.locked;
         mouse-cursor: root.tool == TimelineTool.split ? MouseCursor.crosshair
+            : root.retime-grab ? MouseCursor.col-resize
             : root.edge-at >= 0 ? MouseCursor.ew-resize : MouseCursor.grab;
 
         changed mouse-x => {
@@ -677,7 +721,8 @@ component Clip inherits Rectangle {
                 // window's key events do not always report a lone Option.
                 root.pressed(event.modifiers.shift || event.modifiers.control
                     || event.modifiers.meta,
-                    root.edge-at + (event.modifiers.alt ? 100 : 0));
+                    root.edge-at + (event.modifiers.alt ? 100 : 0)
+                    + (root.retime-grab ? 200 : 0));
             } else if (event.kind == PointerEventKind.up
                 || event.kind == PointerEventKind.cancel) {
                 hold.running = false;

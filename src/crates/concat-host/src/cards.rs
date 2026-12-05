@@ -59,6 +59,14 @@ const MOMENT: f64 = 0.9;
 /// view, the incoming one not yet past the middle.
 const CUT_AT: f32 = 0.4;
 
+/// How many frames a transition's scrub strip holds, from the outgoing
+/// picture alone to the incoming one alone: the pointer's way across the
+/// card picks one.
+pub const SCRUB_STEPS: u32 = 12;
+
+/// Mixed into a strip's name so it is never mistaken for its card's.
+const STRIP_SALT: u64 = 0x5c12_b0b5_5ca1_ab1e;
+
 /// The words a text effect's card sets over the still.
 const TITLE: &str = "Big Title";
 
@@ -90,6 +98,10 @@ pub struct Card {
     drawing: Drawing,
     /// Seconds into the clip the card shows.
     moment: f64,
+    /// A transition's strip of [`SCRUB_STEPS`] frames side by side, drawn by
+    /// the same pass the card is, for the shelf to scrub through; None for
+    /// anything that is not a transition.
+    pub strip: Option<PathBuf>,
 }
 
 impl Card {
@@ -125,17 +137,31 @@ impl Card {
             package.id(),
             fingerprint(&drawing, moment)
         );
+        let print = fingerprint(&drawing, moment);
+        let strip = matches!(drawing, Drawing::Cut(_)).then(|| {
+            dir.join(format!(
+                "{}~strip-{:016x}.jpg",
+                package.id(),
+                print ^ STRIP_SALT.wrapping_add(u64::from(SCRUB_STEPS))
+            ))
+        });
         Some(Card {
             id: package.id().to_owned(),
             path: dir.join(name),
             drawing,
             moment,
+            strip,
         })
     }
 
     /// Whether the card is drawn and kept.
     pub fn is_drawn(&self) -> bool {
         self.path.is_file()
+    }
+
+    /// Whether the card and, for a transition, its strip are drawn and kept.
+    pub fn is_complete(&self) -> bool {
+        self.is_drawn() && self.strip.as_ref().is_none_or(|strip| strip.is_file())
     }
 }
 
@@ -151,7 +177,10 @@ pub fn cards(catalogue: &Catalogue, dir: &Path) -> Vec<Card> {
 /// older drawing of a package that has changed, or the card of one that
 /// is gone. Anything in the folder that is not named like a card is left.
 pub fn prune(dir: &Path, cards: &[Card]) {
-    let keep: HashSet<&Path> = cards.iter().map(|card| card.path.as_path()).collect();
+    let keep: HashSet<&Path> = cards
+        .iter()
+        .flat_map(|card| std::iter::once(card.path.as_path()).chain(card.strip.as_deref()))
+        .collect();
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -272,6 +301,54 @@ impl Painter {
     /// Draws `card` and writes it to `path` instead of its own.
     pub fn draw_to(&mut self, card: &Card, path: &Path) -> Result<(), String> {
         let frame = self.frame(card)?;
+        write_card(&frame, path)
+    }
+
+    /// A transition's strip: [`SCRUB_STEPS`] frames side by side, the first
+    /// all the outgoing picture and the last all the incoming one, each
+    /// drawn by the card's own pass at its own point of the cut - the pass
+    /// and the compositor a placed transition goes through.
+    pub fn strip(&mut self, card: &Card) -> Result<Frame, String> {
+        let Drawing::Cut(cut) = &card.drawing else {
+            return Err("only a transition has a strip".to_owned());
+        };
+        let (width, height) = (self.still.width(), self.still.height());
+        let mut out = Frame::transparent(width * SCRUB_STEPS, height);
+        for step in 0..SCRUB_STEPS {
+            let mut pass = cut.clone();
+            pass.progress = step as f32 / (SCRUB_STEPS - 1) as f32;
+            let frame = self
+                .compositor
+                .combine(
+                    width,
+                    height,
+                    card.moment as f32,
+                    &self.still,
+                    &self.turned,
+                    &pass,
+                )
+                .ok_or("the transition's shader would not run")?;
+            for y in 0..height {
+                for x in 0..width {
+                    if let Some(pixel) = frame.pixel(x, y) {
+                        out.set_pixel(step * width + x, y, pixel);
+                    }
+                }
+            }
+        }
+        if self.compositor.lost() {
+            return Err("the GPU device was lost".to_owned());
+        }
+        Ok(out)
+    }
+
+    /// Draws a transition's strip and writes it to its path, whole or not
+    /// at all.
+    pub fn draw_strip(&mut self, card: &Card) -> Result<(), String> {
+        let Some(path) = card.strip.as_deref() else {
+            return Ok(());
+        };
+        let frame = self.strip(card)?;
         write_card(&frame, path)
     }
 
@@ -451,7 +528,19 @@ pub fn draw_all(
     };
     let mut batch = Vec::new();
     for card in cards {
-        match painter.draw(card) {
+        let drawn = if card.is_drawn() {
+            Ok(())
+        } else {
+            painter.draw(card)
+        };
+        let drawn = drawn.and_then(|()| {
+            if card.strip.as_ref().is_some_and(|strip| !strip.is_file()) {
+                painter.draw_strip(card)
+            } else {
+                Ok(())
+            }
+        });
+        match drawn {
             Ok(()) => batch.push(card.id.clone()),
             Err(error) => log::warn!("card {}: {error}", card.id),
         }

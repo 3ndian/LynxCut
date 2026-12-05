@@ -111,6 +111,12 @@ const SCRUB_GAP: std::time::Duration = std::time::Duration::from_millis(250);
 /// the true frame is there by the time anyone looks.
 const SCRUB_REST: std::time::Duration = std::time::Duration::from_millis(120);
 
+/// Whether a frame is 4K or larger on its long side: where Half, not Full,
+/// is the sensible tier to open on.
+fn is_uhd((width, height): (u32, u32)) -> bool {
+    width.max(height) >= 3000
+}
+
 /// The monitor's state.
 #[derive(Default)]
 pub struct MonitorPane {
@@ -130,6 +136,11 @@ pub struct MonitorPane {
     /// it does not - and the trade is the window's, not the document's,
     /// so it is remembered here and not saved.
     quality: HashMap<String, usize>,
+    /// The tier a timeline with no choice of its own opens on: the last one
+    /// picked, in this or an earlier session; Full to begin with.
+    pub fallback: usize,
+    /// The same for a timeline 4K or larger; `None` is Half.
+    pub fallback_uhd: Option<usize>,
     /// When the request out now was sent.
     asked: Option<std::time::Instant>,
     /// How the frames of the current playback arrived.
@@ -241,10 +252,18 @@ impl MonitorPane {
                 }
             }
             MonitorMsg::QualityChanged(index) => {
+                let tier = (index.max(0) as usize).min(2);
                 if let Some(id) = doc_view::showing(studio.doc()) {
-                    self.quality
-                        .insert(id.to_string(), (index.max(0) as usize).min(2));
+                    self.quality.insert(id.to_string(), tier);
                 }
+                if is_uhd(doc_view::frame_size(studio.doc())) {
+                    self.fallback_uhd = Some(tier);
+                    studio.prefs.monitor_quality_uhd = Some(tier as u8);
+                } else {
+                    self.fallback = tier;
+                    studio.prefs.monitor_quality = Some(tier as u8);
+                }
+                studio.prefs.save(&studio.host.dirs);
                 self.request(studio, Lane::Main);
             }
             MonitorMsg::Opened => self.failed = false,
@@ -313,12 +332,20 @@ impl MonitorPane {
     }
 
     /// The quality tier for the sequence showing: 0 full, 1 half, 2
-    /// quarter. Half until chosen, and chosen for each timeline apart.
+    /// quarter. The last tier picked for a frame of this size class until
+    /// chosen - Full, or Half from 4K up, to begin with - and chosen for
+    /// each timeline apart.
     pub fn quality_of(&self, doc: &Model) -> usize {
         doc_view::showing(doc)
             .and_then(|id| self.quality.get(&id.to_string()))
             .copied()
-            .unwrap_or(1)
+            .unwrap_or_else(|| {
+                if is_uhd(doc_view::frame_size(doc)) {
+                    self.fallback_uhd.unwrap_or(1)
+                } else {
+                    self.fallback
+                }
+            })
     }
 
     /// The frame's size at a quality tier: the output scaled, rounded to
@@ -545,19 +572,19 @@ mod tests {
     }
 
     #[test]
-    fn quality_is_half_until_chosen_and_kept_per_timeline() {
+    fn quality_is_the_fallback_until_chosen_and_kept_per_timeline() {
         use concat_doc::commands::Command;
         let mut pane = MonitorPane::default();
         let mut bench = doc_view::bench::Bench::new();
         let first = doc_view::showing(bench.doc()).expect("a timeline");
-        assert_eq!(pane.quality_of(bench.doc()), 1);
+        assert_eq!(pane.quality_of(bench.doc()), 0);
         pane.quality.insert(first.to_string(), 2);
         assert_eq!(pane.quality_of(bench.doc()), 2);
         bench.apply(&Command::AddTimeline);
         assert_ne!(doc_view::showing(bench.doc()), Some(first));
         assert_eq!(
             pane.quality_of(bench.doc()),
-            1,
+            0,
             "another timeline has its own"
         );
     }

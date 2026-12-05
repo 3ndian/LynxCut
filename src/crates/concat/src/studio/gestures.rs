@@ -81,6 +81,27 @@ impl Studio {
         // edge, to trim it, does not.
         self.handles_shown = edge < 0;
         self.begin_echo();
+        // The upper half of an edge of a clip in retime mode pulls its speed.
+        let retiming = std::mem::take(&mut self.retime_press);
+        if retiming
+            && edge >= 0
+            && self.retime.contains(id)
+            && self.selection.len() == 1
+            && let Some(speed) = doc_view::constant_speed(&clip)
+        {
+            let (room_after, room_before) = self.retime_room(id);
+            self.gesture = Gesture::Retime {
+                clip: id.to_owned(),
+                edge: if edge == 0 { Edge::Start } else { Edge::End },
+                start: doc_view::start_s(&clip) as f32,
+                duration: doc_view::len_s(&clip) as f32,
+                speed,
+                room_after,
+                room_before,
+                started: false,
+            };
+            return;
+        }
         // An edge pulled with several clips selected pulls the same edge of
         // each of them, by the same amount.
         if edge >= 0 && self.selection.iter().any(|held| held == id) {
@@ -198,6 +219,91 @@ impl Studio {
         self.echo = Some(shown);
     }
 
+    /// Notes that the press about to land is a retime grab; see
+    /// `clip_pressed`.
+    pub fn set_retime_press(&mut self, on: bool) {
+        self.retime_press = on;
+    }
+
+    /// Cmd+R: the one selected clip goes into retime mode, or out of it. With
+    /// several selected nothing happens. A clip with no steady speed - a
+    /// speed curve, or no source - has nothing to pull and says so.
+    pub fn toggle_retime(&mut self) {
+        let [id] = self.selection.as_slice() else {
+            return;
+        };
+        let id = id.clone();
+        if self.retime.remove(&id) {
+            return;
+        }
+        let steady = self
+            .clip(&id)
+            .is_some_and(|clip| doc_view::constant_speed(clip).is_some());
+        if steady {
+            self.retime.insert(id);
+        } else {
+            self.notify(&t("retime.notConstant"), false);
+        }
+    }
+
+    /// How far a clip may grow before it meets a neighbour on its lane: after
+    /// its end, and before its start, in seconds.
+    fn retime_room(&self, id: &str) -> (f32, f32) {
+        let Some(clip) = self.clip(id) else {
+            return (0.0, 0.0);
+        };
+        let (start, end) = (doc_view::start_s(clip), doc_view::end_s(clip));
+        let mut after = f64::INFINITY;
+        let mut before = start;
+        for (other_id, other) in doc_view::items(self.doc()) {
+            if other_id.as_str() == id || other.lane != clip.lane {
+                continue;
+            }
+            let (from, to) = (doc_view::start_s(other), doc_view::end_s(other));
+            if from >= end - 1e-6 {
+                after = after.min(from - end);
+            } else if to <= start + 1e-6 {
+                before = before.min(start - to);
+            }
+        }
+        // A lane with nothing after the clip lets it grow as far as it
+        // would ever need to: sixteen times as long.
+        let cap = (end - start) * 16.0;
+        (after.min(cap) as f32, before.min(cap) as f32)
+    }
+
+    /// The edit that gives a clip its new pace, with its start moved when
+    /// the head was the edge pulled: growing moves first, so the clip never
+    /// overlaps what follows, and shrinking moves last.
+    fn retime_command(
+        &self,
+        item: ItemId,
+        speed: concat_doc::model::Speed,
+        head: Option<(Tick, bool)>,
+    ) -> Command {
+        let pace = Command::SetClipSpeed {
+            item,
+            speed,
+            ripple: false,
+        };
+        let Some((start, growing)) = head else {
+            return pace;
+        };
+        let moved = Command::MoveClips {
+            moves: vec![ClipMove {
+                item,
+                start,
+                lane: None,
+            }],
+        };
+        let commands = if growing {
+            vec![moved, pace]
+        } else {
+            vec![pace, moved]
+        };
+        Command::Batch { commands }
+    }
+
     /// The trim of each of `items` by `delta` seconds at `edge`, as one
     /// command: the clip's own trim for one, a batch for several. A
     /// magnetic lane closes up behind the edge.
@@ -250,7 +356,9 @@ impl Studio {
     /// The pointer moved: the echo follows it.
     pub fn clip_dragged(&mut self, seconds: f32, pixels: f32) {
         let mut gesture = std::mem::replace(&mut self.gesture, Gesture::None);
-        if let Gesture::Move { started, .. } | Gesture::Trim { started, .. } = &mut gesture
+        if let Gesture::Move { started, .. }
+        | Gesture::Trim { started, .. }
+        | Gesture::Retime { started, .. } = &mut gesture
             && !*started
         {
             if in_dead_zone(seconds, pixels, self.lanes.seconds_per_pixel) {
@@ -407,6 +515,61 @@ impl Studio {
                         self.seek((end - frame).max(first) as f32);
                     }
                 }
+            }
+            Gesture::Retime {
+                clip,
+                edge,
+                start,
+                duration,
+                speed,
+                room_after,
+                room_before,
+                ..
+            } => {
+                let (edge, start, duration, speed) = (*edge, *start, *duration, *speed);
+                let (room_after, room_before) = (*room_after, *room_before);
+                let Some(item) = doc_view::parse::<ItemId>(clip) else {
+                    self.gesture = gesture;
+                    return;
+                };
+                // The length the pointer asks for, held to the room there is
+                // on the lane and to the shortest a clip may be; the pace
+                // then follows, held to a sixteenth and sixteen times, and
+                // the length is what that pace allows.
+                let shortest = MIN_DURATION;
+                let wanted = if edge == Edge::End {
+                    duration + seconds
+                } else {
+                    duration - seconds
+                };
+                let room = if edge == Edge::End {
+                    room_after
+                } else {
+                    room_before
+                };
+                let wanted = wanted.clamp(shortest, duration + room.max(0.0));
+                let base = speed.display();
+                let Some(pace) = concat_doc::commands::speed_from_decimal(
+                    base * f64::from(duration) / f64::from(wanted),
+                ) else {
+                    self.gesture = gesture;
+                    return;
+                };
+                let landed = (f64::from(duration) * base / pace.display()) as f32;
+                let head = (edge == Edge::Start).then(|| {
+                    (
+                        doc_view::tick(f64::from(start + duration - landed).max(0.0)),
+                        landed >= duration,
+                    )
+                });
+                let command = self.retime_command(item, pace, head);
+                self.preview_edit(&command);
+                let edge_time = if edge == Edge::End {
+                    start + landed
+                } else {
+                    start + duration - landed
+                };
+                self.snap_at = self.snap_line(&[edge_time], &[clip.as_str()]);
             }
             Gesture::TransitionResize {
                 clip,
@@ -579,6 +742,33 @@ impl Studio {
                     {
                         self.seek(start as f32);
                     }
+                }
+            }
+            Gesture::Retime { clip, edge, .. } => {
+                let Some(id) = doc_view::parse::<ItemId>(&clip) else {
+                    return;
+                };
+                let (Some(after), Some(before)) = (
+                    doc_view::item(&echo, id),
+                    doc_view::item(self.committed(), id),
+                ) else {
+                    return;
+                };
+                let (Some(pace), Some(was)) = (
+                    doc_view::constant_speed(after),
+                    doc_view::constant_speed(before),
+                ) else {
+                    return;
+                };
+                if pace != was {
+                    let head = (edge == Edge::Start).then(|| {
+                        (
+                            after.start,
+                            doc_view::len_s(after) >= doc_view::len_s(before),
+                        )
+                    });
+                    let command = self.retime_command(id, pace, head);
+                    self.apply(command);
                 }
             }
             Gesture::TransitionResize {

@@ -74,6 +74,10 @@ export struct CatalogueEntryData {
     /// package's shader. Empty while that is still being drawn, and for a
     /// sound.
     art: image,
+    /// A transition's frames side by side, from the outgoing picture to the
+    /// incoming one, which the card scrubs through as the pointer crosses
+    /// it. Empty for everything else, and until it is drawn.
+    strip: image,
 }
 
 /// What one effect library is currently showing.

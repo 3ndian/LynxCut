@@ -120,6 +120,10 @@ pub const ACTIONS: &[Action] = &[
         defaults: &["w"],
     },
     Action {
+        id: "retime",
+        defaults: &["ctrl+r"],
+    },
+    Action {
         id: "split-tool",
         defaults: &["b"],
     },
@@ -251,6 +255,7 @@ pub fn name(id: &str) -> String {
         "delete-left" => i18n::t("shortcuts.deleteLeft"),
         "delete-right" => i18n::t("shortcuts.deleteRight"),
         "split-tool" => i18n::t("shortcuts.splitTool"),
+        "retime" => i18n::t("shortcuts.retime"),
         "mute" => i18n::t("studio.mute"),
         "pan" => i18n::t("shortcuts.pan"),
         "snap" => i18n::t("common.snapToEdges"),

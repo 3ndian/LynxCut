@@ -24,9 +24,16 @@ impl Studio {
         self.card_paths = cards
             .iter()
             .map(|card| (card.id.clone(), card.path.clone()))
+            .chain(cards.iter().filter_map(|card| {
+                card.strip
+                    .clone()
+                    .map(|strip| (format!("{}~strip", card.id), strip))
+            }))
             .collect();
-        let missing: Vec<concat_host::cards::Card> =
-            cards.into_iter().filter(|card| !card.is_drawn()).collect();
+        let missing: Vec<concat_host::cards::Card> = cards
+            .into_iter()
+            .filter(|card| !card.is_complete())
+            .collect();
         if missing.is_empty() {
             return;
         }
@@ -61,6 +68,7 @@ impl Studio {
             let mut art = self.look_art.borrow_mut();
             for id in &ids {
                 art.remove(id);
+                art.remove(&format!("{id}~strip"));
             }
         }
         self.cards_drawn += ids.len() as u64;
