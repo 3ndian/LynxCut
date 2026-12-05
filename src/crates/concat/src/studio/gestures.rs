@@ -253,10 +253,11 @@ impl Studio {
             return (0.0, 0.0);
         };
         let (start, end) = (doc_view::start_s(clip), doc_view::end_s(clip));
+        let me = doc_view::parse::<ItemId>(id);
         let mut after = f64::INFINITY;
         let mut before = start;
         for (other_id, other) in doc_view::items(self.doc()) {
-            if other_id.as_str() == id || other.lane != clip.lane {
+            if Some(other_id) == me || other.lane != clip.lane {
                 continue;
             }
             let (from, to) = (doc_view::start_s(other), doc_view::end_s(other));
