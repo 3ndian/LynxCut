@@ -3198,11 +3198,10 @@ impl Studio {
             hover: None,
             hover_hush: slint::Timer::default(),
             clipboard: Vec::new(),
-            monitor: crate::panes::monitor::MonitorPane {
-                fallback: monitor_quality,
-                fallback_uhd: monitor_quality_uhd,
-                ..Default::default()
-            },
+            monitor: crate::panes::monitor::MonitorPane::with_fallbacks(
+                monitor_quality,
+                monitor_quality_uhd,
+            ),
             export: Default::default(),
             settings: crate::panes::settings::SettingsPane::default(),
             relink: crate::panes::relink::RelinkPane::default(),

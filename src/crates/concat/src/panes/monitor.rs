@@ -201,6 +201,15 @@ impl Cadence {
 }
 
 impl MonitorPane {
+    /// A monitor that starts at the qualities the preferences remember.
+    pub fn with_fallbacks(fallback: usize, fallback_uhd: Option<usize>) -> Self {
+        Self {
+            fallback,
+            fallback_uhd,
+            ..Default::default()
+        }
+    }
+
     /// Applies one message. The studio is the rest of the window; while
     /// this runs the studio's copy of the pane is a blank it must not read.
     pub fn update(&mut self, msg: MonitorMsg, studio: &mut Studio) {
