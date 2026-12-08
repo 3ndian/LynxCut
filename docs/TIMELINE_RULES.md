@@ -1277,4 +1277,21 @@ second place for the same thing.
 - **Cmd+Shift+E.** Captions every clip with sound that reaches into the In to Out range, or the whole
   timeline when no mark is set, one clip after another with the sheet's last settings (language, model,
   size, characters and lines). Captions outside the range are left out. Each clip is its own undo step.
+  **Run it again to redo.** An Auto pass puts its captions on the caption lane already on the timeline (the
+  highest one) and, first, takes off it every caption that touched the range (all of the lane when there
+  is no range). So In/Out + Cmd+Shift+E again replaces what stood there, stray words and gaps with it,
+  with no second lane. The first clip of a pass clears; later clips of the same pass only add. Change
+  characters or lines in the sheet first to re-cut differently. The sheet's own button still adds a new lane.
   Not yet: choosing the highlight colour or style, one word at a time, the word panel.
+
+### Captions, styling and templates (research 2026-12-07; decisions to confirm)
+- Seen elsewhere: CapCut ships caption styles (glow, highlight, word, multiline) plus animations and per-word
+  keyword highlight; DaVinci's Create Subtitles from Audio takes an In/Out range or the whole timeline and
+  builds a plain subtitle track (styling is separate, via Text+ or presets); Premiere has caption styles and
+  a track style but no native word-by-word highlight (a widely asked-for gap).
+- Plan, in order: (1) highlight colour and style picker, (2) text styling for captions: colour, font, outline,
+  soft shadow with blur, offset, colour and opacity (today shadow is on/off only), plate, (3) saved caption
+  presets that carry look plus motion plus highlight, as a plain file, (4) import of ASS styles and karaoke
+  timing and SRT/VTT, (5) look at Lottie for motion. CapCut, Premiere (.mogrt) and Final Cut (.moti)
+  templates are closed formats for their own engines; they cannot be run here.
+

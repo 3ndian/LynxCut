@@ -571,7 +571,7 @@ impl Studio {
             WAVE_BAR,
             0.0,
             &if shaped.is_empty() {
-                Box::new(|_| 1.0) as Box<dyn Fn(f32) -> f32>
+                Box::new(|_: f32| 1.0_f32) as Box<dyn Fn(f32) -> f32>
             } else {
                 Box::new(gain)
             },

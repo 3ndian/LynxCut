@@ -158,6 +158,12 @@ pub struct CaptionsPane {
     /// The stretch of the timeline an Auto pass captions, in seconds:
     /// what is said outside it is left uncaptioned.
     range: Option<(f64, f64)>,
+    /// The pass running is an Auto one: its captions go on the caption
+    /// lane already there, in place of what that lane held in the range.
+    auto_pass: bool,
+    /// The lane's old captions in the range are already cleared by this
+    /// pass, so the next clip's do not clear the last one's.
+    cleared: bool,
     /// How long each model took this session, for the next run's bar.
     timings: Timings,
     /// What the style picker's search holds.
@@ -251,6 +257,7 @@ impl CaptionsPane {
                 // A pass by hand is the clip the sheet shows, whole.
                 self.queue.clear();
                 self.range = None;
+                self.auto_pass = false;
                 if self.from_voice {
                     self.run_sound(studio);
                 } else {
@@ -357,6 +364,10 @@ impl CaptionsPane {
                                 "captions: placed {count} captions from {:.2} s",
                                 subject.start
                             );
+                            let mut commands = commands;
+                            if self.auto_pass {
+                                self.redo_in_lane(studio, &mut commands);
+                            }
                             let _told = crate::studio::Asked::told();
                             studio.apply(Command::Batch {
                                 commands: font.into_iter().chain(commands).collect(),
@@ -667,9 +678,53 @@ impl CaptionsPane {
         self.open = false;
         self.timings = kept;
         self.range = (from > f64::MIN || to < f64::MAX).then_some((from, to));
+        self.auto_pass = true;
+        self.cleared = false;
         studio.notify(&tf("captions.autoRunning", &[&ids.len()]), false);
         self.queue = ids;
         self.run_queue(studio);
+    }
+
+    /// Puts an Auto pass's captions on the caption lane already on the
+    /// timeline, when there is one, and - for the first clip of the pass -
+    /// takes off it the captions that stood in the range, so a pass run
+    /// again over the same range replaces what it made before, gaps and
+    /// stray words with it, instead of stacking a second lane.
+    fn redo_in_lane(&mut self, studio: &Studio, commands: &mut Vec<Command>) {
+        let doc = studio.doc();
+        // The highest caption lane: where captions are placed.
+        let Some(lane) = doc_view::lanes(doc)
+            .into_iter()
+            .filter(|lane| doc_view::lane(doc, *lane).is_some_and(|l| l.captions.is_some()))
+            .next_back()
+        else {
+            return;
+        };
+        for command in commands.iter_mut() {
+            if let Command::PlaceCaptions { lane: placed, .. } = command {
+                *placed = Some(lane);
+            }
+        }
+        if self.cleared {
+            return;
+        }
+        self.cleared = true;
+        let (from, to) = self.range.unwrap_or((f64::MIN, f64::MAX));
+        let old: Vec<_> = doc_view::on_lane(doc, lane)
+            .filter(|(_, item)| {
+                doc_view::start_s(item) < to && doc_view::secs(doc_view::end(item)) > from
+            })
+            .map(|(id, _)| id)
+            .collect();
+        if !old.is_empty() {
+            commands.insert(
+                0,
+                Command::RemoveClips {
+                    items: old,
+                    ripple: false,
+                },
+            );
+        }
     }
 
     /// Starts the next clip of an Auto pass, passing over any that cannot

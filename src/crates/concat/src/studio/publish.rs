@@ -306,12 +306,12 @@ impl Studio {
                         Default::default()
                     };
                     let marks = self.beat_marks(clip);
-                    let picked: &[usize] = if self.key_picked_clip == id.as_str() {
+                    let key_picks: &[usize] = if self.key_picked_clip == id.as_str() {
                         &self.key_picked
                     } else {
                         &[]
                     };
-                    let volume_keys = super::volume_keys::lane_keys(clip, picked);
+                    let volume_keys = super::volume_keys::lane_keys(clip, key_picks);
                     ClipData {
                         id: id.as_str().into(),
                         name: clip.name.as_str().into(),
