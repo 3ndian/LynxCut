@@ -251,6 +251,7 @@ export component ConfigPane inherits Rectangle {
     in property <[string]> font-families;
     callback import-font();
     callback text-style-default();
+    callback text-style-save();
 
     /// The cutout's brush and controls; see Editor.
     in property <int> brush-tool;
@@ -889,6 +890,7 @@ export component ConfigPane inherits Rectangle {
                     commit => { root.clip-commit(); }
                     import-font => { root.import-font(); }
                     set-default => { root.text-style-default(); }
+                    save-preset => { root.text-style-save(); }
                 }
 
                 // Audio: the level and fades, then the voice and room chain

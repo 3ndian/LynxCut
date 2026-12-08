@@ -49,6 +49,7 @@ mod platform;
 /// frame, or the person used it. On a desktop `DropHandler` says it. See
 /// `start_watch`.
 pub use start_watch::{window_drew, window_touched};
+mod chain_presets;
 #[cfg(test)]
 mod close_gate_tests;
 mod panes;
@@ -1202,6 +1203,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     // the answer later, on the window's thread.
     editor.on_text_style_default(on_window!(|state| {
         state.use_title_style_for_new();
+    }));
+    editor.on_text_style_save(on_window!(|state| {
+        state.save_title_as_preset();
     }));
     editor.on_import_font(|| {
         Shell::with(|shell, _| {
@@ -2931,6 +2935,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                         ),
                         "export" => state.handle(Msg::Export(ExportMsg::Open)),
                         "template" => state.save_template(),
+                        "save-chain" => state.save_chain_as_preset(),
                         "speech" => state.handle(Msg::Speech(SpeechMsg::Open)),
                         "clear-cache" => state.clear_project_cache(),
                         "settings" => state.handle(Msg::Settings(SettingsMsg::Open)),

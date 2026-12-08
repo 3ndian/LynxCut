@@ -1368,6 +1368,8 @@ pub struct Studio {
     /// Every speaker the voice engine offers, in its own order.
     /// The looks the Text page offers; see `presets`.
     pub text_presets: Vec<TextPreset>,
+    /// The effect chains the user kept; see `chain_presets`.
+    pub chain_presets: Vec<crate::chain_presets::ChainPreset>,
     /// The fonts in the app's own folder - imported from the Text
     /// inspector, or brought by a preset - as (family, file), read once at
     /// start and added to as files come in. Offered to every title; a
@@ -1730,6 +1732,7 @@ fn shelves(
     favourites: &[String],
     look_art: &std::cell::RefCell<HashMap<String, slint::Image>>,
     card_paths: &HashMap<String, std::path::PathBuf>,
+    mine: &[&crate::chain_presets::ChainPreset],
     keep: impl Fn(&concat_effects::catalogue::Package) -> bool,
 ) -> (Vec<SharedString>, Vec<CatalogueEntryData>) {
     let mut groups: Vec<String> = Vec::new();
@@ -1791,6 +1794,42 @@ fn shelves(
             art,
             strip,
         });
+    }
+    // The user's own chains close the shelf, under a group of their own.
+    if !mine.is_empty() {
+        let group = groups.len() as i32;
+        groups.push(crate::chain_presets::SHELF.to_owned());
+        for preset in mine {
+            let name = preset.name.to_lowercase();
+            let shown = if view.favourites {
+                false
+            } else if !query.is_empty() {
+                name.contains(&query)
+            } else if !view.category.is_empty() {
+                view.category == crate::chain_presets::SHELF
+            } else {
+                view.group < 0 || view.group == group
+            };
+            if !shown {
+                continue;
+            }
+            entries.push(CatalogueEntryData {
+                id: format!("{}{}", crate::chain_presets::PREFIX, preset.id).into(),
+                name: preset.name.as_str().into(),
+                category: crate::chain_presets::SHELF.into(),
+                group,
+                description: preset
+                    .effects
+                    .iter()
+                    .map(|link| link.package.rsplit('.').next().unwrap_or(&link.package))
+                    .collect::<Vec<_>>()
+                    .join(" + ")
+                    .into(),
+                favourite: false,
+                art: Default::default(),
+                strip: Default::default(),
+            });
+        }
     }
     (
         groups.into_iter().map(SharedString::from).collect(),
@@ -1886,6 +1925,7 @@ struct ShelfStamp {
     lang: String,
     views: Vec<(String, i32, bool, String)>,
     favourites: Vec<String>,
+    chains: Vec<String>,
 }
 
 /// The built-in colour package's id; see `adjust_rows` and `Studio::adjust_set`.
@@ -3162,6 +3202,7 @@ impl Studio {
         let languages = i18n::languages(&host.dirs);
         let recents = projects::recents(&host.dirs.config);
         let text_presets = presets::all(&host.dirs);
+        let chain_presets = crate::chain_presets::user(&host.dirs);
         let mut studio = Self {
             prefs,
             library: Default::default(),
@@ -3273,6 +3314,7 @@ impl Studio {
             meters: crate::meters::MeterFeed::default(),
             voiceover: crate::panes::voiceover::VoiceoverPane::default(),
             text_presets,
+            chain_presets,
             installed_fonts: presets::installed_fonts(&host.dirs),
             system_fonts: Vec::new(),
             fonts_published: std::cell::Cell::new(None),

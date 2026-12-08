@@ -1747,8 +1747,23 @@ impl Studio {
                 })
                 .collect(),
             favourites: starred.clone(),
+            chains: self
+                .chain_presets
+                .iter()
+                .map(|preset| preset.id.clone())
+                .collect(),
         };
         if self.shelf_stamp.borrow().as_ref() != Some(&stamp) {
+            let picture_chains: Vec<&crate::chain_presets::ChainPreset> = self
+                .chain_presets
+                .iter()
+                .filter(|preset| !preset.audio)
+                .collect();
+            let sound_chains: Vec<&crate::chain_presets::ChainPreset> = self
+                .chain_presets
+                .iter()
+                .filter(|preset| preset.audio)
+                .collect();
             // The looks made from tables are the Adjustments page's, not
             // the Filters page's.
             let (groups, entries) = shelves(
@@ -1757,6 +1772,7 @@ impl Studio {
                 starred,
                 &self.look_art,
                 &self.card_paths,
+                &[],
                 |package| !is_lut(package),
             );
             sync(&models.filter_groups, groups);
@@ -1773,6 +1789,7 @@ impl Studio {
                 starred,
                 &self.look_art,
                 &self.card_paths,
+                &[],
                 is_lut,
             );
             sync(&models.catalogue_luts, entries);
@@ -1788,6 +1805,7 @@ impl Studio {
                 starred,
                 &self.look_art,
                 &self.card_paths,
+                &picture_chains,
                 |_| true,
             );
             sync(&models.effect_groups, groups);
@@ -1798,6 +1816,7 @@ impl Studio {
                 starred,
                 &self.look_art,
                 &self.card_paths,
+                &sound_chains,
                 |_| true,
             );
             sync(&models.audio_groups, groups);
@@ -1808,6 +1827,7 @@ impl Studio {
                 starred,
                 &self.look_art,
                 &self.card_paths,
+                &[],
                 |package| !TREATMENTS.contains(&package.manifest.effect.id.as_str()),
             );
             sync(&models.catalogue_audio_library, entries);
@@ -1817,6 +1837,7 @@ impl Studio {
                 starred,
                 &self.look_art,
                 &self.card_paths,
+                &[],
                 |_| true,
             );
             sync(&models.transition_groups, groups);
@@ -2618,6 +2639,13 @@ impl Studio {
                 row(
                     "template",
                     t("studio.saveAsTemplate"),
+                    Glyph::Slot,
+                    "",
+                    true,
+                ),
+                row(
+                    "save-chain",
+                    t("studio.saveChainAsPreset"),
                     Glyph::Slot,
                     "",
                     true,

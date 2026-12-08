@@ -409,6 +409,121 @@ pub fn all(dirs: &AppDirs) -> Vec<TextPreset> {
     presets
 }
 
+/// Writes a title's look into the user's folder as a preset of its own,
+/// the way a preset file is written by hand: a folder with `preset.toml`,
+/// and the face beside it when the look is set in a font the person
+/// added, so the preset travels. Returns the new preset's id. The words
+/// and their runs are not kept: a look says nothing about them.
+pub fn save_user(dirs: &AppDirs, style: &Title, name: &str, order: i64) -> Option<String> {
+    use toml::Value;
+    let slug: String = name
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let id = format!("user.{}-{stamp}", slug.trim_matches('-'));
+    let folder = dir(dirs).join(&id);
+    std::fs::create_dir_all(&folder).ok()?;
+
+    let colour = |c: Color| Value::String(doc_view::hex(c));
+    let mut look = toml::Table::new();
+    look.insert(
+        "fontFamily".into(),
+        Value::String(style.font_family.clone()),
+    );
+    look.insert("fontSize".into(), Value::Float(style.font_size));
+    look.insert("fontWeight".into(), Value::Float(style.font_weight));
+    look.insert("italic".into(), Value::Boolean(style.italic));
+    look.insert("underline".into(), Value::Boolean(style.underline));
+    look.insert("strikethrough".into(), Value::Boolean(style.strikethrough));
+    look.insert("color".into(), colour(style.color));
+    look.insert("opacity".into(), Value::Float(style.opacity));
+    look.insert(
+        "align".into(),
+        Value::String(
+            match style.align {
+                TextAlign::Left => "left",
+                TextAlign::Right => "right",
+                TextAlign::Center => "center",
+            }
+            .into(),
+        ),
+    );
+    look.insert(
+        "textCase".into(),
+        Value::String(
+            match style.case {
+                TextCase::Upper => "upper",
+                TextCase::Lower => "lower",
+                TextCase::Sentence => "sentence",
+                TextCase::Original => "original",
+            }
+            .into(),
+        ),
+    );
+    look.insert("lineHeight".into(), Value::Float(style.line_height));
+    look.insert("tracking".into(), Value::Float(style.tracking));
+    look.insert("maxWidth".into(), Value::Float(style.max_width));
+    look.insert("maxHeight".into(), Value::Float(style.max_height));
+    look.insert("strokeColor".into(), colour(style.stroke_color));
+    look.insert("strokeWidth".into(), Value::Float(style.stroke_width));
+    look.insert("shadow".into(), Value::Boolean(style.shadow));
+    if let Some(shadow) = &style.soft_shadow {
+        look.insert("shadowColor".into(), colour(shadow.color));
+        look.insert("shadowBlur".into(), Value::Float(shadow.blur));
+        look.insert("shadowDistance".into(), Value::Float(shadow.distance));
+        look.insert("shadowAngle".into(), Value::Float(shadow.angle));
+    }
+    if let Some(highlight) = style.highlight {
+        look.insert("highlight".into(), colour(highlight));
+    }
+    look.insert("oneWord".into(), Value::Boolean(style.one_word));
+    if let Some(plate) = style.plate {
+        look.insert("background".into(), colour(plate));
+        look.insert("backgroundRadius".into(), Value::Float(style.plate_radius));
+        look.insert(
+            "backgroundPaddingX".into(),
+            Value::Float(style.plate_padding_x),
+        );
+        look.insert(
+            "backgroundPaddingY".into(),
+            Value::Float(style.plate_padding_y),
+        );
+    }
+
+    let mut file = toml::Table::new();
+    file.insert("id".into(), Value::String(id.clone()));
+    file.insert("name".into(), Value::String(name.to_owned()));
+    file.insert("order".into(), Value::Integer(order));
+    // A face the person added travels with the preset.
+    if let Some((_, path)) = installed_fonts(dirs)
+        .into_iter()
+        .find(|(family, _)| *family == style.font_family)
+    {
+        let source = PathBuf::from(path);
+        if let Some(file_name) = source.file_name() {
+            if std::fs::copy(&source, folder.join(file_name)).is_ok() {
+                file.insert(
+                    "font".into(),
+                    Value::String(file_name.to_string_lossy().into_owned()),
+                );
+            }
+        }
+    }
+    file.insert("style".into(), Value::Table(look));
+    let text = toml::to_string_pretty(&file).ok()?;
+    std::fs::write(folder.join("preset.toml"), text).ok()?;
+    Some(id)
+}
+
 /// Where the app keeps fonts: the ones presets brought, and the ones the
 /// user imported from the Text inspector. A font here outlives the project
 /// it was imported into - it is offered to every title, and registered on
@@ -621,5 +736,31 @@ mod tests {
             })
         );
         assert_eq!(style.case, TextCase::Upper);
+    }
+}
+
+#[cfg(test)]
+mod save_tests {
+    use super::*;
+
+    /// A look written out reads back as the same look.
+    #[test]
+    fn a_saved_look_reads_back() {
+        let root = std::env::temp_dir().join(format!("lynxcut-preset-test-{}", std::process::id()));
+        let dirs = AppDirs {
+            config: root.join("config"),
+            data: root.join("data"),
+        };
+        let mut style = Title::default();
+        style.color = Color::rgb(255, 214, 10);
+        style.stroke_width = 0.01;
+        style.highlight = Some(Color::rgb(1, 2, 3));
+        let id = save_user(&dirs, &style, "Round trip", 5).expect("saves");
+        let found = user(&dirs);
+        let preset = found.iter().find(|p| p.id == id).expect("listed");
+        assert_eq!(preset.style.color, style.color);
+        assert_eq!(preset.style.highlight, style.highlight);
+        assert!((preset.style.stroke_width - 0.01).abs() < 1e-9);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

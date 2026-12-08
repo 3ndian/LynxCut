@@ -154,7 +154,107 @@ impl Studio {
         self.apply(command);
     }
 
+    /// "Save effects as preset": the first selected clip's picture chain -
+    /// or its sound chain, when it has no picture effects - is written to
+    /// the user's presets and joins the library's last shelf at once.
+    pub fn save_chain_as_preset(&mut self) {
+        let Some(clip) = self.edit_targets().first().and_then(|id| self.clip(id)) else {
+            self.notify(&t("studio.selectClipTimelineFirst"), true);
+            return;
+        };
+        let picture = doc_view::chain_owned(&clip.effects);
+        let (audio, chain) = if picture.is_empty() {
+            (true, doc_view::chain_owned(&clip.filters))
+        } else {
+            (false, picture)
+        };
+        if chain.is_empty() {
+            self.notify(&t("studio.noEffectsToSave"), true);
+            return;
+        }
+        let name = format!(
+            "My chain {}",
+            self.chain_presets
+                .iter()
+                .filter(|p| p.audio == audio)
+                .count()
+                + 1
+        );
+        match crate::chain_presets::save(&self.host.dirs, &name, audio, &chain) {
+            Some(_) => {
+                self.chain_presets = crate::chain_presets::user(&self.host.dirs);
+                self.notify(&crate::i18n::tf("studio.chainSaved", &[&name]), false);
+            }
+            None => self.notify(&t("studio.chainNotSaved"), true),
+        }
+    }
+
+    /// A saved chain laid on the selected clips: each of its effects
+    /// added at the end of the clip's own chain, with its knobs as they
+    /// were saved. A package this build lacks is passed over.
+    fn apply_chain_preset(&mut self, id: &str) {
+        let Some(preset) = self.chain_presets.iter().find(|p| p.id == id).cloned() else {
+            return;
+        };
+        let audio = preset.audio;
+        let commands: Vec<Command> = self
+            .edit_targets()
+            .iter()
+            .filter_map(|clip_id| {
+                let clip = self.clip(clip_id)?;
+                let mut chain =
+                    doc_view::chain_owned(if audio { &clip.filters } else { &clip.effects });
+                for link in &preset.effects {
+                    if concat_effects::catalogue::Catalogue::builtin()
+                        .get(&link.package)
+                        .is_none()
+                    {
+                        continue;
+                    }
+                    let mut effect = doc_view::new_effect(&link.package);
+                    effect.enabled = link.enabled;
+                    for (key, value) in &link.params {
+                        effect.params.insert(
+                            key.clone(),
+                            concat_doc::model::Animated::fixed(Some(*value)),
+                        );
+                    }
+                    chain.push(effect);
+                }
+                let patch = if audio {
+                    ItemPatch {
+                        filters: Some(chain),
+                        ..ItemPatch::default()
+                    }
+                } else {
+                    ItemPatch {
+                        effects: Some(chain),
+                        ..ItemPatch::default()
+                    }
+                };
+                Some(Command::UpdateClip {
+                    item: doc_view::parse(clip_id)?,
+                    patch,
+                })
+            })
+            .collect();
+        match commands.len() {
+            0 => self.notify(&t("studio.selectClipTimelineFirst"), true),
+            1 => {
+                let command = commands.into_iter().next().expect("one");
+                self.apply(command);
+            }
+            _ => {
+                self.apply(Command::Batch { commands });
+            }
+        }
+    }
+
     pub fn chain_add(&mut self, audio: bool, id: &str) {
+        if let Some(saved) = id.strip_prefix(crate::chain_presets::PREFIX) {
+            self.apply_chain_preset(saved);
+            return;
+        }
         // Added from the chain in view: stay there, unlike a library card (#462).
         let jump = self.inspector_jump;
         self.apply_catalogue(id, !audio);

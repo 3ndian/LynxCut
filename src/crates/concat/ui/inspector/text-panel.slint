@@ -55,6 +55,7 @@ export component TextPanel inherits VerticalLayout {
     callback import-font();
     /// Keep this title's look for new titles and captions.
     callback set-default();
+    callback save-preset();
 
     /// Several titles selected together: every knob writes to all of them
     /// and the words, each title's own, are not offered.
@@ -412,6 +413,11 @@ export component TextPanel inherits VerticalLayout {
                 label: I18n.t("textPanel.useForNewTitles");
                 ghost: true;
                 clicked => { root.set-default(); }
+            }
+            Button {
+                label: I18n.t("textPanel.saveAsPreset");
+                ghost: true;
+                clicked => { root.save-preset(); }
             }
         }
 

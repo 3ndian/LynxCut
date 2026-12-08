@@ -329,6 +329,37 @@ impl Studio {
         self.notify(&t("textPanel.newTitlesUseThisStyle"), false);
     }
 
+    /// "Save as preset": the selected title's look is written into the
+    /// user's presets folder and joins the library at once. Named "My
+    /// look N"; the name is the file's own to edit.
+    pub fn save_title_as_preset(&mut self) {
+        let Some(mut style) = self
+            .edit_targets()
+            .first()
+            .and_then(|id| self.clip(id))
+            .and_then(doc_view::title)
+            .cloned()
+        else {
+            return;
+        };
+        style.content.clear();
+        style.runs.clear();
+        let mine = self
+            .text_presets
+            .iter()
+            .filter(|preset| preset.id.starts_with("user."))
+            .count();
+        let name = format!("My look {}", mine + 1);
+        let order = 1000 + i64::try_from(mine).unwrap_or(0);
+        match presets::save_user(&self.host.dirs, &style, &name, order) {
+            Some(_) => {
+                self.text_presets = presets::all(&self.host.dirs);
+                self.notify(&tf("textPanel.presetSaved", &[&name]), false);
+            }
+            None => self.notify(&t("textPanel.presetNotSaved"), true),
+        }
+    }
+
     /// The inspector's gesture is over: what differs between the echo and
     /// the session becomes commands, as one batch.
     /// An inspector control changed something on the echo and wants it
