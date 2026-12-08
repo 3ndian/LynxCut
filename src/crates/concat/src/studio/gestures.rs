@@ -95,7 +95,7 @@ impl Studio {
         if retiming
             && edge >= 0
             && self.retime.contains(id)
-            && self.selection.len() == 1
+            && self.sole_selection().is_some()
             && let Some(speed) = doc_view::constant_speed(&clip)
         {
             let (room_after, room_before) = self.retime_room(id);
@@ -238,10 +238,9 @@ impl Studio {
     /// several selected nothing happens. A clip with no steady speed - a
     /// speed curve, or no source - has nothing to pull and says so.
     pub fn toggle_retime(&mut self) {
-        let [id] = self.selection.as_slice() else {
+        let Some(id) = self.sole_selection() else {
             return;
         };
-        let id = id.clone();
         if self.retime.remove(&id) {
             return;
         }
@@ -291,27 +290,63 @@ impl Studio {
         speed: concat_doc::model::Speed,
         head: Option<(Tick, bool)>,
     ) -> Command {
-        let pace = Command::SetClipSpeed {
-            item,
-            speed,
-            ripple: false,
+        // The picture's own sound, and the clips linked with it that share
+        // its place, take the same pace so what is seen and heard stay one.
+        let mut commands = Vec::new();
+        for target in std::iter::once(item).chain(self.retime_mates(item)) {
+            let pace = Command::SetClipSpeed {
+                item: target,
+                speed,
+                ripple: false,
+            };
+            let Some((start, growing)) = head else {
+                commands.push(pace);
+                continue;
+            };
+            let moved = Command::MoveClips {
+                moves: vec![ClipMove {
+                    item: target,
+                    start,
+                    lane: None,
+                }],
+            };
+            if growing {
+                commands.extend([moved, pace]);
+            } else {
+                commands.extend([pace, moved]);
+            }
+        }
+        match commands.len() {
+            1 => commands.remove(0),
+            _ => Command::Batch { commands },
+        }
+    }
+
+    /// The clips that go with `id` when its pace changes: those tied to it
+    /// as its detached sound, or it to them, and its linked group, that
+    /// start and end where it does and are not on a locked track.
+    pub(super) fn retime_mates(&self, id: ItemId) -> Vec<ItemId> {
+        let Some(clip) = doc_view::item(self.doc(), id) else {
+            return Vec::new();
         };
-        let Some((start, growing)) = head else {
-            return pace;
-        };
-        let moved = Command::MoveClips {
-            moves: vec![ClipMove {
-                item,
-                start,
-                lane: None,
-            }],
-        };
-        let commands = if growing {
-            vec![moved, pace]
-        } else {
-            vec![pace, moved]
-        };
-        Command::Batch { commands }
+        let mut found = Vec::new();
+        for (other, c) in doc_view::items(self.doc()) {
+            if other == id {
+                continue;
+            }
+            let tied = c.link.as_ref().is_some_and(|link| link.to == id)
+                || clip.link.as_ref().is_some_and(|link| link.to == other);
+            let grouped = self.linked_selection && clip.group.is_some() && c.group == clip.group;
+            if (tied || grouped)
+                && c.start == clip.start
+                && c.len == clip.len
+                && !self.lane_locked(c.lane)
+                && matches!(self.kind(c), Kind::Video | Kind::Audio)
+            {
+                found.push(other);
+            }
+        }
+        found
     }
 
     /// The trim of each of `items` by `delta` seconds at `edge`, as one

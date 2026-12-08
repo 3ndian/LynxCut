@@ -1560,7 +1560,8 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                 state.transition_selected = None;
             }
             // A linked clip the box touches comes with its mates.
-            state.selection = state.with_mates(std::mem::take(&mut state.selection));
+            let held = std::mem::take(&mut state.selection);
+            state.selection = state.with_mates(held);
         }
     ));
 

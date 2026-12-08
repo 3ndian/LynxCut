@@ -244,7 +244,7 @@ impl Studio {
                 } else {
                     vec![id.to_owned()]
                 };
-                let commands: Vec<Command> = ids
+                let commands: Vec<ItemId> = ids
                     .iter()
                     .filter(|held| {
                         self.clip(held).is_some_and(|clip| {
@@ -253,6 +253,17 @@ impl Studio {
                         })
                     })
                     .filter_map(|held| doc_view::parse::<ItemId>(held))
+                    .collect::<Vec<_>>();
+                let mut items = commands.clone();
+                for item in commands {
+                    for mate in self.retime_mates(item) {
+                        if !items.contains(&mate) {
+                            items.push(mate);
+                        }
+                    }
+                }
+                let commands: Vec<Command> = items
+                    .into_iter()
                     .map(|item| Command::SetClipSpeed {
                         item,
                         speed,

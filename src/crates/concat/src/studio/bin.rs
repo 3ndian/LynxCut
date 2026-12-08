@@ -511,10 +511,18 @@ impl Studio {
             return Default::default();
         };
         let step = |seconds: f32| (seconds * WAVE_STEPS).round() / WAVE_STEPS;
-        let (source_start, duration) = (
-            step(doc_view::in_point_s(clip) as f32),
-            step(doc_view::len_s(clip) as f32),
-        );
+        // The clip's pace: a second of the clip is `pace` seconds of its
+        // file, so a clip played slow shows the shorter stretch of the file
+        // it really plays, stretched, and the waveform is what is heard. A
+        // clip played backward starts from the far end of what it covers.
+        let pace = doc_view::speed(clip).abs().max(1e-3) as f32;
+        let lowest = doc_view::covered(clip)
+            .map(|(from, span)| {
+                let a = doc_view::secs(from);
+                a.min(a + doc_view::dur_secs(span))
+            })
+            .unwrap_or_else(|| doc_view::in_point_s(clip));
+        let (source_start, duration) = (step(lowest as f32), step(doc_view::len_s(clip) as f32));
         let clip_start = doc_view::start_s(clip) as f32;
         if duration <= 0.0 {
             return Default::default();
@@ -555,7 +563,8 @@ impl Studio {
             doc_view::start_s(clip).to_bits().hash(&mut hasher);
             format!("|k{:x}", hasher.finish())
         };
-        let key = format!("{art}|{source_start:.3}|{from:.3}|{window:.3}|{columns}{shaped}");
+        let key =
+            format!("{art}|{source_start:.3}|{from:.3}|{window:.3}|{columns}|p{pace:.4}{shaped}");
         if let Some(cached) = self.waves.borrow().get(&key) {
             return (cached.clone(), placed.0, placed.1);
         }
@@ -565,8 +574,8 @@ impl Studio {
         };
         let built = SharedString::from(crate::format::wave_path_shaped(
             peaks,
-            source_start + from,
-            window,
+            source_start + from * pace,
+            window * pace,
             columns,
             WAVE_BAR,
             0.0,

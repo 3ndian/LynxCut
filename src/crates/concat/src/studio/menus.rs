@@ -1043,7 +1043,8 @@ impl Studio {
             self.track_anchor = Some(row);
         }
         // A linked clip picked is picked with its mates, on any track.
-        self.selection = self.with_mates(std::mem::take(&mut self.selection));
+        let held = std::mem::take(&mut self.selection);
+        self.selection = self.with_mates(held);
     }
 
     /// Auto-ducking: the selected sound dips wherever any other clip with
