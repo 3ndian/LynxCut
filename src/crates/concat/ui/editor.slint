@@ -560,6 +560,7 @@ export global Editor {
     callback track-resized(index: int, height: float);
     callback track-resize-reset(index: int);
     callback track-removed(index: int);
+    callback track-selected(index: int, range: bool, add: bool);
     /// A tab dragged to a new place in the strip. `to` is counted with the
     /// tab already out of its old slot, the way MoveTimeline counts.
     callback tab-moved(from: int, to: int);

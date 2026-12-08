@@ -378,6 +378,9 @@ export struct BackdropData {
 export global Marks {
     in property <float> mark-in: -1;
     in property <float> mark-out: -1;
+    /// The timeline's markers: where each is, in seconds, and what it says.
+    in property <[float]> flags;
+    in property <[string]> flag-names;
     /// While a clip is dragged or trimmed and its edge sits on another
     /// clip's edge, the playhead or the start: that time, drawn as a line
     /// across the lanes. Negative when nothing is snapped to.

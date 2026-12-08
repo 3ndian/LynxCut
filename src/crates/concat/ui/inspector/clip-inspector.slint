@@ -3213,12 +3213,12 @@ export component AdjustPanel inherits VerticalLayout {
     /// The sections switched off, by name; each subhead has an eye.
     in property <[string]> off-groups;
     pure function is-off(group: string) -> bool {
-        return root.off-groups.length > 0 && root.off-groups[0] == group
-            || root.off-groups.length > 1 && root.off-groups[1] == group
-            || root.off-groups.length > 2 && root.off-groups[2] == group
-            || root.off-groups.length > 3 && root.off-groups[3] == group
-            || root.off-groups.length > 4 && root.off-groups[4] == group
-            || root.off-groups.length > 5 && root.off-groups[5] == group;
+        return (root.off-groups.length > 0 && root.off-groups[0] == group)
+            || (root.off-groups.length > 1 && root.off-groups[1] == group)
+            || (root.off-groups.length > 2 && root.off-groups[2] == group)
+            || (root.off-groups.length > 3 && root.off-groups[3] == group)
+            || (root.off-groups.length > 4 && root.off-groups[4] == group)
+            || (root.off-groups.length > 5 && root.off-groups[5] == group);
     }
     /// A section's eye: its knobs go back to the picture as shot while it
     /// is off, and keep their values for when it is on again.

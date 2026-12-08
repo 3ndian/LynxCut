@@ -224,6 +224,9 @@ component Header inherits Rectangle {
     callback resized(height: length);
     callback resize-reset();
     callback removed();
+    /// The row's blank part was pressed: with Shift, the rows from the last
+    /// pick; with Cmd or Ctrl, this one added; bare, this one alone.
+    callback selected(range: bool, add: bool);
 
     // The row's lower edge, drawn two pixels thick so it looks like
     // something to take hold of, and lit in the accent under the pointer.
@@ -237,6 +240,12 @@ component Header inherits Rectangle {
 
 
     row := TouchArea {
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                root.selected(event.modifiers.shift,
+                    event.modifiers.control || event.modifiers.meta);
+            }
+        }
         HorizontalLayout {
             padding-left: 8px;
             padding-right: 4px;
@@ -376,6 +385,7 @@ export component TrackHeaders inherits Rectangle {
     callback resized(index: int, height: length);
     callback resize-reset(index: int);
     callback removed(index: int);
+    callback selected(index: int, range: bool, add: bool);
 
     clip: true;
 
@@ -416,6 +426,7 @@ export component TrackHeaders inherits Rectangle {
             resized(height) => { root.resized(index, height); }
             resize-reset => { root.resize-reset(index); }
             removed => { root.removed(index); }
+            selected(range, add) => { root.selected(index, range, add); }
         }
 
         // The bar, over the rows and under the corner. On the trailing edge,

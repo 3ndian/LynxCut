@@ -2599,3 +2599,66 @@ fn labels_are_plain_words() {
         "Split clip"
     );
 }
+
+#[test]
+fn a_slip_moves_the_footage_and_stops_at_the_end_of_the_file() {
+    let mut h = project();
+    let a = add_media(&mut h, video("a", 4.0));
+    let one = clip_at(&mut h, a, 0.0);
+    exec(
+        &mut h,
+        Command::TrimClip {
+            item: one,
+            edge: Edge::Tail,
+            delta: dur(-2.0),
+            ripple: false,
+        },
+    );
+    exec(
+        &mut h,
+        Command::SlipClip {
+            item: one,
+            delta: dur(1.0),
+        },
+    );
+    assert_eq!(item(&h, one).start, secs(0.0));
+    assert_eq!(item(&h, one).len, len(2.0));
+    assert_eq!(item(&h, one).offset, secs(1.0));
+    exec(
+        &mut h,
+        Command::SlipClip {
+            item: one,
+            delta: dur(5.0),
+        },
+    );
+    assert_eq!(item(&h, one).offset, secs(2.0), "stops at the file's end");
+}
+
+#[test]
+fn a_roll_moves_the_cut_between_two_clips() {
+    let mut h = project();
+    let a = add_media(&mut h, video("a", 4.0));
+    let one = clip_at(&mut h, a, 0.0);
+    exec(
+        &mut h,
+        Command::TrimClip {
+            item: one,
+            edge: Edge::Tail,
+            delta: dur(-2.0),
+            ripple: false,
+        },
+    );
+    let two = clip_at(&mut h, a, 2.0);
+    exec(
+        &mut h,
+        Command::RollTrim {
+            left: one,
+            right: two,
+            delta: dur(1.0),
+        },
+    );
+    assert_eq!(item(&h, one).len, len(3.0));
+    assert_eq!(item(&h, two).start, secs(3.0));
+    assert_eq!(item(&h, two).len, len(3.0));
+    assert_eq!(item(&h, two).offset, secs(1.0));
+}

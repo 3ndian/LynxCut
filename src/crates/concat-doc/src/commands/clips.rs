@@ -527,6 +527,125 @@ impl Ed<'_> {
         Ok(())
     }
 
+    /// `slipClip`.
+    pub(crate) fn slip(&mut self, id: ItemId, delta: TickDur) -> Result<(), CommandError> {
+        let Some(item) = self.d.items.get(id).cloned() else {
+            return Ok(());
+        };
+        let (low, high) = window_limits(self.d, &item);
+        let mut change = delta;
+        if let Some(low) = low {
+            change = change.max(low - item.offset);
+        }
+        if let Some(high) = high {
+            change = change.min(high - (item.offset + item.len));
+        }
+        if change == TickDur::ZERO {
+            return Ok(());
+        }
+        self.update(id, |item| item.offset += change)
+    }
+
+    /// `rollTrim`.
+    pub(crate) fn roll(
+        &mut self,
+        left: ItemId,
+        right: ItemId,
+        delta: TickDur,
+    ) -> Result<(), CommandError> {
+        let (Some(a), Some(b)) = (
+            self.d.items.get(left).cloned(),
+            self.d.items.get(right).cloned(),
+        ) else {
+            return Ok(());
+        };
+        if a.lane != b.lane || a.start + a.len != b.start {
+            return Ok(());
+        }
+        let (_, a_high) = window_limits(self.d, &a);
+        let (b_low, _) = window_limits(self.d, &b);
+        let mut change = delta;
+        change = change.max(MIN_LEN.min(a.len).dur() - a.len.dur());
+        change = change.min(b.len.dur() - MIN_LEN.min(b.len).dur());
+        if let Some(high) = a_high {
+            change = change.min(high - (a.offset + a.len));
+        }
+        if let Some(low) = b_low {
+            change = change.max(low - b.offset);
+        }
+        if change == TickDur::ZERO {
+            return Ok(());
+        }
+        let (Some(a_len), Some(b_len)) = (
+            (a.len.dur() + change).to_len(),
+            (b.len.dur() - change).to_len(),
+        ) else {
+            return Ok(());
+        };
+        self.update(left, |item| item.len = a_len)?;
+        self.update(right, |item| {
+            item.offset += change;
+            item.len = b_len;
+            item.start += change;
+        })
+    }
+
+    /// `slideClip`.
+    pub(crate) fn slide(&mut self, id: ItemId, delta: TickDur) -> Result<(), CommandError> {
+        let Some(item) = self.d.items.get(id).cloned() else {
+            return Ok(());
+        };
+        let end = item.start + item.len;
+        let around: Vec<(ItemId, Tick, Tick)> = self.d.items.index().on_lane(item.lane).collect();
+        let before = around
+            .iter()
+            .find(|(other, _, e)| *other != id && *e == item.start)
+            .map(|(other, _, _)| *other);
+        let after = around
+            .iter()
+            .find(|(other, s, _)| *other != id && *s == end)
+            .map(|(other, _, _)| *other);
+        let before = before.and_then(|b| self.d.items.get(b).cloned().map(|i| (b, i)));
+        let after = after.and_then(|a| self.d.items.get(a).cloned().map(|i| (a, i)));
+        let mut change = delta;
+        match &before {
+            Some((_, b)) => {
+                change = change.max(MIN_LEN.min(b.len).dur() - b.len.dur());
+                if let (_, Some(high)) = window_limits(self.d, b) {
+                    change = change.min(high - (b.offset + b.len));
+                }
+            }
+            None => change = change.max(Tick::ZERO - item.start),
+        }
+        if let Some((_, a)) = &after {
+            change = change.min(a.len.dur() - MIN_LEN.min(a.len).dur());
+            if let (Some(low), _) = window_limits(self.d, a) {
+                change = change.max(low - a.offset);
+            }
+        }
+        // With nothing after it, the clip is free to run on.
+        if change == TickDur::ZERO {
+            return Ok(());
+        }
+        if let Some((b, clip)) = &before {
+            let Some(len) = (clip.len.dur() + change).to_len() else {
+                return Ok(());
+            };
+            self.update(*b, |item| item.len = len)?;
+        }
+        if let Some((a, clip)) = &after {
+            let Some(len) = (clip.len.dur() - change).to_len() else {
+                return Ok(());
+            };
+            self.update(*a, |item| {
+                item.offset += change;
+                item.len = len;
+                item.start += change;
+            })?;
+        }
+        self.update(id, |item| item.start += change)
+    }
+
     /// Cuts one item in two at a timeline tick strictly inside it, and
     /// gives the tail's id.
     pub(crate) fn split_one(

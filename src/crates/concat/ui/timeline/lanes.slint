@@ -2541,6 +2541,34 @@ export component Lanes inherits Rectangle {
             }
         }
 
+        // ── the timeline's markers ───────────────────────────────────────
+        for flag-at[index] in Marks.flags: Rectangle {
+            x: root.at(flag-at);
+            y: 0;
+            width: 1px;
+            height: root.height;
+            background: #f5a524.with-alpha(0.55);
+            visible: self.x >= -2px && self.x <= root.width;
+
+            Rectangle {
+                x: -4px;
+                y: root.ruler-height - 11px;
+                width: 9px;
+                height: 11px;
+                border-radius: 2px;
+                background: #f5a524;
+            }
+            Text {
+                x: 7px;
+                y: root.ruler-height - 12px;
+                text: Marks.flag-names[index];
+                font-size: 10px;
+                color: #f5a524;
+                overflow: elide;
+                width: 90px;
+            }
+        }
+
         // ── the playhead ─────────────────────────────────────────────────
         //
         // Over everything, ruler included: it is the one thing that must never

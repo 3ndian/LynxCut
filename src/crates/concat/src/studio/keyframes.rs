@@ -2400,6 +2400,13 @@ impl Studio {
                 self.selection.len() > 1 && !locked,
             ),
             action(
+                "duck",
+                t("studio.duckUnderVoice"),
+                Glyph::Volume,
+                &keymap::label(&self.prefs, "auto-duck"),
+                matches!(kind, Kind::Video | Kind::Audio) && !locked,
+            ),
+            action(
                 "unlink",
                 t("studio.unlinkClips"),
                 Glyph::Link,

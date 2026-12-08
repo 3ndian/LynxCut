@@ -1421,6 +1421,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     editor.on_track_resize_reset(on_lanes!(|state, row: i32| {
         state.set_lane_height(row, None);
     }));
+    editor.on_track_selected(on_lanes!(|state, row: i32, range: bool, add: bool| {
+        state.select_track(row, range, add);
+    }));
     editor.on_track_removed(on_window!(|state, row: i32| {
         state.ask_remove_track(row);
     }));

@@ -1214,6 +1214,8 @@ pub struct Studio {
     /// The clip menu opened on a retime badge: the pace presets, not the
     /// clip's usual rows.
     pub menu_speed: bool,
+    /// The row a track pick last landed on, where a Shift pick starts.
+    pub track_anchor: Option<i32>,
     pub menu_token: i32,
     /// The run of one kind of continuous message being folded into one
     /// line of the activity trail; see `note_activity`.
@@ -2174,6 +2176,12 @@ fn command_kind(command: &Command) -> &'static str {
         Command::MoveClips { .. } | Command::MoveClipsOverwrite { .. } => "Move",
         Command::MoveClipsToNewTrack { .. } => "Move to a new lane",
         Command::TrimClip { .. } => "Trim",
+        Command::AddMarker { .. } => "Add marker",
+        Command::RemoveMarker { .. } => "Remove marker",
+        Command::RenameMarker { .. } => "Rename marker",
+        Command::SlipClip { .. } => "Slip",
+        Command::SlideClip { .. } => "Slide",
+        Command::RollTrim { .. } => "Roll trim",
         Command::SplitClips { .. } => "Split",
         Command::DuplicateClips { .. } => "Duplicate",
         Command::ReplaceClipMedia { .. } => "Replace clip's file",
@@ -3268,6 +3276,7 @@ impl Studio {
             menu_target: None,
             menu_media: None,
             menu_speed: false,
+            track_anchor: None,
             menu_token: 0,
             activity_burst: None,
             toast: ToastState::default(),

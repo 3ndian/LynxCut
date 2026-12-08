@@ -716,6 +716,52 @@ pub enum Command {
         /// clip's start and moves what follows.
         ripple: bool,
     },
+    /// `addMarker`: a mark on the sequence showing, at a place on its
+    /// timeline.
+    AddMarker {
+        /// Where.
+        at: Tick,
+        /// What it says.
+        name: String,
+    },
+    /// `removeMarker`: a mark of the sequence showing taken off.
+    RemoveMarker {
+        /// Its id.
+        marker: crate::model::MarkerId,
+    },
+    /// `renameMarker`: what a mark of the sequence showing says.
+    RenameMarker {
+        /// Its id.
+        marker: crate::model::MarkerId,
+        /// The new words.
+        name: String,
+    },
+    /// `slipClip`: the footage moves under a clip that stays where it is.
+    /// Stops at the ends of the source.
+    SlipClip {
+        /// The item.
+        item: ItemId,
+        /// How far the window moves in content time; later is above zero.
+        delta: TickDur,
+    },
+    /// `slideClip`: a clip moves along its lane and the clips beside it
+    /// give way: the one before ends later, the one after starts later.
+    SlideClip {
+        /// The item.
+        item: ItemId,
+        /// How far it moves; right is above zero.
+        delta: TickDur,
+    },
+    /// `rollTrim`: the cut between two touching clips moves, so one
+    /// grows by what the other gives up.
+    RollTrim {
+        /// The clip before the cut.
+        left: ItemId,
+        /// The clip after the cut.
+        right: ItemId,
+        /// How far the cut moves; right is above zero.
+        delta: TickDur,
+    },
     /// `splitClips`: each clip under the playhead cut in two. The head
     /// keeps the id, the transition in and the fade in; the tail is new,
     /// shows the content time on from the cut, and keeps the fade out.
@@ -1037,6 +1083,12 @@ impl Command {
             | Command::MoveClipsOverwrite { .. }
             | Command::MoveClipsToNewTrack { .. } => "Move clips",
             Command::TrimClip { .. } => "Trim clip",
+            Command::AddMarker { .. } => "Add marker",
+            Command::RemoveMarker { .. } => "Remove marker",
+            Command::RenameMarker { .. } => "Rename marker",
+            Command::SlipClip { .. } => "Slip clip",
+            Command::SlideClip { .. } => "Slide clip",
+            Command::RollTrim { .. } => "Roll trim",
             Command::SplitClips { .. } => "Split clip",
             Command::DuplicateClips { .. } => "Duplicate",
             Command::ReplaceClipMedia { .. } => "Replace file",
@@ -1443,6 +1495,12 @@ impl Ed<'_> {
                 delta,
                 ripple,
             } => self.trim(*item, *edge, *delta, *ripple),
+            C::AddMarker { at, name } => self.add_marker(*at, name),
+            C::RemoveMarker { marker } => self.remove_marker(*marker),
+            C::RenameMarker { marker, name } => self.rename_marker(*marker, name),
+            C::SlipClip { item, delta } => self.slip(*item, *delta),
+            C::SlideClip { item, delta } => self.slide(*item, *delta),
+            C::RollTrim { left, right, delta } => self.roll(*left, *right, *delta),
             C::SplitClips { items, at } => self.split_clips(items, *at),
             C::DuplicateClips { items } => self.duplicate(items),
             C::ReplaceClipMedia {

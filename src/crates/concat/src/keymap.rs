@@ -246,6 +246,61 @@ pub const ACTIONS: &[Action] = &[
     },
     // The cut before and after the playhead, on the keys Premiere and
     // Resolve give them: clip to clip without the mouse.
+    // Marks on the timeline: add at the playhead, take the nearest off,
+    // and hop between them.
+    // The selected sound ducked under everything else that speaks.
+    Action {
+        id: "auto-duck",
+        defaults: &["ctrl+alt+d"],
+    },
+    Action {
+        id: "add-marker",
+        defaults: &["shift+m"],
+    },
+    Action {
+        id: "remove-marker",
+        defaults: &["alt+shift+m"],
+    },
+    Action {
+        id: "prev-marker",
+        defaults: &["alt+up"],
+    },
+    Action {
+        id: "next-marker",
+        defaults: &["alt+down"],
+    },
+    Action {
+        id: "slip-back",
+        defaults: &["alt+,"],
+    },
+    Action {
+        id: "slip-forward",
+        defaults: &["alt+."],
+    },
+    Action {
+        id: "slip-back-10",
+        defaults: &["alt+shift+,"],
+    },
+    Action {
+        id: "slip-forward-10",
+        defaults: &["alt+shift+."],
+    },
+    Action {
+        id: "slide-back",
+        defaults: &["alt+["],
+    },
+    Action {
+        id: "slide-forward",
+        defaults: &["alt+]"],
+    },
+    Action {
+        id: "roll-back",
+        defaults: &["ctrl+alt+,"],
+    },
+    Action {
+        id: "roll-forward",
+        defaults: &["ctrl+alt+."],
+    },
     Action {
         id: "prev-edit",
         defaults: &["up"],
@@ -311,6 +366,19 @@ pub fn name(id: &str) -> String {
         "clear-marks" => i18n::t("shortcuts.clearMarks"),
         "start" => i18n::t("common.goToStart"),
         "end" => i18n::t("common.goToEnd"),
+        "auto-duck" => i18n::t("shortcuts.autoDuck"),
+        "add-marker" => i18n::t("shortcuts.addMarker"),
+        "remove-marker" => i18n::t("shortcuts.removeMarker"),
+        "prev-marker" => i18n::t("shortcuts.prevMarker"),
+        "next-marker" => i18n::t("shortcuts.nextMarker"),
+        "slip-back" => i18n::t("shortcuts.slipBack"),
+        "slip-forward" => i18n::t("shortcuts.slipForward"),
+        "slip-back-10" => i18n::t("shortcuts.slipBack10"),
+        "slip-forward-10" => i18n::t("shortcuts.slipForward10"),
+        "slide-back" => i18n::t("shortcuts.slideBack"),
+        "slide-forward" => i18n::t("shortcuts.slideForward"),
+        "roll-back" => i18n::t("shortcuts.rollBack"),
+        "roll-forward" => i18n::t("shortcuts.rollForward"),
         "step-back" => i18n::t("shortcuts.stepBack"),
         "step-forward" => i18n::t("shortcuts.stepForward"),
         "prev-edit" => i18n::t("shortcuts.prevEdit"),

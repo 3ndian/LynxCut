@@ -343,6 +343,7 @@ pub(super) fn match_commands(source: &Item, copy: ItemId, shift: TickDur) -> Vec
         title,
         cut_in: Some(None),
         volume: Some(source.sound.volume.value),
+        group: None,
     };
     edits.push(Command::UpdateClip { item: copy, patch });
     if picture.cutout.is_some() {
@@ -942,6 +943,299 @@ impl Studio {
             }),
             false,
         );
+    }
+
+    /// A pick on a track's header: the clips on it become the selection;
+    /// with `range`, every row from the last pick to this one; with `add`,
+    /// this track's clips join (or leave, when all of them are in).
+    pub fn select_track(&mut self, row: i32, range: bool, add: bool) {
+        self.flush_commit();
+        self.end_audition();
+        self.media_focused = false;
+        self.transition_selected = None;
+        let rows: Vec<i32> = match (range, self.track_anchor) {
+            (true, Some(from)) => (from.min(row)..=from.max(row)).collect(),
+            _ => vec![row],
+        };
+        let mut picked: Vec<String> = Vec::new();
+        for row in &rows {
+            if let Some(lane) = self.row_track(*row) {
+                picked.extend(doc_view::on_lane(self.doc(), lane).map(|(id, _)| id.to_string()));
+            }
+        }
+        if add && !range {
+            let all_in = !picked.is_empty() && picked.iter().all(|id| self.selection.contains(id));
+            if all_in {
+                self.selection.retain(|held| !picked.contains(held));
+            } else {
+                for id in picked {
+                    if !self.selection.contains(&id) {
+                        self.selection.push(id);
+                    }
+                }
+            }
+        } else if range && add {
+            for id in picked {
+                if !self.selection.contains(&id) {
+                    self.selection.push(id);
+                }
+            }
+        } else {
+            self.selection = picked;
+        }
+        if !range {
+            self.track_anchor = Some(row);
+        }
+    }
+
+    /// Auto-ducking: the selected sound dips wherever any other clip with
+    /// sound plays, by about 12 dB, with a short ramp either side, and comes
+    /// back between. Done as volume keys, so each dip can be moved by hand.
+    /// Keys the clip already had on its volume are replaced.
+    pub fn duck_under_voice(&mut self) {
+        use concat_doc::commands::KeyProperty;
+        use concat_doc::model::Ease;
+        self.flush_commit();
+        let chosen: Vec<ItemId> = self
+            .selected_ids()
+            .into_iter()
+            .filter(|id| {
+                doc_view::item(self.doc(), *id)
+                    .is_some_and(|c| matches!(self.kind(c), Kind::Video | Kind::Audio))
+            })
+            .collect();
+        if chosen.is_empty() {
+            self.notify(&t("studio.selectToDuck"), true);
+            return;
+        }
+        const DIP: f64 = 0.25;
+        let ramp = 0.25_f64;
+        let gap = 0.6_f64;
+        // Where the others sound, in seconds, joined when close.
+        let mut spans: Vec<(f64, f64)> = doc_view::items(self.doc())
+            .into_iter()
+            .filter(|(id, c)| {
+                !chosen.contains(id)
+                    && matches!(self.kind(c), Kind::Video | Kind::Audio)
+                    && !c.sound.muted
+            })
+            .map(|(_, c)| {
+                (
+                    doc_view::start_s(c),
+                    doc_view::start_s(c) + doc_view::len_s(c),
+                )
+            })
+            .collect();
+        spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut joined: Vec<(f64, f64)> = Vec::new();
+        for (from, to) in spans {
+            match joined.last_mut() {
+                Some(last) if from <= last.1 + gap => last.1 = last.1.max(to),
+                _ => joined.push((from, to)),
+            }
+        }
+        let mut commands: Vec<Command> = Vec::new();
+        for id in &chosen {
+            let Some(clip) = doc_view::item(self.doc(), *id) else {
+                continue;
+            };
+            let (start, end) = (
+                doc_view::start_s(clip),
+                doc_view::start_s(clip) + doc_view::len_s(clip),
+            );
+            let base = clip.sound.volume.value;
+            let here: Vec<(f64, f64)> = joined
+                .iter()
+                .filter(|(from, to)| *to > start && *from < end)
+                .map(|(from, to)| (from.max(start), to.min(end)))
+                .collect();
+            if here.is_empty() {
+                continue;
+            }
+            // A time on the timeline as a time on the clip's own axis.
+            let content = |seconds: f64| clip.offset + (doc_view::tick(seconds) - clip.start);
+            let mut keys: Vec<(f64, f64)> = Vec::new();
+            for (from, to) in &here {
+                for key in [
+                    ((from - ramp).max(start), base),
+                    (*from, base * DIP),
+                    (*to, base * DIP),
+                    ((to + ramp).min(end), base),
+                ] {
+                    // Two keys at one time: the later one stands.
+                    match keys.last_mut() {
+                        Some(last) if (last.0 - key.0).abs() < 0.001 => *last = key,
+                        _ => keys.push(key),
+                    }
+                }
+            }
+            commands.push(Command::ClearClipKeys {
+                item: *id,
+                property: KeyProperty::Volume,
+            });
+            for (at, value) in keys {
+                commands.push(Command::SetClipKey {
+                    item: *id,
+                    property: KeyProperty::Volume,
+                    at: content(at),
+                    value,
+                    ease: Ease::LINEAR,
+                });
+            }
+        }
+        if commands.is_empty() {
+            self.notify(&t("studio.duckNothing"), true);
+            return;
+        }
+        self.apply(Command::Batch { commands });
+        self.notify(&t("studio.ducked"), false);
+    }
+
+    /// The sequence's markers as (id, seconds), in time order.
+    pub fn marker_list(&self) -> Vec<(concat_doc::model::MarkerId, f64)> {
+        let mut found: Vec<(concat_doc::model::MarkerId, f64)> = doc_view::sequence(self.doc())
+            .map(|sequence| {
+                concat_doc::model::ids::known(&sequence.markers)
+                    .map(|m| (m.id, doc_view::secs(m.at)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        found.sort_by(|a, b| a.1.total_cmp(&b.1));
+        found
+    }
+
+    /// Each marker's place and words, for the ruler.
+    pub fn marker_texts(&self) -> Vec<(f64, String)> {
+        doc_view::sequence(self.doc())
+            .map(|sequence| {
+                concat_doc::model::ids::known(&sequence.markers)
+                    .map(|m| (doc_view::secs(m.at), m.name.clone()))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// M: a marker at the playhead.
+    pub fn add_marker_here(&mut self) {
+        self.flush_commit();
+        let at = doc_view::tick(f64::from(self.playhead));
+        let name = format!("Marker {}", self.marker_list().len() + 1);
+        self.apply(Command::AddMarker { at, name });
+        self.notify(&t("studio.markerAdded"), false);
+    }
+
+    /// The marker nearest the playhead taken off.
+    pub fn remove_marker_here(&mut self) {
+        self.flush_commit();
+        let here = f64::from(self.playhead);
+        let nearest = self
+            .marker_list()
+            .into_iter()
+            .min_by(|a, b| (a.1 - here).abs().total_cmp(&(b.1 - here).abs()));
+        match nearest {
+            Some((marker, _)) => {
+                self.apply(Command::RemoveMarker { marker });
+            }
+            None => self.notify(&t("studio.noMarkers"), true),
+        }
+    }
+
+    /// The playhead to the next marker after it, or the last one before.
+    pub fn jump_marker(&mut self, forward: bool) {
+        let here = f64::from(self.playhead);
+        let slack = 0.5 / f64::from(self.frame_rate().max(1.0));
+        let target = self
+            .marker_list()
+            .into_iter()
+            .map(|(_, at)| at)
+            .filter(|at| {
+                if forward {
+                    *at > here + slack
+                } else {
+                    *at < here - slack
+                }
+            })
+            .reduce(|a, b| if forward { a.min(b) } else { a.max(b) });
+        match target {
+            Some(at) => {
+                self.pause();
+                self.seek(at as f32);
+                let at = self.playhead;
+                self.lanes.keep_in_view(at);
+            }
+            None => self.notify(&t("studio.noMarkers"), true),
+        }
+    }
+
+    /// A slip, a slide or a roll of the selection by whole frames: the
+    /// footage under the clip, the clip between its neighbours, or the cut
+    /// at the clip's end (its start when nothing follows).
+    pub fn trim_tool(&mut self, tool: &str, frames: f64) {
+        self.flush_commit();
+        let fps = f64::from(self.frame_rate().round().max(1.0));
+        let Some(delta) = TickDur::from_display_seconds(frames / fps) else {
+            return;
+        };
+        let mut chosen = self.selected_ids();
+        if chosen.is_empty() {
+            return;
+        }
+        let command = match tool {
+            "slip" => {
+                let commands: Vec<Command> = chosen
+                    .iter()
+                    .map(|item| Command::SlipClip { item: *item, delta })
+                    .collect();
+                match commands.len() {
+                    1 => commands.into_iter().next(),
+                    _ => Some(Command::Batch { commands }),
+                }
+            }
+            "slide" => {
+                chosen.truncate(1);
+                Some(Command::SlideClip {
+                    item: chosen[0],
+                    delta,
+                })
+            }
+            _ => {
+                chosen.truncate(1);
+                let me = chosen[0];
+                let Some(clip) = doc_view::item(self.doc(), me) else {
+                    return;
+                };
+                let (start, end) = (clip.start, doc_view::end(clip));
+                let mut next = None;
+                let mut before = None;
+                for (id, other) in doc_view::on_lane(self.doc(), clip.lane) {
+                    if id != me && other.start == end {
+                        next = Some(id);
+                    }
+                    if id != me && doc_view::end(other) == start {
+                        before = Some(id);
+                    }
+                }
+                match (next, before) {
+                    (Some(right), _) => Some(Command::RollTrim {
+                        left: me,
+                        right,
+                        delta,
+                    }),
+                    (None, Some(left)) => Some(Command::RollTrim {
+                        left,
+                        right: me,
+                        delta,
+                    }),
+                    _ => None,
+                }
+            }
+        };
+        match command {
+            Some(command) => {
+                self.apply(command);
+            }
+            None => self.notify(&t("studio.nothingToRoll"), true),
+        }
     }
 
     /// A freeze frame at the playhead on a picture clip.

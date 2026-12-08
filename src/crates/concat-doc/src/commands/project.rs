@@ -5,8 +5,8 @@
 
 use crate::id::TypedId;
 use crate::model::{
-    Background, CaptionLook, Content, Cover, Entry, Frame, Item, ItemId, LaneId, Marker, Media,
-    MediaId, Residual, Sequence, SequenceId,
+    Background, CaptionLook, Content, Cover, Entry, Frame, Item, ItemId, LaneId, Marker, MarkerId,
+    Media, MediaId, Residual, Sequence, SequenceId,
 };
 use crate::time::{Tick, TickDur};
 
@@ -209,6 +209,50 @@ impl Ed<'_> {
         }
         self.out.created = Some(lane.any());
         Ok(())
+    }
+
+    /// `addMarker`.
+    pub(crate) fn add_marker(&mut self, at: Tick, name: &str) -> Result<(), CommandError> {
+        let sequence = self.showing()?;
+        let id: MarkerId = self.mint()?;
+        let marker = Marker {
+            id,
+            at,
+            len: TickDur::ZERO,
+            name: name.trim().to_owned(),
+            color: None,
+            residual: Residual::default(),
+        };
+        self.sequence_mut(sequence, |s| s.markers.push(Entry::Known(marker)))?;
+        self.out.created = Some(id.any());
+        Ok(())
+    }
+
+    /// `removeMarker`.
+    pub(crate) fn remove_marker(&mut self, marker: MarkerId) -> Result<(), CommandError> {
+        let sequence = self.showing()?;
+        self.sequence_mut(sequence, |s| {
+            s.markers
+                .retain(|entry| entry.known().is_none_or(|m| m.id != marker));
+        })
+    }
+
+    /// `renameMarker`.
+    pub(crate) fn rename_marker(
+        &mut self,
+        marker: MarkerId,
+        name: &str,
+    ) -> Result<(), CommandError> {
+        let sequence = self.showing()?;
+        self.sequence_mut(sequence, |s| {
+            for entry in &mut s.markers {
+                if let Some(m) = entry.known_mut()
+                    && m.id == marker
+                {
+                    m.name = name.trim().to_owned();
+                }
+            }
+        })
     }
 
     /// `setCaptionLook`.
