@@ -59,22 +59,27 @@ impl Studio {
         }
         self.transition_selected = None;
         let already = self.selection.iter().any(|held| held == id);
+        // The clips linked with this one go where it goes.
+        let mates = self.linked_with(id);
         self.selection = if additive {
             if already {
                 self.selection
                     .iter()
-                    .filter(|held| held.as_str() != id)
+                    .filter(|held| held.as_str() != id && !mates.contains(held))
                     .cloned()
                     .collect()
             } else {
                 let mut next = self.selection.clone();
                 next.push(id.to_owned());
+                next.extend(mates.into_iter().filter(|mate| !next.contains(mate)));
                 next
             }
         } else if already {
             self.selection.clone()
         } else {
-            vec![id.to_owned()]
+            let mut next = vec![id.to_owned()];
+            next.extend(mates);
+            next
         };
 
         // A press on the clip itself brings its effect handles; one on an

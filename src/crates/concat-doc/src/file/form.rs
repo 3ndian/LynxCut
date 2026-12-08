@@ -1569,6 +1569,7 @@ impl Form for Item {
         entries_field(out, obj, "markers", &self.markers);
         field(out, obj, "cut_in", &self.cut_in, &None);
         field(out, obj, "link", &self.link, &None);
+        field(out, obj, "group", &self.group, &None);
         out.end(rec);
     }
     fn get(node: &Node<'_>, cx: &mut Cx) -> R<Self> {
@@ -1580,8 +1581,10 @@ impl Form for Item {
         let (mut effects, mut filters, mut masks, mut markers) =
             (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         let (mut cut_in, mut link) = (None, None);
+        let mut group: Option<u32> = None;
         let (own, derived) = record(node, cx, |key, node, cx| {
             match key {
+                "group" => group = Option::get(node, cx)?,
                 "lane" => lane = Some(LaneId::get(node, cx)?),
                 "start" => start = Some(<Tick as Form>::get(node, cx)?),
                 "len" => len = Some(<TickLen as Form>::get(node, cx)?),
@@ -1615,6 +1618,7 @@ impl Form for Item {
             markers,
             cut_in,
             link,
+            group,
             residual: Residual {
                 fields: own,
                 derived: None,

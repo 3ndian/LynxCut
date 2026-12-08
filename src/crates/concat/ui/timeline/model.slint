@@ -157,6 +157,8 @@ export struct ClipData {
     has-audio: bool,
     /// In retime mode (Cmd+R): the upper half of its edges pulls its speed.
     retime: bool,
+    /// Linked with other clips: selecting one selects them all.
+    linked: bool,
     /// Its steady speed as a label such as "250%"; empty at 100% and for a
     /// clip with a speed curve.
     speed: string,

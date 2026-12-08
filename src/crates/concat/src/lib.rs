@@ -2087,9 +2087,26 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     }));
 
     // ── the context menu ──
+    // The retime badge, clicked: the same menu surface, with the pace
+    // presets in it.
+    editor.on_clip_speed_menu(on_window!(|state, id: SharedString| {
+        state.menu_token += 1;
+        state.menu_media = None;
+        if state.clip(id.as_str()).is_none() {
+            state.menu_target = None;
+            state.menu_speed = false;
+            return;
+        }
+        if !state.selection.iter().any(|held| held == id.as_str()) {
+            state.selection = vec![id.to_string()];
+        }
+        state.menu_target = Some(id.to_string());
+        state.menu_speed = true;
+    }));
     editor.on_clip_context(on_window!(|state, id: SharedString| {
         state.menu_token += 1;
         state.menu_media = None;
+        state.menu_speed = false;
         if state.clip(id.as_str()).is_none() {
             state.menu_target = None;
             return;
@@ -2104,6 +2121,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     editor.on_media_context(on_window!(|state, row: i32| {
         state.menu_token += 1;
         state.menu_target = None;
+        state.menu_speed = false;
         state.menu_media = state
             .media
             .by_row(state.doc(), row)

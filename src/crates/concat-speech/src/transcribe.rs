@@ -1330,7 +1330,12 @@ impl Transcriber {
             }
             Some(kept)
         });
-        let lines: Vec<Segment> = lines.collect();
+        let mut lines: Vec<Segment> = lines.collect();
+        // Whisper's own word times drift by a tenth of a second or more;
+        // each start is moved to where the sound there begins.
+        for line in &mut lines {
+            refine_word_starts(&samples, &mut line.words);
+        }
         Ok(if recipe.prune {
             drop_repeats(lines)
         } else {
@@ -1366,6 +1371,66 @@ fn keep_segment(start: f64, end: f64, text: String) -> Option<Segment> {
         text,
         words: Vec::new(),
     })
+}
+
+/// Moves each word's start to where its sound begins. Whisper's token times
+/// are guesses from its attention, a tenth of a second or two off in either
+/// direction, and a highlight that lands on the wrong beat reads as wrong.
+/// The sound is the truth: around each start the loudness is read in
+/// 10 ms steps, and the start goes to the first step that rises well above
+/// the quiet just before it. A word that runs straight on from the last,
+/// with no dip to find, keeps whisper's time.
+fn refine_word_starts(samples: &[f32], words: &mut [Word]) {
+    const STEP: usize = (SAMPLE_RATE / 100) as usize;
+    const LOOK_BACK: f64 = 0.22;
+    const LOOK_ON: f64 = 0.12;
+    if words.is_empty() || samples.len() < STEP * 4 {
+        return;
+    }
+    // Loudness per step: the root mean square of the step and the next.
+    let loud: Vec<f32> = (0..samples.len() / STEP)
+        .map(|step| {
+            let from = step * STEP;
+            let to = (from + 2 * STEP).min(samples.len());
+            let sum: f32 = samples[from..to].iter().map(|v| v * v).sum();
+            (sum / (to - from) as f32).sqrt()
+        })
+        .collect();
+    let step_of = |seconds: f64| ((seconds * 100.0).round().max(0.0) as usize).min(loud.len() - 1);
+    for place in 0..words.len() {
+        let floor_start = if place == 0 {
+            0.0
+        } else {
+            words[place - 1].start + 0.03
+        };
+        let from = step_of((words[place].start - LOOK_BACK).max(floor_start));
+        let ceiling = (words[place].end - 0.03).max(words[place].start);
+        let to = step_of((words[place].start + LOOK_ON).min(ceiling));
+        if to <= from + 2 {
+            continue;
+        }
+        let window = &loud[from..=to];
+        let quiet = window.iter().copied().fold(f32::MAX, f32::min);
+        let peak = window.iter().copied().fold(0.0_f32, f32::max);
+        // No dip in it: the speech runs on, and there is no onset to find.
+        if peak < 0.004 || peak < quiet * 3.0 {
+            continue;
+        }
+        let bar = quiet + (peak - quiet) * 0.3;
+        // A rise that stays loud is the word; a click is not.
+        let onset = (from..=to).find(|&step| {
+            loud[step..(step + 4).min(loud.len())]
+                .iter()
+                .all(|v| *v >= bar * 0.7)
+                && loud[step] >= bar
+        });
+        if let Some(step) = onset {
+            let at = step as f64 / 100.0;
+            if at < words[place].end {
+                words[place].start = at.max(floor_start);
+            }
+        }
+    }
 }
 
 /// The words of a segment, each timed by its tokens: a token that begins
@@ -1615,6 +1680,33 @@ fn drop_repeats(lines: Vec<Segment>) -> Vec<Segment> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A word whisper dated late is pulled back to where the sound starts.
+    #[test]
+    fn a_word_start_moves_to_the_sound_that_begins_it() {
+        let mut samples = vec![0.0_f32; 3 * SAMPLE_RATE as usize];
+        for (n, v) in samples.iter_mut().enumerate() {
+            let t = n as f64 / SAMPLE_RATE as f64;
+            if (1.0..1.5).contains(&t) {
+                *v = 0.3 * (t * 2.0 * std::f64::consts::PI * 220.0).sin() as f32;
+            }
+        }
+        let mut words = vec![Word {
+            start: 1.12,
+            end: 1.5,
+            text: "hello".into(),
+        }];
+        refine_word_starts(&samples, &mut words);
+        assert!((words[0].start - 1.0).abs() < 0.03, "{}", words[0].start);
+        // Silence everywhere: nothing to find, nothing moved.
+        let mut quiet = vec![Word {
+            start: 1.1,
+            end: 1.4,
+            text: "x".into(),
+        }];
+        refine_word_starts(&vec![0.0; 3 * SAMPLE_RATE as usize], &mut quiet);
+        assert_eq!(quiet[0].start, 1.1);
+    }
 
     /// Prints the captions a downloaded model makes of a file, for timing
     /// them by hand against the speech: `CONCAT_CAPTION_FILE=talk.wav

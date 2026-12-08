@@ -255,6 +255,8 @@ impl RunStyle {
 /// `None` is left alone; an inner `None` takes the setting off.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct ItemPatch {
+    /// The group it is linked into; `Some(None)` takes it out of one.
+    pub group: Option<Option<u32>>,
     /// The sound stream it plays; `Some(None)` is the file's first.
     pub stream: Option<Option<u32>>,
     /// Its own background; `Some(None)` follows the sequence's.
@@ -1568,7 +1570,10 @@ impl Ed<'_> {
     /// A copy of an item with new ids for everything it holds, recorded
     /// as made.
     pub(crate) fn copy_of(&mut self, item: &Item) -> Result<Item, CommandError> {
-        let copy = item.with_new_ids(self.d)?;
+        let mut copy = item.with_new_ids(self.d)?;
+        // A copy is on its own: linking it to the clips it came from would
+        // make a paste move the clips it was pasted beside.
+        copy.group = None;
         self.out.minted.extend(copy.nested_ids());
         Ok(copy)
     }

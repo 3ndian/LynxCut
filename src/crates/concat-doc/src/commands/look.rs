@@ -258,6 +258,9 @@ impl Ed<'_> {
         }
         self.update(id, |item| {
             let p = patch;
+            if let Some(group) = p.group {
+                item.group = group;
+            }
             if let Some(stream) = p.stream
                 && let Content::Media(cut) = &mut item.content
             {

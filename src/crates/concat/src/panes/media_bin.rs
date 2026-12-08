@@ -50,6 +50,9 @@ pub enum MediaMsg {
         to_row: i32,
         additive: bool,
     },
+    /// A media file's card selected, whatever the filter hid: Reveal in
+    /// Bin, from a clip on the timeline.
+    Reveal(String),
     /// The bin took a press: Ctrl+A should select its cards (#696).
     Focused,
     /// Every visible card, for Ctrl+A while the bin has focus (#696).
@@ -189,6 +192,11 @@ impl MediaBin {
                     }
                 }
             }
+            MediaMsg::Reveal(id) => {
+                self.filter = MediaFilter::All;
+                self.select(studio.committed(), id, false, false);
+                studio.media_focused = true;
+            }
             MediaMsg::Focused => studio.media_focused = true,
             MediaMsg::SelectAll => {
                 studio.media_focused = true;
@@ -229,7 +237,10 @@ impl MediaBin {
                     .take()
                     .filter(|(_, _, when)| when.elapsed() < std::time::Duration::from_secs(10))
                     .map(|(seconds, y, _)| (seconds, y));
-                log::debug!("files dropped from outside; pointer seen at {:?}", self.place_at);
+                log::debug!(
+                    "files dropped from outside; pointer seen at {:?}",
+                    self.place_at
+                );
                 self.update(MediaMsg::Import(paths), studio);
             }
             MediaMsg::Import(paths) => {
@@ -289,8 +300,7 @@ impl MediaBin {
                             if let Some((seconds, y)) = place_at {
                                 studio.place_files_at(fresh, seconds, y);
                             } else {
-                                let start =
-                                    doc_view::tick(f64::from(studio.playhead.max(0.0)));
+                                let start = doc_view::tick(f64::from(studio.playhead.max(0.0)));
                                 studio.apply(Command::AddClipsInSequence {
                                     media: fresh,
                                     lane: None,

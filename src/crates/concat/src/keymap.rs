@@ -108,6 +108,28 @@ pub const ACTIONS: &[Action] = &[
         id: "freeze",
         defaults: &["f"],
     },
+    // Find the selected clip's file among the bin's cards; Resolve's
+    // Shift+F, "Find with clip in media pool".
+    Action {
+        id: "reveal-in-bin",
+        defaults: &["shift+f"],
+    },
+    // Paste what the copied clip is dressed in - its effects, placement
+    // and sound - onto the selected clips; Resolve's Paste Attributes.
+    Action {
+        id: "paste-attributes",
+        defaults: &["ctrl+alt+v"],
+    },
+    // Link the selected clips so they move, trim and delete as one; and
+    // let them go again. Resolve's own chord is Cmd+Alt+L.
+    Action {
+        id: "link-clips",
+        defaults: &["ctrl+alt+l"],
+    },
+    Action {
+        id: "unlink-clips",
+        defaults: &["ctrl+alt+shift+l"],
+    },
     // Delete Left and Delete Right, on Q and W: the clip under
     // the playhead loses everything before it (Q) or after it (W).
     // https://github.com/jub0t/Concat/issues/400
@@ -268,6 +290,10 @@ pub fn name(id: &str) -> String {
         "retime" => i18n::t("shortcuts.retime"),
         "auto-captions" => i18n::t("shortcuts.autoCaptions"),
         "mute" => i18n::t("studio.mute"),
+        "reveal-in-bin" => i18n::t("studio.revealInBin"),
+        "paste-attributes" => i18n::t("studio.pasteAttributes"),
+        "link-clips" => i18n::t("studio.linkClips"),
+        "unlink-clips" => i18n::t("studio.unlinkClips"),
         "pan" => i18n::t("shortcuts.pan"),
         "snap" => i18n::t("common.snapToEdges"),
         "preview-axis" => i18n::t("shortcuts.previewAxis"),

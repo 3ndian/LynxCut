@@ -758,6 +758,192 @@ impl Studio {
         self.selection.clear();
     }
 
+    /// Paste Attributes: what the copied clip is dressed in, laid on the
+    /// selected clips - or on `anchor`, the clip a menu was opened on -
+    /// and nothing of what they are: their place, length, speed and media
+    /// stay. `which` is "all", "effects" (the picture's effects and
+    /// masks), "picture" (placement, opacity, blend, crop, flips, motion)
+    /// or "sound" (volume, fades, mute and the sound filters). Keys are
+    /// not carried, only the values they sit at. One undo step.
+    pub fn paste_attributes(&mut self, which: &str, anchor: Option<&str>) {
+        self.flush_commit();
+        let Some(source) = self.clipboard.first().map(|held| held.clip.clone()) else {
+            self.notify(&t("studio.copyAClipFirst"), true);
+            return;
+        };
+        let mut ids = self.selection.clone();
+        if let Some(anchor) = anchor
+            && !ids.iter().any(|id| id == anchor)
+        {
+            ids = vec![anchor.to_owned()];
+        }
+        let (all, effects, picture, sound) = (
+            which == "all",
+            which == "effects",
+            which == "picture",
+            which == "sound",
+        );
+        let mut commands: Vec<Command> = Vec::new();
+        for id in &ids {
+            let Some(target) = self.clip(id) else {
+                continue;
+            };
+            if self.lane_locked(target.lane) {
+                continue;
+            }
+            let Some(item) = doc_view::parse::<ItemId>(id) else {
+                continue;
+            };
+            let mut patch = ItemPatch::default();
+            if all || effects {
+                patch.effects = Some(doc_view::chain_owned(&source.effects));
+                patch.masks = Some(
+                    source
+                        .masks
+                        .iter()
+                        .filter_map(model::Entry::known)
+                        .cloned()
+                        .collect(),
+                );
+            }
+            if all || picture {
+                patch.blend = Some(source.picture.blend.clone());
+                patch.crop = Some(source.picture.crop.clone());
+                patch.flip_h = Some(source.picture.flip_h);
+                patch.flip_v = Some(source.picture.flip_v);
+                patch.opacity = Some(source.picture.opacity.value);
+                patch.motion = Some(source.picture.motion.clone());
+                commands.push(Command::SetClipTransform {
+                    item,
+                    offset_x: Some(source.picture.offset_x.value),
+                    offset_y: Some(source.picture.offset_y.value),
+                    rotation: Some(source.picture.rotation.value),
+                    scale: Some(source.picture.scale.value),
+                    stretch_x: Some(source.picture.stretch_x.value),
+                    stretch_y: Some(source.picture.stretch_y.value),
+                });
+            }
+            if all || sound {
+                patch.filters = Some(doc_view::chain_owned(&source.filters));
+                patch.volume = Some(source.sound.volume.value);
+                patch.muted = Some(source.sound.muted);
+                patch.fade_in = Some(source.sound.fade_in);
+                patch.fade_out = Some(source.sound.fade_out);
+            }
+            commands.push(Command::UpdateClip { item, patch });
+        }
+        if commands.is_empty() {
+            self.notify(&t("studio.selectClipsToDress"), true);
+            return;
+        }
+        match commands.len() {
+            1 => {
+                self.apply(commands.into_iter().next().expect("one"));
+            }
+            _ => {
+                self.apply(Command::Batch { commands });
+            }
+        }
+        self.notify(&t("studio.attributesPasted"), false);
+    }
+
+    /// Reveal in Bin: the file a clip plays selected among the bin's cards,
+    /// whatever filter was hiding it.
+    pub fn reveal_in_bin(&mut self, id: Option<&str>) {
+        let target = id
+            .map(str::to_owned)
+            .or_else(|| self.selection.first().cloned());
+        let media = target
+            .as_deref()
+            .and_then(|id| self.clip(id))
+            .and_then(|clip| match &clip.content {
+                model::Content::Media(cut) => Some(cut.media.to_string()),
+                _ => None,
+            });
+        match media {
+            Some(media) => {
+                self.handle(crate::panes::Msg::Media(
+                    crate::panes::media_bin::MediaMsg::Reveal(media),
+                ));
+                self.notify(&t("studio.revealedInBin"), false);
+            }
+            None => self.notify(&t("studio.nothingToReveal"), true),
+        }
+    }
+
+    /// The other clips linked with this one, by id.
+    pub(super) fn linked_with(&self, id: &str) -> Vec<String> {
+        let Some(group) = self.clip(id).and_then(|clip| clip.group) else {
+            return Vec::new();
+        };
+        doc_view::items(self.doc())
+            .into_iter()
+            .filter(|(other, clip)| clip.group == Some(group) && other.to_string() != id)
+            .map(|(other, _)| other.to_string())
+            .collect()
+    }
+
+    /// Links the selected clips into one group - they then move, trim and
+    /// delete together, as selecting any of them selects all - or, with
+    /// `on` false, lets the selection's clips go from theirs. A group is
+    /// told apart by a number of its own; clips already linked elsewhere
+    /// join the new group whole.
+    pub fn link_selected(&mut self, on: bool) {
+        self.flush_commit();
+        let held: Vec<(String, Option<u32>)> = self
+            .selection
+            .iter()
+            .filter_map(|id| Some((id.clone(), self.clip(id)?.group)))
+            .collect();
+        if on && held.len() < 2 {
+            self.notify(&t("studio.selectTwoToLink"), true);
+            return;
+        }
+        let all = doc_view::items(self.doc());
+        let taken: Vec<u32> = all.iter().filter_map(|(_, clip)| clip.group).collect();
+        let fresh = taken.iter().copied().max().unwrap_or(0) + 1;
+        // Everything in a group the selection touches changes with it.
+        let touched: Vec<u32> = held.iter().filter_map(|(_, group)| *group).collect();
+        let mut targets: Vec<String> = held.iter().map(|(id, _)| id.clone()).collect();
+        for (id, clip) in &all {
+            if clip.group.is_some_and(|group| touched.contains(&group))
+                && !targets.contains(&id.to_string())
+            {
+                targets.push(id.to_string());
+            }
+        }
+        let commands: Vec<Command> = targets
+            .iter()
+            .filter_map(|id| doc_view::parse::<ItemId>(id))
+            .map(|item| Command::UpdateClip {
+                item,
+                patch: ItemPatch {
+                    group: Some(on.then_some(fresh)),
+                    ..ItemPatch::default()
+                },
+            })
+            .collect();
+        if commands.is_empty() {
+            return;
+        }
+        match commands.len() {
+            1 => {
+                self.apply(commands.into_iter().next().expect("one"));
+            }
+            _ => {
+                self.apply(Command::Batch { commands });
+            }
+        }
+        self.notify(
+            &t(if on {
+                "studio.clipsLinked"
+            } else {
+                "studio.clipsUnlinked"
+            }),
+            false,
+        );
+    }
+
     /// A freeze frame at the playhead on a picture clip.
     ///
     /// Video extracts a JPEG still into the project cache; images reuse their

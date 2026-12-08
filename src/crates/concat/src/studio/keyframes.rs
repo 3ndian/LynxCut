@@ -2204,6 +2204,56 @@ impl Studio {
         }
     }
 
+    /// The retime badge's menu: the usual paces, Reverse, and Hold, which
+    /// freezes the frame under the playhead as the F key does. The pace the
+    /// clip has is ticked.
+    fn speed_menu(&self, clip: &Item) -> Vec<MenuItemData> {
+        let now = match doc_view::time_map(clip) {
+            Some(model::TimeMap::Linear { speed, .. }) => Some(speed.display()),
+            _ => None,
+        };
+        let row = |id: String, label: String, checked: bool, enabled: bool| MenuItemData {
+            id: id.into(),
+            label: label.into(),
+            kind: MenuRow::Action,
+            glyph: Glyph::None,
+            shortcut: "".into(),
+            enabled,
+            danger: false,
+            checkable: true,
+            checked,
+        };
+        let locked = self.lane_locked(clip.lane);
+        let playhead = f64::from(self.playhead);
+        let straddled = doc_view::start_s(clip) < playhead && playhead < doc_view::end_s(clip);
+        let mut rows = Vec::new();
+        for percent in [10_u32, 25, 50, 75, 100, 125, 150, 200, 400, 800] {
+            let same = now.is_some_and(|speed| (speed - f64::from(percent) / 100.0).abs() < 1e-6);
+            rows.push(row(
+                format!("speed:{percent}"),
+                format!("{percent}%"),
+                same,
+                !locked,
+            ));
+        }
+        rows.push(MenuItemData {
+            kind: MenuRow::Separator,
+            ..Default::default()
+        });
+        let mut reverse = row("reverse".into(), t("studio.reverseClip"), false, !locked);
+        reverse.checkable = false;
+        rows.push(reverse);
+        let mut hold = row(
+            "freeze".into(),
+            t("studio.holdFrame"),
+            false,
+            straddled && !locked,
+        );
+        hold.checkable = false;
+        rows.push(hold);
+        rows
+    }
+
     /// The right-click menu: the bin card's when it was opened on one,
     /// else the clip's.
     pub(super) fn menu(&self) -> Vec<MenuItemData> {
@@ -2216,6 +2266,9 @@ impl Studio {
         let Some(clip) = self.clip(id) else {
             return Vec::new();
         };
+        if self.menu_speed {
+            return self.speed_menu(clip);
+        }
         let kind = self.kind(clip);
         let locked = self.lane_locked(clip.lane);
         let playhead = f64::from(self.playhead);
@@ -2249,6 +2302,7 @@ impl Studio {
             ..Default::default()
         };
 
+        let linked = clip.group.is_some();
         let mut rows = vec![
             action(
                 "copy",
@@ -2270,6 +2324,41 @@ impl Studio {
                 Glyph::Plus,
                 &keymap::label(&self.prefs, "paste"),
                 !self.clipboard.is_empty(),
+            ),
+            action(
+                "reveal-in-bin",
+                t("studio.revealInBin"),
+                Glyph::None,
+                &keymap::label(&self.prefs, "reveal-in-bin"),
+                matches!(clip.content, model::Content::Media(_)),
+            ),
+            action(
+                "paste-attributes",
+                t("studio.pasteAttributes"),
+                Glyph::Copy,
+                &keymap::label(&self.prefs, "paste-attributes"),
+                !self.clipboard.is_empty() && !locked,
+            ),
+            action(
+                "paste-effects",
+                t("studio.pasteEffects"),
+                Glyph::None,
+                "",
+                !self.clipboard.is_empty() && !locked,
+            ),
+            action(
+                "paste-picture",
+                t("studio.pastePicture"),
+                Glyph::None,
+                "",
+                !self.clipboard.is_empty() && !locked,
+            ),
+            action(
+                "paste-sound",
+                t("studio.pasteSound"),
+                Glyph::None,
+                "",
+                !self.clipboard.is_empty() && !locked,
             ),
             rule(),
             action(
@@ -2294,6 +2383,28 @@ impl Studio {
                 Glyph::None,
                 &keymap::label(&self.prefs, "delete-right"),
                 straddled && !locked,
+            ),
+            rule(),
+            action(
+                "retime-menu",
+                t("studio.retimeClip"),
+                Glyph::None,
+                &keymap::label(&self.prefs, "retime"),
+                matches!(kind, Kind::Video | Kind::Audio) && !locked,
+            ),
+            action(
+                "link",
+                t("studio.linkClips"),
+                Glyph::Link,
+                &keymap::label(&self.prefs, "link-clips"),
+                self.selection.len() > 1 && !locked,
+            ),
+            action(
+                "unlink",
+                t("studio.unlinkClips"),
+                Glyph::Link,
+                &keymap::label(&self.prefs, "unlink-clips"),
+                linked && !locked,
             ),
             action(
                 "merge",

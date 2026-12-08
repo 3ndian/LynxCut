@@ -30,6 +30,10 @@ impl Studio {
             "retime" => self.toggle_retime(),
             // Cmd+Shift+E: captions for the sound in the In to Out range,
             // or the whole timeline when none is marked.
+            "reveal-in-bin" => self.reveal_in_bin(None),
+            "paste-attributes" => self.paste_attributes("all", None),
+            "link-clips" => self.link_selected(true),
+            "unlink-clips" => self.link_selected(false),
             "bypass-effects" => self.toggle_effects_bypass(),
             "auto-captions" => self.handle(crate::panes::Msg::Captions(
                 crate::panes::captions::CaptionsMsg::Auto,
@@ -202,6 +206,54 @@ impl Studio {
                 self.split_strict(at);
             }
             "freeze" => self.freeze_at_playhead(),
+            "reveal-in-bin" => self.reveal_in_bin(Some(id)),
+            "paste-attributes" => self.paste_attributes("all", Some(id)),
+            "paste-effects" => self.paste_attributes("effects", Some(id)),
+            "paste-picture" => self.paste_attributes("picture", Some(id)),
+            "paste-sound" => self.paste_attributes("sound", Some(id)),
+            "link" => self.link_selected(true),
+            "unlink" => self.link_selected(false),
+            "reverse" => self.reverse_clip(id),
+            // A pace from the retime badge's menu: on the selection when
+            // the clip is in it, else on the clip alone. The clips after it
+            // move with its end, as pulling an edge in retime mode does.
+            pace if pace.starts_with("speed:") => {
+                let Some(percent) = pace["speed:".len()..].parse::<f64>().ok() else {
+                    return;
+                };
+                let Some(speed) = concat_doc::commands::speed_from_decimal(percent / 100.0) else {
+                    return;
+                };
+                let ids = if self.selection.iter().any(|held| held == id) {
+                    self.selection.clone()
+                } else {
+                    vec![id.to_owned()]
+                };
+                let commands: Vec<Command> = ids
+                    .iter()
+                    .filter(|held| {
+                        self.clip(held).is_some_and(|clip| {
+                            !self.lane_locked(clip.lane)
+                                && matches!(self.kind(clip), Kind::Video | Kind::Audio)
+                        })
+                    })
+                    .filter_map(|held| doc_view::parse::<ItemId>(held))
+                    .map(|item| Command::SetClipSpeed {
+                        item,
+                        speed,
+                        ripple: true,
+                    })
+                    .collect();
+                match commands.len() {
+                    0 => {}
+                    1 => {
+                        self.apply(commands.into_iter().next().expect("one"));
+                    }
+                    _ => {
+                        self.apply(Command::Batch { commands });
+                    }
+                }
+            }
             // The clip right-clicked, or the selection when it is one of
             // it, as Delete takes it.
             "delete-left" | "delete-right" => {

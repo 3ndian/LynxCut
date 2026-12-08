@@ -1211,6 +1211,9 @@ pub struct Studio {
     /// The media the bin's menu was opened on, when it was the bin's menu
     /// and not a clip's: the two share one set of rows and one token.
     pub menu_media: Option<String>,
+    /// The clip menu opened on a retime badge: the pace presets, not the
+    /// clip's usual rows.
+    pub menu_speed: bool,
     pub menu_token: i32,
     /// The run of one kind of continuous message being folded into one
     /// line of the activity trail; see `note_activity`.
@@ -3264,6 +3267,7 @@ impl Studio {
             menu_bar_token: 0,
             menu_target: None,
             menu_media: None,
+            menu_speed: false,
             menu_token: 0,
             activity_burst: None,
             toast: ToastState::default(),

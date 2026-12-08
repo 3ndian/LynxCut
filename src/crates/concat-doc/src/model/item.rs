@@ -58,6 +58,10 @@ pub struct Item {
     pub cut_in: Option<CutIn>,
     /// What it is tied to, if anything.
     pub link: Option<Link>,
+    /// The group it was linked into, if any: clips sharing a number move,
+    /// trim and delete together, because selecting one selects them all.
+    /// A number of the sequence's own; no clip is tied to another by it.
+    pub group: Option<u32>,
     /// Fields this build does not know.
     pub residual: Residual,
 }
@@ -81,6 +85,7 @@ impl Item {
             markers: Vec::new(),
             cut_in: None,
             link: None,
+            group: None,
             residual: Residual::default(),
         }
     }

@@ -540,6 +540,8 @@ export global Editor {
     in-out property <length> menu-height;
     in-out property <int> menu-token;
     callback clip-context(id: string);
+    /// A clip's retime badge clicked; the same round trip as `clip-context`.
+    callback clip-speed-menu(id: string);
     callback menu-selected(id: string);
 
     callback band-selected(from-seconds: float, to-seconds: float,

@@ -191,6 +191,8 @@ component Clip inherits Rectangle {
     /// an edge: a click, at this x in the clip. The playhead goes there.
     callback clicked(x: length);
     callback context-requested();
+    /// The retime badge clicked: the pace presets.
+    callback speed-menu();
     /// The pointer over this clip, at this x in it, and then not. For the
     /// preview axis: a hover belongs to the surface under the pointer, and
     /// the lanes' floor cannot hear through a clip.
@@ -539,6 +541,13 @@ component Clip inherits Rectangle {
         border-bottom-right-radius: root.all-strip ? Theme.r-sm : 0px;
         background: root.mark;
 
+        if root.item.linked && root.width > 28px: Icon {
+            x: parent.width - self.width - 4px;
+            y: 3px;
+            glyph: Glyph.link;
+            size: 11px;
+            tint: Theme.clip-ink;
+        }
         if root.marked && root.width > 20px: Icon {
             x: 6px;
             y: (parent.height - self.height) / 2;
@@ -640,23 +649,6 @@ component Clip inherits Rectangle {
         height: root.height * 0.5;
         background: #f5a52488;
     }
-    if (root.item.retime || root.item.speed != "") && root.width > 56px: Rectangle {
-        x: Math.min(root.edge-reach, root.width / 3) + 3px;
-        y: 3px;
-        width: badge-text.preferred-width + 8px;
-        height: 14px;
-        border-radius: 3px;
-        background: root.item.retime ? #f5a524 : #00000099;
-        badge-text := Text {
-            x: 4px;
-            text: (root.item.retime ? "R " : "") + (root.item.speed != "" ? root.item.speed : "100%");
-            color: root.item.retime ? #1a1100 : #ffffffdd;
-            font-size: 10px;
-            font-weight: 700;
-            vertical-alignment: center;
-        }
-    }
-
     // ── locked ───────────────────────────────────────────────────────────
     //
     // What `opacity: 0.55` used to say, said by a veil over the bar instead:
@@ -673,6 +665,9 @@ component Clip inherits Rectangle {
         background: Theme.lane.with-alpha(0.45);
     }
 
+    // The badge is a button while the clip is in retime mode: the pace
+    // presets, Reverse and Hold under it. Under the gesture's own surface,
+    // so a press anywhere else on the clip is a move, as it was.
     // ── the gesture ──────────────────────────────────────────────────────
     //
     // The delta is taken in window coordinates — `absolute-position + mouse-x`
@@ -1429,6 +1424,28 @@ component Clip inherits Rectangle {
             }
         }
     }
+
+    // Last in the clip, over the gesture's surface: the badge is a button.
+    if (root.item.retime || root.item.speed != "") && root.width > 56px: Rectangle {
+        x: Math.min(root.edge-reach, root.width / 3) + 3px;
+        y: 3px;
+        width: badge-text.preferred-width + 8px;
+        height: 14px;
+        border-radius: 3px;
+        background: root.item.retime ? #f5a524 : #00000099;
+        badge-text := Text {
+            x: 4px;
+            text: (root.item.retime ? "R " : "") + (root.item.speed != "" ? root.item.speed : "100%");
+            color: root.item.retime ? #1a1100 : #ffffffdd;
+            font-size: 10px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        if root.item.retime: TouchArea {
+            mouse-cursor: MouseCursor.pointer;
+            clicked => { root.speed-menu(); }
+        }
+    }
 }
 
 // ── the lanes ────────────────────────────────────────────────────────────────
@@ -1528,6 +1545,8 @@ export component Lanes inherits Rectangle {
     /// where it opens is decided here, because only this side knows where the
     /// pointer was.
     callback clip-context(id: string);
+    /// The retime badge of a clip clicked: the pace presets open.
+    callback clip-speed-menu(id: string);
     callback menu-selected(id: string);
 
     in property <[MenuItemData]> menu-items;
@@ -1544,6 +1563,8 @@ export component Lanes inherits Rectangle {
     /// says so, and only its own token moves.
     property <bool> asked;
     property <int> own-token;
+    /// The clip the open menu belongs to, for the rows that open another.
+    property <string> menu-clip;
     changed menu-token => {
         if (root.asked) {
             root.asked = false;
@@ -1987,6 +2008,12 @@ export component Lanes inherits Rectangle {
             split-at(x) => {
                 root.clip-split(entry.id, entry.start + x / root.px-per-second);
             }
+            speed-menu => {
+                menu.request-x = wheel.mouse-x;
+                menu.request-y = wheel.mouse-y;
+                root.asked = true;
+                root.clip-speed-menu(entry.id);
+            }
             finger-pressed(x, y, id) => { root.finger-down(x, y, id); }
             finger-swiped(x, y) => { root.finger-moved(x, y, true); }
             finger-let-go(id) => { return root.finger-up(id); }
@@ -2022,6 +2049,7 @@ export component Lanes inherits Rectangle {
                 menu.request-x = wheel.mouse-x;
                 menu.request-y = wheel.mouse-y;
                 root.asked = true;
+                root.menu-clip = entry.id;
                 root.clip-context(entry.id);
             }
         }
@@ -2362,7 +2390,16 @@ export component Lanes inherits Rectangle {
             items: root.menu-items;
             menu-height: root.menu-height;
             token: root.own-token;
-            selected(id) => { root.menu-selected(id); }
+            selected(id) => {
+                // "Retime…" opens the pace menu where the first one was:
+                // the same surface asked again, as the badge asks it.
+                if (id == "retime-menu") {
+                    root.asked = true;
+                    root.clip-speed-menu(root.menu-clip);
+                } else {
+                    root.menu-selected(id);
+                }
+            }
         }
 
         // ── the preview axis ─────────────────────────────────────────────

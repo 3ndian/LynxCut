@@ -349,6 +349,7 @@ impl Studio {
                         has_audio: self.clip_has_sound(clip),
                         strip: self.strip_of(clip),
                         retime: self.retime.contains(id.as_str()),
+                        linked: clip.group.is_some(),
                         speed: speed_label(clip).into(),
                         vol_keys: volume_keys.0,
                         vol_line: volume_keys.1.into(),
