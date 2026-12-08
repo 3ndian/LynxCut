@@ -452,7 +452,7 @@ pub fn save_user(dirs: &AppDirs, style: &Title, name: &str, order: i64) -> Optio
             match style.align {
                 TextAlign::Left => "left",
                 TextAlign::Right => "right",
-                TextAlign::Center => "center",
+                TextAlign::Center | TextAlign::Unknown(_) => "center",
             }
             .into(),
         ),
@@ -464,7 +464,7 @@ pub fn save_user(dirs: &AppDirs, style: &Title, name: &str, order: i64) -> Optio
                 TextCase::Upper => "upper",
                 TextCase::Lower => "lower",
                 TextCase::Sentence => "sentence",
-                TextCase::Original => "original",
+                TextCase::Original | TextCase::Unknown(_) => "original",
             }
             .into(),
         ),
