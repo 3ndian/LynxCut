@@ -262,6 +262,10 @@ export enum ClipField {
     shape-stroke-on, shape-stroke-width, shape-stroke-align, shape-dash,
     shape-start-head, shape-end-head, shape-trim-start, shape-trim-end,
     shape-shadow-on, shape-shadow-blur, shape-shadow-distance, shape-shadow-angle,
+    /// a title's own soft shadow: how soft, how far, which way
+    text-shadow-blur, text-shadow-distance, text-shadow-angle,
+    /// a caption shows one word at a time (1) or the line with the word lit
+    one-word,
 }
 
 /// One keyable property's state at the playhead, as the inspector needs it.
@@ -417,7 +421,7 @@ export global Backdrop {
 
 /// The same again for the properties that are text rather than numbers.
 export enum ClipTextField {
-    content, font-family, color, stroke-color, background,
+    content, font-family, color, stroke-color, background, shadow-color, highlight,
 }
 
 /// The selected clip, flattened for the inspector.
@@ -692,6 +696,17 @@ export struct SelectedClipData {
     /// the stroke colour's alpha, 0..1, as its own dial
     stroke-opacity: float,
     shadow: bool,
+    /// the shadow's colour (its alpha is its strength), softness, distance
+    /// and direction - the title's own, or the defaults when it has none
+    shadow-color: color,
+    shadow-blur: float,
+    shadow-distance: float,
+    shadow-angle: float,
+    /// the colour a caption's spoken word takes, and whether the title has
+    /// timed words to take it
+    highlight: color,
+    has-words: bool,
+    one-word: bool,
     /// the background behind the words - the plate, to the painter; fully
     /// transparent means none
     plate: color,

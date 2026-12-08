@@ -45,6 +45,7 @@ fn title(content: &str) -> TitleStyle {
         stroke_width: 0.0,
         stroke_color: "#000000".to_owned(),
         shadow: false,
+        soft_shadow: None,
         background: String::new(),
         background_radius: 0.0,
         background_padding_x: 0.0,

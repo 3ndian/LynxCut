@@ -1295,3 +1295,19 @@ second place for the same thing.
   timing and SRT/VTT, (5) look at Lottie for motion. CapCut, Premiere (.mogrt) and Final Cut (.moti)
   templates are closed formats for their own engines; they cannot be run here.
 
+### Captions, preset files and soft shadow (patch 88, uncompiled)
+- A title can now carry a **soft shadow** (`soft_shadow`: colour with its alpha, blur, distance, angle, as a
+  shape's shadow does) and a **highlight colour** for a caption's spoken word (`highlight`). Both are saved
+  in the project and are None for every title made before, which paint exactly as they did.
+- **Preset files are the LynxCut preset format.** The existing text-preset TOML (a folder under text-presets/
+  in the config directory, with its font beside it) takes new keys under `[style]`: `shadowColor`
+  (`#rrggbbaa`), `shadowBlur`, `shadowDistance` (frame-height fractions), `shadowAngle` (degrees, 90 is
+  down), `highlight` (`#rrggbb`). Any shadow key turns the soft shadow on. A caption look made from a preset
+  keeps them. "Word pop" ships as the example (all caps, outline, soft shadow, yellow highlight).
+- **Inspector (patch 90).** The Text tab, under Drop shadow while it is on: the shadow's colour (its alpha is
+  its strength), blur, distance and angle; for a caption with timed words also "One word at a time" and
+  "Spoken word" (the highlight colour). A caption's text styling goes to every caption on its lane. Turning
+  Drop shadow off clears the shadow's own settings. The painter uses them only while Drop shadow is on.
+- **One word at a time** (`one_word`, preset key `oneWord`): each word is shown alone, in the highlight
+  colour, from when it starts to when the next starts; nothing shows before the first word.
+- Not yet: saving a look back out as a preset, ASS import, Lottie, motion inside a preset.

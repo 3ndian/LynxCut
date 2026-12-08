@@ -1002,6 +1002,8 @@
   "textPanel.content": "Content",
   "textPanel.cornerRadius": "Corner radius",
   "textPanel.dropShadow": "Drop shadow",
+  "textPanel.oneWordAtATime": "One word at a time",
+  "textPanel.spokenWord": "Spoken word",
   "textPanel.editingTitles": "Editing {0} titles",
   "textPanel.font": "Font",
   "textPanel.fontNotFound": "FONT NOT FOUND",

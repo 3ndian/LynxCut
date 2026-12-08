@@ -143,6 +143,12 @@ impl Studio {
                     // the title's opacity.
                     ClipTextField::Color => text.color = model::Color { a: 255, ..colour },
                     ClipTextField::StrokeColor => text.stroke_color = colour,
+                    ClipTextField::ShadowColor => {
+                        super::inspector::soft_shadow_of(text).color = colour;
+                    }
+                    ClipTextField::Highlight => {
+                        text.highlight = Some(model::Color { a: 255, ..colour })
+                    }
                     // A plate seen through entirely is no plate.
                     ClipTextField::Background => text.plate = (colour.a > 0).then_some(colour),
                     _ => {}

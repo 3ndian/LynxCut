@@ -188,6 +188,10 @@ fn text_style_field(field: ClipField) -> bool {
             | ClipField::Align
             | ClipField::StrokeWidth
             | ClipField::Shadow
+            | ClipField::OneWord
+            | ClipField::TextShadowBlur
+            | ClipField::TextShadowDistance
+            | ClipField::TextShadowAngle
             | ClipField::LineHeight
             | ClipField::Tracking
             | ClipField::TextWidth
@@ -503,7 +507,19 @@ fn set_title(text: &mut Title, field: ClipField, value: f64) {
             }
         }
         ClipField::StrokeWidth => text.stroke_width = value.clamp(0.0, 0.15),
-        ClipField::Shadow => text.shadow = value != 0.0,
+        ClipField::OneWord => text.one_word = value != 0.0,
+        ClipField::Shadow => {
+            text.shadow = value != 0.0;
+            // Off is off: a shadow of its own is not left to come back.
+            if !text.shadow {
+                text.soft_shadow = None;
+            }
+        }
+        // A shadow of its own, started from the defaults the first time
+        // one of its parts is moved.
+        ClipField::TextShadowBlur => soft_shadow_of(text).blur = value.clamp(0.0, 0.2),
+        ClipField::TextShadowDistance => soft_shadow_of(text).distance = value.clamp(0.0, 0.2),
+        ClipField::TextShadowAngle => soft_shadow_of(text).angle = value.rem_euclid(360.0),
         ClipField::LineHeight => text.line_height = value.clamp(0.7, 2.5),
         ClipField::Tracking => text.tracking = value.clamp(-0.05, 0.3),
         ClipField::TextWidth => text.max_width = value.clamp(0.0, 2.0),
@@ -694,6 +710,22 @@ fn set_shape(shape: &mut model::ShapeStyle, field: ClipField, value: f64) {
         }
         _ => {}
     }
+}
+
+/// A title's own shadow, made from the defaults when it has none yet.
+pub(super) fn soft_shadow_of(text: &mut model::Title) -> &mut model::ShapeShadow {
+    text.shadow = true;
+    text.soft_shadow.get_or_insert(model::ShapeShadow {
+        color: model::Color {
+            r: 0,
+            g: 0,
+            b: 0,
+            a: 150,
+        },
+        angle: 90.0,
+        distance: 0.012,
+        blur: 0.02,
+    })
 }
 
 #[cfg(test)]

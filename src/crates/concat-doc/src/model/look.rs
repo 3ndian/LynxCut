@@ -53,6 +53,15 @@ pub struct Title {
     pub stroke_width: f64,
     /// A drop shadow.
     pub shadow: bool,
+    /// The shadow's own colour, softness, distance and direction, in
+    /// place of the default one, while `shadow` is on.
+    pub soft_shadow: Option<ShapeShadow>,
+    /// The colour a caption's spoken word takes while it is said; none is
+    /// the window's yellow.
+    pub highlight: Option<Color>,
+    /// A timed caption shows one word at a time, each as it is said,
+    /// instead of the whole line with the spoken word lit.
+    pub one_word: bool,
     /// A plate behind the words, or none.
     pub plate: Option<Color>,
     /// The air between the words and the plate's sides; not below zero.
@@ -88,6 +97,9 @@ impl Default for Title {
             stroke_color: Color::BLACK,
             stroke_width: 0.0,
             shadow: true,
+            soft_shadow: None,
+            highlight: None,
+            one_word: false,
             plate: None,
             plate_padding_x: 0.0315,
             plate_padding_y: 0.018,

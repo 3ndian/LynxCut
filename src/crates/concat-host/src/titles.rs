@@ -83,6 +83,18 @@ const HIGHLIGHT: Color = Color::rgb(255, 214, 10);
 fn spoken_title(title: &Title, spoken: Option<Spoken>) -> std::borrow::Cow<'_, Title> {
     match spoken {
         None => std::borrow::Cow::Borrowed(title),
+        // One word at a time: the word alone, in the highlight.
+        Some(spoken) if title.one_word => std::borrow::Cow::Owned(Title {
+            content: title
+                .content
+                .chars()
+                .skip(spoken.start as usize)
+                .take((spoken.end - spoken.start) as usize)
+                .collect(),
+            runs: Vec::new(),
+            color: spoken.color,
+            ..title.clone()
+        }),
         Some(spoken) => std::borrow::Cow::Owned(Title {
             runs: vec![concat_doc::model::TextRun {
                 start: spoken.start,
@@ -925,7 +937,10 @@ fn phases_of(item: &Item) -> Vec<Phase> {
             });
         }
     };
-    push(begin, times[0], None);
+    // One word at a time has nothing to show before the first word.
+    if !title.one_word {
+        push(begin, times[0], None);
+    }
     for (place, marker) in marks.iter().enumerate() {
         let to = times.get(place + 1).copied().unwrap_or(end);
         push(
@@ -934,7 +949,7 @@ fn phases_of(item: &Item) -> Vec<Phase> {
             Some(Spoken {
                 start: words[place].0,
                 end: words[place].1,
-                color: marker.color.unwrap_or(HIGHLIGHT),
+                color: marker.color.or(title.highlight).unwrap_or(HIGHLIGHT),
             }),
         );
     }
@@ -1212,6 +1227,15 @@ fn title_style(style: &Title) -> TitleStyle {
         stroke_width: style.stroke_width,
         stroke_color: hex(style.stroke_color),
         shadow: style.shadow,
+        soft_shadow: style
+            .soft_shadow
+            .as_ref()
+            .map(|shadow| concat_text::Shadow {
+                color: hex(shadow.color),
+                blur: shadow.blur,
+                distance: shadow.distance,
+                angle: shadow.angle,
+            }),
         background: style.plate.map(hex).unwrap_or_default(),
         background_radius: style.plate_radius,
         background_padding_x: style.plate_padding_x,

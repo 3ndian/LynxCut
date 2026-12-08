@@ -67,6 +67,9 @@ export component TextPanel inherits VerticalLayout {
     property <float> alpha;
     property <float> stroke-width;
     property <float> stroke-alpha;
+    property <float> shadow-blur;
+    property <float> shadow-distance;
+    property <float> shadow-angle;
     property <float> plate-alpha;
     property <float> plate-radius;
     /// The background's air, in pixels of the frame like the box's sides.
@@ -102,6 +105,9 @@ export component TextPanel inherits VerticalLayout {
         root.alpha = root.selected.text-opacity;
         root.stroke-width = root.selected.stroke-width;
         root.stroke-alpha = root.selected.stroke-opacity;
+        root.shadow-blur = root.selected.shadow-blur;
+        root.shadow-distance = root.selected.shadow-distance;
+        root.shadow-angle = root.selected.shadow-angle;
         root.plate-alpha = root.selected.plate-opacity;
         root.plate-radius = root.selected.plate-radius;
         root.plate-pad-x = root.selected.plate-padding-x * root.frame-h;
@@ -518,6 +524,66 @@ export component TextPanel inherits VerticalLayout {
             HelpButton { text: I18n.t("textPanel.softShadowUnderWords"); }
 
             toggled(on) => { root.set(ClipField.shadow, on ? 1 : 0); root.commit(); }
+        }
+
+        // The shadow as the person wants it: its colour (the alpha is its
+        // strength), how soft, how far and which way. Soft and close is the
+        // subtle one.
+        if root.selected.shadow: ColourField {
+            label: I18n.t("common.color");
+            value: root.selected.shadow-color;
+            alpha: true;
+            changed(shade) => { root.set-colour(ClipTextField.shadow-color, shade); root.commit(); }
+        }
+
+        if root.selected.shadow: Param {
+            label: I18n.t("shapePanel.blur");
+            value <=> root.shadow-blur;
+            minimum: 0;
+            maximum: 0.2;
+            step: 0.002;
+            default-value: 0.02;
+            fmt: ParamFormat.height;
+            unit: "%";
+            unit-scale: 100;
+            changed(v) => { root.set(ClipField.text-shadow-blur, v); root.commit(); }
+        }
+
+        if root.selected.shadow: Param {
+            label: I18n.t("shapePanel.distance");
+            value <=> root.shadow-distance;
+            minimum: 0;
+            maximum: 0.2;
+            step: 0.002;
+            default-value: 0.012;
+            fmt: ParamFormat.height;
+            unit: "%";
+            unit-scale: 100;
+            changed(v) => { root.set(ClipField.text-shadow-distance, v); root.commit(); }
+        }
+
+        if root.selected.shadow: Param {
+            label: I18n.t("shapePanel.angle");
+            value <=> root.shadow-angle;
+            minimum: 0;
+            maximum: 360;
+            step: 1;
+            default-value: 90;
+            fmt: ParamFormat.degrees;
+            changed(v) => { root.set(ClipField.text-shadow-angle, v); root.commit(); }
+        }
+
+        if root.selected.has-words: SwitchRow {
+            label: I18n.t("textPanel.oneWordAtATime");
+            checked: root.selected.one-word;
+            toggled(on) => { root.set(ClipField.one-word, on ? 1 : 0); root.commit(); }
+        }
+
+        // A caption's spoken word, while it is said.
+        if root.selected.has-words: ColourField {
+            label: I18n.t("textPanel.spokenWord");
+            value: root.selected.highlight;
+            changed(shade) => { root.set-colour(ClipTextField.highlight, shade); root.commit(); }
         }
 
         // The background: the plate, to the painter and the document. A

@@ -1156,6 +1156,16 @@ fn title(cx: &mut Check<'_>, id: AnyId, title: &Title) {
         title.plate_radius,
         Domain::NonNegative,
     );
+    if let Some(shadow) = &title.soft_shadow {
+        cx.number(id, "title.shadow.angle", shadow.angle, Domain::Any);
+        cx.number(
+            id,
+            "title.shadow.distance",
+            shadow.distance,
+            Domain::NonNegative,
+        );
+        cx.number(id, "title.shadow.blur", shadow.blur, Domain::NonNegative);
+    }
     let chars = title.content.chars().count();
     let mut after_last = 0_u32;
     for (index, run) in title.runs.iter().enumerate() {

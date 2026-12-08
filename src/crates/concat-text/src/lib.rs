@@ -104,6 +104,10 @@ pub struct TitleStyle {
     pub stroke_color: String,
     /// A soft drop shadow behind the words.
     pub shadow: bool,
+    /// The shadow as the person set it - its colour, how soft, how far and
+    /// which way - in place of the default one, while `shadow` is on. See
+    /// [`Shadow`].
+    pub soft_shadow: Option<Shadow>,
     /// A plate behind the block, `#rrggbb[aa]`; empty for none.
     pub background: String,
     /// The plate's corner radius as a fraction of frame height; zero is
@@ -1788,8 +1792,25 @@ fn paint(
     // grows the canvas by that much on both sides, so it is painted
     // rather than cut, and the canvas's centre stays the frame's.
     let stroke_w = style.stroke_width.max(0.0) as f32 * frame_h;
-    let shadow_offset = (em * 0.05, em * 0.07);
-    let shadow_blur = (em * 0.04).round().max(1.0) as usize;
+    let soft = style.soft_shadow.as_ref();
+    let shadow_on = style.shadow;
+    let (shadow_offset, shadow_blur) = match soft {
+        Some(soft) => {
+            let (sin, cos) = (soft.angle as f32).to_radians().sin_cos();
+            let reach = soft.distance.max(0.0) as f32 * frame_h;
+            (
+                (cos * reach, sin * reach),
+                (soft.blur.max(0.0) as f32 * frame_h / 2.0).round().max(1.0) as usize,
+            )
+        }
+        None => (
+            (em * 0.05, em * 0.07),
+            (em * 0.04).round().max(1.0) as usize,
+        ),
+    };
+    let shadow_colour = soft
+        .and_then(|soft| colour(&soft.color))
+        .unwrap_or_else(|| Color::from_rgba8(0, 0, 0, 150));
     let plate_rect = plate
         .and_then(|_| Rect::from_xywh(outer_left, (frame_h - outer_h) / 2.0, outer_w, outer_h));
     // A pixel more than the edges, for the anti-aliasing either side.
@@ -1804,7 +1825,7 @@ fn paint(
             0.0
         };
         ink.add(path.bounds(), (0.0, 0.0), edge + 1.0);
-        if style.shadow {
+        if shadow_on {
             // The blur is a box run twice, so it spreads twice its radius.
             ink.add(path.bounds(), shadow_offset, 2.0 * shadow_blur as f32 + 1.0);
         }
@@ -1869,7 +1890,7 @@ fn paint(
     // The shadow: the words again, offset down and right, black, blurred on
     // a layer of their own and laid under the real words - every look's
     // under all of them, one shadow for the title.
-    if style.shadow
+    if shadow_on
         && !words.is_empty()
         && let Some(mut layer) = Pixmap::new(canvas.width(), canvas.height())
     {
@@ -1877,7 +1898,7 @@ fn paint(
             anti_alias: true,
             ..Paint::default()
         };
-        shade.set_color(Color::from_rgba8(0, 0, 0, 150));
+        shade.set_color(shadow_colour);
         let offset =
             Transform::from_translate(shadow_offset.0 + shift_x, shadow_offset.1 + shift_y);
         for (_, path) in &words {
@@ -2213,6 +2234,7 @@ mod tests {
             stroke_width: 0.0,
             stroke_color: "#000000".to_owned(),
             shadow: true,
+            soft_shadow: None,
             background: String::new(),
             background_radius: 0.0135,
             background_padding_x: 0.0315,

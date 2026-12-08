@@ -113,6 +113,17 @@ struct PresetStyle {
     stroke_width: Option<f64>,
     stroke_color: Option<String>,
     shadow: Option<bool>,
+    /// A shadow of its own: any of these sets it, the rest default.
+    /// The colour's alpha is its strength; blur and distance are fractions
+    /// of the frame's height, the angle in degrees (90 is straight down).
+    shadow_color: Option<String>,
+    shadow_blur: Option<f64>,
+    shadow_distance: Option<f64>,
+    shadow_angle: Option<f64>,
+    /// What colour a caption's spoken word takes while it is said.
+    highlight: Option<String>,
+    /// A caption shows one word at a time, as it is said.
+    one_word: Option<bool>,
     background: Option<String>,
     background_radius: Option<f64>,
     background_padding_x: Option<f64>,
@@ -212,7 +223,28 @@ impl PresetStyle {
             .into_iter()
             .map(PresetRun::run)
             .collect();
+        let soft_shadow = (self.shadow_color.is_some()
+            || self.shadow_blur.is_some()
+            || self.shadow_distance.is_some()
+            || self.shadow_angle.is_some())
+        .then(|| concat_doc::model::ShapeShadow {
+            color: colour(
+                self.shadow_color.clone(),
+                Color {
+                    r: 0,
+                    g: 0,
+                    b: 0,
+                    a: 150,
+                },
+            ),
+            blur: self.shadow_blur.unwrap_or(0.02).clamp(0.0, 0.2),
+            distance: self.shadow_distance.unwrap_or(0.012).clamp(0.0, 0.2),
+            angle: self.shadow_angle.unwrap_or(90.0).rem_euclid(360.0),
+        });
         Title {
+            soft_shadow,
+            one_word: self.one_word.unwrap_or(false),
+            highlight: self.highlight.as_deref().and_then(doc_view::parse_hex),
             runs: tidy_runs(runs, &content),
             content,
             font_family: self

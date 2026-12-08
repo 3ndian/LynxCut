@@ -1103,8 +1103,8 @@ impl Studio {
                         unit: param.unit.as_str().into(),
                         min: param.min as f32,
                         max: param.max as f32,
-                slider_min: param.slider_min.unwrap_or(param.min) as f32,
-                slider_max: param.slider_max.unwrap_or(param.max) as f32,
+                        slider_min: param.slider_min.unwrap_or(param.min) as f32,
+                        slider_max: param.slider_max.unwrap_or(param.max) as f32,
                         step: step as f32,
                         default_value: param.default as f32,
                         value: value as f32,
@@ -1173,6 +1173,7 @@ impl Studio {
         });
         let fill = doc_view::to_slint(look.color.unwrap_or(text.color));
         let stroke = doc_view::to_slint(text.stroke_color);
+        let soft_shadow = text.soft_shadow.clone();
         let plate = doc_view::to_slint(text.plate.unwrap_or(model::Color {
             r: 0,
             g: 0,
@@ -1331,6 +1332,22 @@ impl Studio {
             stroke_hex: hex_of(stroke).into(),
             stroke_opacity: f32::from(stroke.alpha()) / 255.0,
             shadow: text.shadow,
+            shadow_color: soft_shadow
+                .as_ref()
+                .map_or(slint::Color::from_argb_u8(150, 0, 0, 0), |shadow| {
+                    doc_view::to_slint(shadow.color)
+                }),
+            shadow_blur: soft_shadow.as_ref().map_or(0.02, |s| s.blur) as f32,
+            shadow_distance: soft_shadow.as_ref().map_or(0.012, |s| s.distance) as f32,
+            shadow_angle: soft_shadow.as_ref().map_or(90.0, |s| s.angle) as f32,
+            highlight: doc_view::to_slint(text.highlight.unwrap_or(model::Color {
+                r: 255,
+                g: 214,
+                b: 10,
+                a: 255,
+            })),
+            has_words: !clip.markers.is_empty(),
+            one_word: text.one_word,
             plate,
             plate_hex: hex_of(plate).into(),
             plated: plate.alpha() > 0,
