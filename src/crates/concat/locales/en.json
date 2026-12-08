@@ -42,6 +42,8 @@
   "captions.oneTitlePerPhrase": "One title per phrase spoken, cut to the words' own timing, on the first lane with room.",
   "captions.oneTitlePerSentence": "One title per sentence, held for as long as it takes to read, one after another on the first lane with room.",
   "captions.placement": "Placement",
+  "captions.charsPerLine": "Characters per line",
+  "captions.linesPerCaption": "Lines per caption",
   "captions.readingTheSound": "Reading the clip's sound",
   "captions.searchStyles": "Search styles",
   "captions.subRipSubtitles": "SubRip subtitles",

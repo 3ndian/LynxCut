@@ -5,7 +5,7 @@ import { Wave } from "../primitives/wave.slint";
 import { Theme } from "../theme/theme.slint";
 import { Fmt, Payload } from "../util.slint";
 import { Glyph, Icon } from "../icons.slint";
-import { ClipData, ClipKind, DropData, Marks, TimelineTool, TrackData } from "model.slint";
+import { ClipData, ClipKind, DropData, Marks, TimelineTool, TrackData, VolKeyData } from "model.slint";
 import { ContextMenu, MenuItemData } from "../primitives/context-menu.slint";
 
 // The lanes: the ruler, the banded track stack, the clips on it, the playhead
@@ -158,6 +158,12 @@ component Clip inherits Rectangle {
 
     /// A press landed: the caller resolves the selection before any drag.
     callback pressed(additive: bool, edge: int);
+    /// The volume keys: `action` 0 a press (grabs a dot near `x`, `y` - how
+    /// far across and down the sound - and says whether it did), 1 the same
+    /// with Option (removes it), 2 a move, 3 the release, 4 Option-click
+    /// on the clip (adds a key at `x`). `tx` and `ty` are a few pixels as
+    /// the same fractions.
+    callback key(action: int, x: float, y: float, tx: float, ty: float) -> bool;
     /// Under a finger, a press that is not yet anything, at a window
     /// position; then where it has got to; then its release, true when it
     /// was a tap. The lanes treat it as a press on their floor: a swipe
@@ -273,6 +279,17 @@ component Clip inherits Rectangle {
     // the lower half still trims.
     property <bool> retime-grab: root.item.retime && root.edge-at >= 0
         && touch.mouse-y < root.height * 0.5;
+
+    /// The pointer as the volume keys read it, across the clip and down
+    /// its sound, each 0 to 1.
+    // Not held to the clip: a key dragged past its end is let go there.
+    property <float> key-x: root.width > 0 ? touch.mouse-x / root.width : 0;
+    property <float> key-y: root.sound-h > 0
+        ? Math.clamp((touch.mouse-y - root.sound-top) / root.sound-h, 0, 1) : 0;
+    property <float> key-tx: root.width > 0 ? 7px / root.width : 0;
+    property <float> key-ty: root.sound-h > 0 ? 7px / root.sound-h : 0;
+    property <bool> keyed: root.sounded && !root.locked && !root.finger
+        && root.item.vol-keys.length > 0;
 
     pure function format-seconds(s: float) -> string {
         let rounded = Math.round(s * 100);
@@ -665,6 +682,7 @@ component Clip inherits Rectangle {
     // the same fix, as the workspace splitters.
     touch := TouchArea {
         enabled: !root.locked;
+        property <bool> key-drag;
         mouse-cursor: root.tool == TimelineTool.split ? MouseCursor.crosshair
             : root.retime-grab ? MouseCursor.col-resize
             : root.edge-at >= 0 ? MouseCursor.ew-resize : MouseCursor.grab;
@@ -697,6 +715,13 @@ component Clip inherits Rectangle {
                     root.split-at(self.mouse-x);
                     return;
                 }
+                // A dot under the pointer is the press's, not the clip's.
+                if (root.keyed && root.edge-at < 0
+                    && root.key(event.modifiers.alt ? 1 : event.modifiers.shift ? 5 : 0,
+                        root.key-x, root.key-y, root.key-tx, root.key-ty)) {
+                    self.key-drag = !event.modifiers.alt;
+                    return;
+                }
                 self.origin-x = self.absolute-position.x + self.mouse-x;
                 self.origin-y = self.absolute-position.y + self.mouse-y;
                 self.travelled = false;
@@ -726,6 +751,11 @@ component Clip inherits Rectangle {
             } else if (event.kind == PointerEventKind.up
                 || event.kind == PointerEventKind.cancel) {
                 hold.running = false;
+                if (self.key-drag) {
+                    self.key-drag = false;
+                    root.key(3, root.key-x, root.key-y, root.key-tx, root.key-ty);
+                    return;
+                }
                 if (self.held) {
                     self.held = false;
                     if (self.lifted) {
@@ -743,6 +773,10 @@ component Clip inherits Rectangle {
                 // plain `else` would end the gesture the moment it began.
                 root.released();
                 if (event.kind == PointerEventKind.up && !self.travelled && !self.on-edge
+                    && event.modifiers.alt && root.sounded && !root.finger
+                    && root.tool == TimelineTool.select) {
+                    root.key(4, root.key-x, root.key-y, root.key-tx, root.key-ty);
+                } else if (event.kind == PointerEventKind.up && !self.travelled && !self.on-edge
                     && root.tool == TimelineTool.select) {
                     root.clicked(self.mouse-x);
                 }
@@ -750,6 +784,10 @@ component Clip inherits Rectangle {
         }
 
         moved => {
+            if (self.key-drag) {
+                root.key(2, root.key-x, root.key-y, root.key-tx, root.key-ty);
+                return;
+            }
             if (self.held) {
                 let x = self.absolute-position.x + self.mouse-x;
                 let y = self.absolute-position.y + self.mouse-y;
@@ -828,7 +866,7 @@ component Clip inherits Rectangle {
     property <length> volume-y: root.sound-top
         + root.sound-h * (1 - Math.clamp(root.shown-gain, 0, 2) / 2);
 
-    if root.sounded && root.sound-h >= 12px && !root.locked: Rectangle {
+    if root.sounded && root.sound-h >= 12px && !root.locked && root.item.vol-keys.length == 0: Rectangle {
         x: 0;
         y: root.volume-y - 1px;
         width: parent.width;
@@ -839,7 +877,7 @@ component Clip inherits Rectangle {
         opacity: (root.volume-hover || root.volume-live) ? 1.0 : 0.7;
     }
 
-    if root.sounded && root.sound-h >= 12px && !root.locked: volume-grab := TouchArea {
+    if root.sounded && root.sound-h >= 12px && !root.locked && root.item.vol-keys.length == 0: volume-grab := TouchArea {
         x: 0;
         y: root.volume-y - 5px;
         width: parent.width;
@@ -873,6 +911,39 @@ component Clip inherits Rectangle {
                 root.drag-gain = Math.abs(gain - 1) < 0.04 ? 1 : gain;
                 root.volume-dragged(root.drag-gain);
             }
+        }
+    }
+
+    // With keys the line is the curve through them, and a dot is a key:
+    // drag it, click it to change how the line arrives at it, Option-click
+    // it to take it off. Option-click anywhere else on the clip adds one.
+    // Drawn only; the clip's own touch area does the grabbing.
+    if root.sounded && root.sound-h >= 12px && !root.locked && root.item.vol-keys.length > 0: Path {
+        x: 0;
+        y: root.sound-top;
+        width: root.width;
+        height: root.sound-h;
+        viewbox-width: 1000;
+        viewbox-height: 200;
+        commands: root.item.vol-line;
+        stroke: Colors.white;
+        stroke-width: 1.5px;
+        fill: transparent;
+    }
+    if root.keyed && root.sound-h >= 12px:  Rectangle {
+        x: 0;
+        y: root.sound-top;
+        width: root.width;
+        height: root.sound-h;
+        for key in root.item.vol-keys: Rectangle {
+            x: key.at * root.width - 5px;
+            y: (1 - Math.clamp(key.gain, 0, 2) / 2) * root.sound-h - 5px;
+            width: 10px;
+            height: 10px;
+            border-radius: 5px;
+            background: key.ease == 0 ? Colors.white : #f5a524;
+            border-width: key.selected ? 2px : 1px;
+            border-color: key.selected ? Theme.accent : #00000099;
         }
     }
 
@@ -1446,6 +1517,8 @@ export component Lanes inherits Rectangle {
     callback clip-split(id: string, seconds: float);
     /// A clip's volume line dragged to `gain`.
     callback clip-volume(id: string, gain: float);
+    /// A clip's volume keys; see Clip.key.
+    callback clip-key(id: string, action: int, x: float, y: float, tx: float, ty: float) -> bool;
     /// A clip's fade knob dragged: its fade in, or with `out` its fade out,
     /// to `seconds`.
     callback clip-fade(id: string, out: bool, seconds: float);
@@ -1918,6 +1991,7 @@ export component Lanes inherits Rectangle {
             finger-swiped(x, y) => { root.finger-moved(x, y, true); }
             finger-let-go(id) => { return root.finger-up(id); }
             volume-dragged(gain) => { root.clip-volume(entry.id, gain); }
+            key(action, x, y, tx, ty) => { return root.clip-key(entry.id, action, x, y, tx, ty); }
             fade-dragged(out, seconds) => { root.clip-fade(entry.id, out, seconds); }
             // The clip reports its delta from the press; a view that has
             // scrolled since then is added, so the clip stays under the

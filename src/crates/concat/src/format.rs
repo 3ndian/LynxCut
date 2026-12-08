@@ -245,6 +245,21 @@ pub fn wave_path(
     bar: f32,
     floor: f32,
 ) -> String {
+    wave_path_shaped(peaks, source_start, duration, columns, bar, floor, &|_| 1.0)
+}
+
+/// [`wave_path`] with each bar scaled by `gain` at how far along the path
+/// it stands (0 to 1): the sound a volume with keys makes, drawn as it is
+/// heard. A bar scaled past the top is cut there.
+pub fn wave_path_shaped(
+    peaks: &concat_media::Pyramid,
+    source_start: f32,
+    duration: f32,
+    columns: usize,
+    bar: f32,
+    floor: f32,
+    gain: &dyn Fn(f32) -> f32,
+) -> String {
     /// Fewest columns worth drawing, and the most: enough that a clip a
     /// screen wide reads a column a pixel, few enough that the string stays
     /// under a few hundred kilobytes.
@@ -272,7 +287,9 @@ pub fn wave_path(
             source_start + (left + pitch) * duration,
         );
         let right = left + pitch * bar;
-        push_bar(&mut path, left, right, high.max(-low).max(floor));
+        let height = high.max(-low).max(floor);
+        let scale = gain(left + pitch * 0.5).max(0.0);
+        push_bar(&mut path, left, right, height * scale);
     }
     path
 }

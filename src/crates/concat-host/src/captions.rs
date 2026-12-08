@@ -60,6 +60,147 @@ pub fn heard_cues(heard: &[Heard], clip_start: f64, speed: f64) -> Vec<Cue> {
         .collect()
 }
 
+/// How many characters a caption line holds unless the person says.
+pub const CHARS_PER_LINE: u32 = 18;
+
+/// How long a caption stays up after its last word, in seconds, when
+/// nothing follows it sooner.
+pub const HOLD: f64 = 0.4;
+
+/// A stretch's words with times guessed from their length: the stretch's
+/// time shared out in step with the characters, spaces included, so a long
+/// word takes longer than a short one. For when the engine gave no timing
+/// of its own for them.
+pub fn estimate_words(start: f64, end: f64, text: &str) -> Vec<(f64, f64, String)> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let total: f64 = words
+        .iter()
+        .map(|word| (word.chars().count() + 1) as f64)
+        .sum();
+    let span = (end - start).max(0.0);
+    let mut at = start;
+    words
+        .into_iter()
+        .map(|word| {
+            let share = span * (word.chars().count() + 1) as f64 / total;
+            let timed = (at, at + share, word.to_owned());
+            at += share;
+            timed
+        })
+        .collect()
+}
+
+/// Timed words laid into captions of up to `lines` lines, each line of at
+/// most `chars` characters (a word longer than that has a line to itself).
+/// The words fill lines greedily and `lines` lines make a caption; the
+/// words of a caption are then spread so its lines are as near one length
+/// as they can be. A caption starts with its first word and ends with its
+/// last, and its lines are joined with a newline. `chars` of zero is one
+/// caption of everything.
+pub fn cut_into_lines(
+    words: &[(f64, f64, String)],
+    chars: usize,
+    lines: usize,
+) -> Vec<(f64, f64, String)> {
+    if words.is_empty() {
+        return Vec::new();
+    }
+    if chars == 0 {
+        let text = words.iter().map(|word| word.2.as_str()).collect::<Vec<_>>();
+        return vec![(words[0].0, words[words.len() - 1].1, text.join(" "))];
+    }
+    let lines = lines.max(1);
+    // Greedy lines, as ranges of the words.
+    let mut greedy: Vec<std::ops::Range<usize>> = Vec::new();
+    let (mut first, mut length) = (0, 0);
+    for (place, word) in words.iter().enumerate() {
+        let size = word.2.chars().count();
+        let joined = if place == first {
+            size
+        } else {
+            length + 1 + size
+        };
+        if place > first && joined > chars {
+            greedy.push(first..place);
+            first = place;
+            length = size;
+        } else {
+            length = joined;
+        }
+    }
+    greedy.push(first..words.len());
+    greedy
+        .chunks(lines)
+        .map(|group| {
+            let range = group[0].start..group[group.len() - 1].end;
+            let pieces = balanced(&words[range.clone()], group.len());
+            let text = pieces
+                .iter()
+                .map(|piece| {
+                    piece
+                        .iter()
+                        .map(|word| word.2.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            (words[range.start].0, words[range.end - 1].1, text)
+        })
+        .collect()
+}
+
+/// `words` in `lines` runs, in order, so that the longest run is as short
+/// as it can be; among those, the earlier ones are fuller.
+fn balanced(words: &[(f64, f64, String)], lines: usize) -> Vec<&[(f64, f64, String)]> {
+    let lines = lines.clamp(1, words.len().max(1));
+    if lines == 1 {
+        return vec![words];
+    }
+    let size = |from: usize, to: usize| -> usize {
+        words[from..to]
+            .iter()
+            .map(|word| word.2.chars().count())
+            .sum::<usize>()
+            + (to - from).saturating_sub(1)
+    };
+    // best[k][i]: the least longest-run for the first i words in k runs.
+    let n = words.len();
+    let mut best = vec![vec![usize::MAX; n + 1]; lines + 1];
+    let mut cut = vec![vec![0usize; n + 1]; lines + 1];
+    best[0][0] = 0;
+    for k in 1..=lines {
+        for i in k..=n {
+            for j in (k - 1)..i {
+                if best[k - 1][j] == usize::MAX {
+                    continue;
+                }
+                let longest = best[k - 1][j].max(size(j, i));
+                if longest < best[k][i] {
+                    best[k][i] = longest;
+                    cut[k][i] = j;
+                }
+            }
+        }
+    }
+    let mut ends = Vec::new();
+    let (mut k, mut i) = (lines, n);
+    while k > 0 {
+        ends.push(i);
+        i = cut[k][i];
+        k -= 1;
+    }
+    ends.reverse();
+    let mut from = 0;
+    ends.into_iter()
+        .map(|to| {
+            let run = &words[from..to];
+            from = to;
+            run
+        })
+        .collect()
+}
+
 /// A caption lane's look: the kept look where there is one (family,
 /// weight, colours, stroke, shadow, background) at the sheet's size and
 /// place, the bundled face otherwise. `look` is (offset from the middle,
@@ -131,6 +272,57 @@ mod tests {
         assert_eq!(cues[0].words, "hello");
         assert_eq!(cues[1].start.display_seconds(), 12.5);
         assert_eq!(secs(cues[1].len), SHORTEST, "long enough to read");
+    }
+
+    fn said(start: f64, end: f64, text: &str) -> Vec<(f64, f64, String)> {
+        estimate_words(start, end, text)
+    }
+
+    #[test]
+    fn a_stretch_is_cut_into_lines_of_about_eighteen_characters() {
+        let lines = cut_into_lines(
+            &said(0.0, 6.0, "the quick brown fox jumps over the lazy dog"),
+            18,
+            1,
+        );
+        assert!(lines.iter().all(|(_, _, text)| text.chars().count() <= 18));
+        assert_eq!(
+            lines
+                .iter()
+                .map(|(_, _, text)| text.as_str())
+                .collect::<Vec<_>>()
+                .join(" "),
+            "the quick brown fox jumps over the lazy dog"
+        );
+        assert_eq!(lines.first().unwrap().0, 0.0);
+        assert!((lines.last().unwrap().1 - 6.0).abs() < 1e-9);
+        for pair in lines.windows(2) {
+            assert!((pair[0].1 - pair[1].0).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn a_long_word_has_a_line_to_itself_and_zero_is_no_cutting() {
+        let lines = cut_into_lines(&said(0.0, 2.0, "a internationalisation b"), 10, 1);
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[1].2, "internationalisation");
+        assert_eq!(cut_into_lines(&said(0.0, 2.0, "a b c"), 0, 1).len(), 1);
+        assert!(cut_into_lines(&said(0.0, 2.0, "   "), 18, 1).is_empty());
+    }
+
+    #[test]
+    fn two_lines_to_a_caption_are_made_as_even_as_they_can_be() {
+        let text = "one two three four five six";
+        let captions = cut_into_lines(&said(0.0, 6.0, text), 20, 2);
+        assert_eq!(captions.len(), 1);
+        let lines: Vec<&str> = captions[0].2.split('\n').collect();
+        assert_eq!(lines.len(), 2);
+        let (a, b) = (lines[0].chars().count(), lines[1].chars().count());
+        assert!(a.abs_diff(b) <= 4, "{lines:?}");
+        // Real word times give a caption its first word's start and its last word's end.
+        let timed = vec![(1.0, 1.2, "hi".to_owned()), (1.3, 1.6, "there".to_owned())];
+        let one = cut_into_lines(&timed, 18, 1);
+        assert_eq!((one[0].0, one[0].1), (1.0, 1.6));
     }
 
     #[test]

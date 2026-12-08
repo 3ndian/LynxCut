@@ -1190,3 +1190,77 @@ second place for the same thing.
 - Strips are not in the shipped card set (`scripts/bundle-cards.sh`): they are drawn on the user's
   GPU the first time, then kept.
 - TS2 (monitor preview from the hovered card) is still an idea.
+
+## Volume keys on the clip (patch 82, uncompiled)
+- The dots are the clip's own `sound.volume` keys, so the inspector, preview and export read the same
+  ones. With keys the line is the curve through them and the whole-line drag is off (it used to write a
+  key at the playhead); with none it is the old line.
+- Option-click anywhere on a sound clip (no drag) adds a key at the line's value there. Option-drag
+  still copies the clip.
+- Eases offered: straight, ease in-out, ease in, ease out. A key's ease is how the line arrives at it
+  from the key before, so the first key has none. Hold (a step) needs engine support and is not offered.
+- A key keeps its order: it cannot be dragged past its neighbours or the clip's ends.
+- Patch 83: Shift-click picks more dots (a ring); dragging one picked dot moves all of them by the same
+  time and level, held so none crosses a neighbour that stays, the clip's ends, silence or double.
+  A press that misses every dot lets go of the picked ones. The waveform is drawn already scaled by
+  the keys (the lane's own gain goes to unity when the volume has keys).
+- Patch 84 (replaces the neighbour limit above): a dragged dot may cross other dots and land where it
+  is let go; the line re-orders at once, and a dot left within a hair of a landed one makes way for
+  it. A dot (or picked group) may be dragged past the clip's ends; on release those past an end
+  are let go and the ones still inside stay. The gain limits (silence, double) stay.
+
+## Captions, decisions (user, 2026-12-07; not built)
+- **CP1 Source.** Made automatically from a clip's speech, on this computer. (Typed scripts and
+  .srt import were not chosen; they can come later.)
+- **CP2 Look.** Default: a set number of characters per line (a setting) with the word being spoken
+  highlighted. Options: one word at a time, a few lines at a time. Styles can be saved as presets.
+- **CP3 Where they live.** One captions track at the top of the timeline, holding the captions of every
+  clip, not a track per clip.
+- **CP4 They follow their clip.** Move, trim or split the clip and its captions move, trim and split with
+  it; delete the clip and its captions go too. Retime (change its speed) and the captions re-time so the
+  words still land on the speech.
+- **CP5 Editing words.** Tapping a caption opens, in the right panel, its words as boxes along a small
+  timeline, each with a draggable start edge and an editable word; this is how a word's timing and text
+  are fixed. Changing text keeps the word's slot in time.
+- **CP6 Position.** Lower third, bottom centre inside a safe margin, right for vertical, landscape and
+  square, and it follows the picture's shape smoothly when the aspect changes. Dragged on the preview to
+  reposition (all captions, or one).
+- **To settle before building:** what a split of a caption line does to its words; what happens to
+  captions on a clip pulled out of the track and put elsewhere; the characters-per-line default;
+  language support; how the highlight is drawn in the export (it must match the preview).
+
+### Captions, settled 2026-12-07 (second round)
+- **CP7 Defaults.** 18 characters per line. Languages: English and Mexican Spanish.
+- **CP8 Words are the truth, lines are a view.** A caption stores its words, each with a start and end.
+  The lines on screen are worked out from the words and the characters-per-line setting, so changing the
+  setting or splitting a line re-wraps from the whole sentence and nothing is lost.
+- **CP9 Split.** Splitting a caption clip cuts between words. Each half keeps its own words and the
+  characters-per-line rule, and remembers the sentence it came from.
+- **CP10 Move.** Captions follow their clip. A caption moved by hand stays where it was put and stops
+  following (shown with a small pin) until unpinned. A clip pulled out and put elsewhere is just a move:
+  its captions go with it.
+
+### Captions, step 1 (patch 86, uncompiled)
+- Captions made from speech are cut into lines of at most N characters (default 18, set in the Captions
+  sheet with - and +, remembered; 8 to 60). A word longer than N has a line to itself.
+- A stretch's time is shared among its lines by their length in characters, so the line timing is an
+  estimate, not what the engine heard. Real per-word timing and the word editor come with step 3.
+- Each caption stays up 0.4 s after its last word, or until the next one starts if that is sooner.
+- Not yet: word highlight, one word at a time, the pin, captions following their clip, the word panel,
+  the captions track at the top, Mexican Spanish check. Only the sheet's speech path is cut into lines;
+  a typed script and SRT import keep their own lines.
+- New strings are in English only, as the other recent patches' are; the locale test will ask for the
+  rest.
+
+### Captions, step 2 (patch 87, uncompiled)
+- **Real word timing.** The speech engine now times each token (`set_token_timestamps`); a segment carries
+  `words` (start, end, text), a word being a token that begins with a space plus the ones after it that do
+  not. Held inside the segment; left empty when every word begins together (no timing), and for a line the
+  loop-trimmer shortened. Captions use them when there, and estimate by word length when not.
+- **Lines per caption** (1 to 3, default 1, remembered) beside characters per line. A caption holds up to
+  that many lines of at most N characters; the words of a caption are spread so its lines are as near one
+  length as they can be; lines are joined by a newline in the caption's text. A caption starts at its
+  first word and ends at its last (plus the 0.4 s hold).
+- The words are not yet stored on the caption (the highlight needs them there); that is the next step.
+- **To do: Cmd+Shift+E** runs captions over the In-Out range (the I and O marks), or the whole timeline when
+  there are none, for every clip with sound in it, in one go. Not built.

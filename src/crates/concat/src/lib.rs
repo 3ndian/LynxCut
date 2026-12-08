@@ -1445,6 +1445,20 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     editor.on_clip_split(on_lanes!(|state, id: SharedString, seconds: f32| {
         state.split_clip_at(&id, seconds);
     }));
+    // The one handler that answers: a press says whether it took hold of a
+    // volume key, so it does the macro's work by hand.
+    editor.on_clip_key(move |id, action, x, y, tx, ty| {
+        let mut grabbed = false;
+        Shell::with(|shell, app| {
+            grabbed = shell
+                .studio
+                .borrow_mut()
+                .clip_key(&id, action, x, y, tx, ty);
+            shell.studio.borrow_mut().refresh_art();
+            shell.studio.borrow().publish_lanes(&app, &shell.models);
+        });
+        grabbed
+    });
     editor.on_clip_volume(on_lanes!(|state, id: SharedString, gain: f32| {
         state.clip_volume(&id, gain);
     }));
@@ -2770,6 +2784,12 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     app.on_captions_size_changed(on_window!(|state, index: i32| {
         state.handle(Msg::Captions(CaptionsMsg::SizeChanged(index)));
     }));
+    app.on_captions_chars_changed(on_window!(|state, count: i32| {
+        state.handle(Msg::Captions(CaptionsMsg::CharsChanged(count)));
+    }));
+    app.on_captions_lines_changed(on_window!(|state, count: i32| {
+        state.handle(Msg::Captions(CaptionsMsg::LinesChanged(count)));
+    }));
     app.on_captions_begin(on_window!(|state| {
         state.handle(Msg::Captions(CaptionsMsg::Begin));
     }));
@@ -2813,6 +2833,12 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     }));
     editor.on_captions_size_changed(on_window!(|state, index: i32| {
         state.handle(Msg::Captions(CaptionsMsg::SizeChanged(index)));
+    }));
+    editor.on_captions_chars_changed(on_window!(|state, count: i32| {
+        state.handle(Msg::Captions(CaptionsMsg::CharsChanged(count)));
+    }));
+    editor.on_captions_lines_changed(on_window!(|state, count: i32| {
+        state.handle(Msg::Captions(CaptionsMsg::LinesChanged(count)));
     }));
     editor.on_captions_begin(on_window!(|state| {
         state.handle(Msg::Captions(CaptionsMsg::Begin));

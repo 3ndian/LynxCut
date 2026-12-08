@@ -287,7 +287,7 @@ impl Studio {
             .is_some()
             .then(|| self.transition_selected.clone())
             .flatten();
-        sync(
+        sync_with(
             &models.clips,
             self.clips()
                 .into_iter()
@@ -306,6 +306,12 @@ impl Studio {
                         Default::default()
                     };
                     let marks = self.beat_marks(clip);
+                    let picked: &[usize] = if self.key_picked_clip == id.as_str() {
+                        &self.key_picked
+                    } else {
+                        &[]
+                    };
+                    let volume_keys = super::volume_keys::lane_keys(clip, picked);
                     ClipData {
                         id: id.as_str().into(),
                         name: clip.name.as_str().into(),
@@ -324,7 +330,12 @@ impl Studio {
                             .map_or(0.0, |cut| doc_view::len_secs(cut.len) as f32),
                         fade_in: doc_view::dur_secs(clip.sound.fade_in) as f32,
                         fade_out: doc_view::dur_secs(clip.sound.fade_out) as f32,
-                        volume: clip.sound.volume.value as f32,
+                        // With keys the waveform is drawn already shaped by them.
+                        volume: if clip.sound.volume.keys.is_empty() {
+                            clip.sound.volume.value as f32
+                        } else {
+                            1.0
+                        },
                         text_body: doc_view::title(clip)
                             .map(|text| text.content.as_str())
                             .unwrap_or_default()
@@ -338,9 +349,12 @@ impl Studio {
                         strip: self.strip_of(clip),
                         retime: self.retime.contains(id.as_str()),
                         speed: speed_label(clip).into(),
+                        vol_keys: volume_keys.0,
+                        vol_line: volume_keys.1.into(),
                     }
                 })
                 .collect(),
+            same_clip,
         );
 
         // What is under the playhead. The topmost picture wins, the way the

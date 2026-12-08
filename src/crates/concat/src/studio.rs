@@ -97,6 +97,7 @@ mod toast;
 pub use toast::ToastState;
 mod vision;
 mod voice;
+mod volume_keys;
 use slint::{Model, ModelRc, SharedString, VecModel};
 
 use crate::dock::{
@@ -1070,6 +1071,7 @@ same_with_models! {
     same_relink: crate::ui::RelinkData => items;
     same_start: crate::ui::StartData => rate_options;
     same_captions: crate::ui::CaptionsSheetData => sources;
+    same_clip: crate::ui::ClipData => vol_keys;
 }
 
 /// Writes `next` through `set` unless it is `same` as what `held` shows: a
@@ -1428,6 +1430,12 @@ pub struct Studio {
     /// The press now landing was on the upper half of an edge of a clip in
     /// retime mode; read once by `clip_pressed`.
     retime_press: bool,
+    /// A volume key on the lanes held by the pointer.
+    key_drag: Option<volume_keys::KeyDrag>,
+    /// The volume keys picked on one clip, by their place in its keys, to
+    /// be moved together.
+    key_picked: Vec<usize>,
+    key_picked_clip: String,
     /// The clip whose effect grips Escape has put away, by id: they come
     /// back on a press on one of its dots, a pick in the effects panel or
     /// a new effect.
@@ -3288,6 +3296,9 @@ impl Studio {
             fx_focus: None,
             retime: HashSet::new(),
             retime_press: false,
+            key_drag: None,
+            key_picked: Vec::new(),
+            key_picked_clip: String::new(),
             fx_hidden: None,
             handles_shown: false,
             snap_at: None,

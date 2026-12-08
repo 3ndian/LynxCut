@@ -22,7 +22,10 @@ use std::sync::Arc;
 use concat_core::Halt;
 use concat_doc::commands::{Command, Cue};
 use concat_doc::model::{LaneId, Title};
-use concat_host::captions::{CAPTION_OFFSETS, CAPTION_SIZES, place_captions};
+use concat_host::captions::{
+    CAPTION_OFFSETS, CAPTION_SIZES, CHARS_PER_LINE, HOLD, cut_into_lines, estimate_words,
+    place_captions,
+};
 
 use crate::doc_view::{self, Kind};
 use crate::srt;
@@ -64,6 +67,10 @@ pub enum CaptionsMsg {
     LanguageChanged(i32),
     PlacementChanged(i32),
     SizeChanged(i32),
+    /// Characters a caption line holds.
+    CharsChanged(i32),
+    /// Lines a caption holds.
+    LinesChanged(i32),
     /// Run the pass the sheet describes.
     Begin,
     Cancel,
@@ -132,6 +139,10 @@ pub struct CaptionsPane {
     pub placement: usize,
     /// 0 small, 1 medium, 2 large.
     pub size: usize,
+    /// Characters a caption line holds; 18 unless the person changed it.
+    pub chars: u32,
+    /// Lines a caption holds, 1 to 3.
+    pub lines: u32,
     pub running: bool,
     /// How far the running transcription looks.
     pub pace: Pace,
@@ -217,6 +228,16 @@ impl CaptionsPane {
                 self.placement = (index.max(0) as usize).min(2);
             }
             CaptionsMsg::SizeChanged(index) => self.size = (index.max(0) as usize).min(2),
+            CaptionsMsg::LinesChanged(count) => {
+                self.lines = count.clamp(1, 3) as u32;
+                studio.prefs.caption_lines = Some(self.lines);
+                studio.prefs.save(&studio.host.dirs);
+            }
+            CaptionsMsg::CharsChanged(count) => {
+                self.chars = count.clamp(8, 60) as u32;
+                studio.prefs.caption_chars = Some(self.chars);
+                studio.prefs.save(&studio.host.dirs);
+            }
             CaptionsMsg::Begin => {
                 if self.from_voice {
                     self.run_sound(studio);
@@ -244,17 +265,51 @@ impl CaptionsPane {
                         };
                         let look = subject.look;
                         let (base, font) = caption_base(studio);
-                        let cues: Vec<Cue> = segments
+                        // Each stretch cut into lines of the chosen length,
+                        // timed by the words' length; a line stays up a
+                        // moment after its last word unless the next
+                        // comes sooner.
+                        let mut pieces: Vec<(f64, f64, String)> = Vec::new();
+                        for segment in segments
                             .into_iter()
                             .filter(|segment| !segment.text.trim().is_empty())
-                            .map(|segment| Cue {
-                                start: doc_view::tick(
-                                    subject.start + segment.start / subject.speed,
-                                ),
-                                len: doc_view::len(
-                                    ((segment.end - segment.start) / subject.speed).max(0.2),
-                                ),
-                                words: segment.text.trim().to_owned(),
+                        {
+                            // The words as whisper timed them, or timed by
+                            // their length when it gave none.
+                            let timed: Vec<(f64, f64, String)> = if segment.words.is_empty() {
+                                estimate_words(segment.start, segment.end, &segment.text)
+                            } else {
+                                segment
+                                    .words
+                                    .iter()
+                                    .map(|word| (word.start, word.end, word.text.clone()))
+                                    .collect()
+                            };
+                            for (from, to, words) in
+                                cut_into_lines(&timed, self.chars as usize, self.lines as usize)
+                            {
+                                pieces.push((
+                                    subject.start + from / subject.speed,
+                                    subject.start + to / subject.speed,
+                                    words,
+                                ));
+                            }
+                        }
+                        let next_starts: Vec<f64> =
+                            pieces.iter().skip(1).map(|piece| piece.0).collect();
+                        let cues: Vec<Cue> = pieces
+                            .into_iter()
+                            .enumerate()
+                            .map(|(place, (start, end, words))| {
+                                let held = match next_starts.get(place) {
+                                    Some(next) => (end + HOLD).min(next.max(end)),
+                                    None => end + HOLD,
+                                };
+                                Cue {
+                                    start: doc_view::tick(start),
+                                    len: doc_view::len((held - start).max(0.2)),
+                                    words,
+                                }
                             })
                             .collect();
                         let count = cues.len();
@@ -472,6 +527,8 @@ impl CaptionsPane {
                 .filter(|code| language_row(Some(code)) > 0),
             placement: 0,
             size: 1,
+            chars: studio.prefs.caption_chars.unwrap_or(CHARS_PER_LINE),
+            lines: studio.prefs.caption_lines.unwrap_or(1).clamp(1, 3),
             timings: std::mem::take(&mut self.timings),
             shown: self.shown,
             ..CaptionsPane::default()
@@ -695,6 +752,8 @@ impl CaptionsPane {
             language_fixed: english_only,
             placement: self.placement as i32,
             size: self.size as i32,
+            chars: self.chars as i32,
+            lines: self.lines as i32,
             running: self.running,
             progress: self.pace.floor,
             ceiling: self.pace.ceiling,

@@ -845,7 +845,7 @@ pub struct TranscriberStatus {
 }
 
 /// One caption, in seconds relative to the transcribed window's start.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Segment {
     /// Seconds from the window's start.
@@ -853,6 +853,22 @@ pub struct Segment {
     /// Seconds from the window's start.
     pub end: f64,
     /// What was said.
+    pub text: String,
+    /// The words of it, each when whisper heard it start and end; empty
+    /// when whisper gave no timing for them.
+    #[serde(default)]
+    pub words: Vec<Word>,
+}
+
+/// One word of a [`Segment`] and when it was said, in the same seconds.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Word {
+    /// Seconds from the window's start.
+    pub start: f64,
+    /// Seconds from the window's start.
+    pub end: f64,
+    /// The word, with the marks that go with it.
     pub text: String,
 }
 
@@ -1230,6 +1246,9 @@ impl Transcriber {
         params.set_print_realtime(false);
         params.set_print_timestamps(false);
         params.set_suppress_blank(true);
+        // Each token is timed, so a caption can know when each word is
+        // said; the segments are cut as they were.
+        params.set_token_timestamps(true);
         // Non-speech tokens are left to whisper: "[Music]", "(tepuk
         // tangan)" and "♪" are how it says what it hears is not words,
         // and `keep_segment` drops those lines. Suppressed
@@ -1299,10 +1318,17 @@ impl Transcriber {
             let end = reel.to_source(segment.end_timestamp() as f64 / 100.0);
             let (start, end) = on_speech(start, end, &speech);
             let mut text = segment.to_str_lossy().ok()?.trim().to_owned();
+            let heard = text.clone();
             if recipe.prune {
                 text = unloop(&text);
             }
-            keep_segment(start, end, text)
+            let mut kept = keep_segment(start, end, text)?;
+            // Words only for a line left as whisper said it; one that was
+            // shortened would not match them.
+            if kept.text == heard {
+                kept.words = words_of(&segment, eot, start, end, |seconds| reel.to_source(seconds));
+            }
+            Some(kept)
         });
         let lines: Vec<Segment> = lines.collect();
         Ok(if recipe.prune {
@@ -1334,7 +1360,60 @@ fn keep_segment(start: f64, end: f64, text: String) -> Option<Segment> {
     if direction || !text.chars().any(char::is_alphanumeric) {
         return None;
     }
-    (end > start).then_some(Segment { start, end, text })
+    (end > start).then_some(Segment {
+        start,
+        end,
+        text,
+        words: Vec::new(),
+    })
+}
+
+/// The words of a segment, each timed by its tokens: a token that begins
+/// with a space begins a word, and the ones after it that do not belong to
+/// it. Special tokens are left out. `at` takes whisper's seconds to the
+/// sound's. Every word is held inside the segment's own `start` and `end`.
+/// Empty when the timing is not there - every word beginning together - so
+/// the caller falls back to timing the words by their length.
+fn words_of(
+    segment: &WhisperSegment,
+    eot: whisper_rs::WhisperTokenId,
+    start: f64,
+    end: f64,
+    at: impl Fn(f64) -> f64,
+) -> Vec<Word> {
+    let mut words: Vec<Word> = Vec::new();
+    for place in 0..segment.n_tokens() {
+        let Some(token) = segment.get_token(place) else {
+            continue;
+        };
+        if token.token_id() >= eot {
+            continue;
+        }
+        let Ok(text) = token.to_str_lossy() else {
+            continue;
+        };
+        if text.trim().is_empty() {
+            continue;
+        }
+        let data = token.token_data();
+        let from = at(data.t0 as f64 / 100.0).clamp(start, end);
+        let to = at(data.t1 as f64 / 100.0).clamp(start, end).max(from);
+        match words.last_mut() {
+            Some(last) if !text.starts_with(' ') => {
+                last.text.push_str(&text);
+                last.end = last.end.max(to);
+            }
+            _ => words.push(Word {
+                start: from,
+                end: to,
+                text: text.trim_start().to_owned(),
+            }),
+        }
+    }
+    let timed = words
+        .windows(2)
+        .any(|pair| (pair[1].start - pair[0].start).abs() > 1e-6);
+    if timed { words } else { Vec::new() }
 }
 
 /// Whisper's own lines for what is not speech: a window it gives better
@@ -1945,6 +2024,7 @@ mod tests {
             start,
             end: start + 1.0,
             text: text.to_owned(),
+            ..Segment::default()
         };
         let kept = drop_repeats(vec![
             line(0.0, "Yes."),

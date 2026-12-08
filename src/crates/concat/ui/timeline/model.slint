@@ -93,6 +93,18 @@ export struct StripData {
     span: float,
 }
 
+/// One key on a clip's volume, as the lane draws its dot: `at` is how far
+/// along the clip it is, 0 to 1, `gain` is linear (1 unity, 2 double) and
+/// `ease` is how the line arrives at it: 0 straight, 1 eases in, 2 eases
+/// out, 3 eases both ways.
+export struct VolKeyData {
+    at: float,
+    gain: float,
+    ease: int,
+    /// Picked with Shift-click, to be moved together.
+    selected: bool,
+}
+
 /// One placed clip, already reduced to what drawing it needs.
 ///
 /// Positions are in *seconds*, not pixels. Zoom and pan are then a property
@@ -151,6 +163,11 @@ export struct ClipData {
     /// The frames a picture clip tiles along its body; `frames` is 0 when
     /// there are none yet.
     strip: StripData,
+    /// The volume's keys across the clip, for the dots; empty when it has none.
+    vol-keys: [VolKeyData],
+    /// The volume line through the keys as path commands in a 1000 by 200
+    /// box, the top being twice unity; empty with no keys.
+    vol-line: string,
 }
 
 

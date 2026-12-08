@@ -133,6 +133,8 @@ export component Seat inherits Rectangle {
             captions-language-changed(index) => { Editor.captions-language-changed(index); }
             captions-placement-changed(index) => { Editor.captions-placement-changed(index); }
             captions-size-changed(index) => { Editor.captions-size-changed(index); }
+            captions-chars-changed(count) => { Editor.captions-chars-changed(count); }
+            captions-lines-changed(count) => { Editor.captions-lines-changed(count); }
             captions-begin => { Editor.captions-begin(); }
             captions-cancel => { Editor.captions-cancel(); }
             captions-import-srt => { Editor.captions-import-srt(); }
@@ -515,6 +517,7 @@ export component Seat inherits Rectangle {
             }
             clip-split(id, seconds) => { Editor.clip-split(id, seconds); }
             clip-volume(id, gain) => { Editor.clip-volume(id, gain); }
+            clip-key(id, action, x, y, tx, ty) => { return Editor.clip-key(id, action, x, y, tx, ty); }
             clip-fade(id, out, seconds) => { Editor.clip-fade(id, out, seconds); }
             clip-dragged(seconds, pixels) => { Editor.clip-dragged(seconds, pixels); }
             clip-released => { Editor.clip-released(); }

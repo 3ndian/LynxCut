@@ -539,17 +539,42 @@ impl Studio {
         let window = to - from;
         let columns = wave_columns(window, seconds_per_pixel);
         let placed = (from / duration, window / duration);
-        let key = format!("{art}|{source_start:.3}|{from:.3}|{window:.3}|{columns}");
+        // A volume with keys is drawn in the shape they give it; the cache
+        // is told which keys, so a moved key redraws it.
+        let keys = &clip.sound.volume;
+        let shaped = if keys.keys.is_empty() {
+            String::new()
+        } else {
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            for key in &keys.keys {
+                key.at.get().hash(&mut hasher);
+                key.value.to_bits().hash(&mut hasher);
+                format!("{:?}", key.ease).hash(&mut hasher);
+            }
+            doc_view::start_s(clip).to_bits().hash(&mut hasher);
+            format!("|k{:x}", hasher.finish())
+        };
+        let key = format!("{art}|{source_start:.3}|{from:.3}|{window:.3}|{columns}{shaped}");
         if let Some(cached) = self.waves.borrow().get(&key) {
             return (cached.clone(), placed.0, placed.1);
         }
-        let built = SharedString::from(wave_path(
+        let gain = |along: f32| {
+            let share = f64::from((from + along * window) / duration);
+            doc_view::value_at(keys, doc_view::at_share(clip, share)) as f32
+        };
+        let built = SharedString::from(crate::format::wave_path_shaped(
             peaks,
             source_start + from,
             window,
             columns,
             WAVE_BAR,
             0.0,
+            &if shaped.is_empty() {
+                Box::new(|_| 1.0) as Box<dyn Fn(f32) -> f32>
+            } else {
+                Box::new(gain)
+            },
         ));
         let mut waves = self.waves.borrow_mut();
         if waves.len() >= 512 {

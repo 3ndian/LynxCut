@@ -41,15 +41,26 @@ placing an effect, handles on tiny clips (patch 60).
 0a. **Rows remember size, height and lock per project** (L9, patch 67) - Built.
    To do if wanted: row sizes as a default for new projects; zone layout (L1/L2).
 
-1. **Captions** (high priority). Auto-generate, styles, word highlight, edit.
-   Needs a short plan first: speech engine, where text lives, preview and
-   export agreeing.
+1. **Captions** (high priority). Decisions CP1-CP6 are in TIMELINE_RULES (2026-12-07): auto from
+   speech, characters per line + word highlight, one captions track at the top, captions follow
+   their clip and re-time with speed, word boxes in the right panel, lower-third position that
+   follows the aspect. Open points listed there. Built, uncompiled: lines of N characters (18) with a short hold
+   (patch 86); real word timing from the speech engine and lines per caption (patch 87). Next:
+   store the words on the caption and highlight, Cmd+Shift+E over the In-Out range or whole timeline,
+   the word panel, follow/pin.
 2. **Retime**: Cmd+R retime (patch 79, uncompiled, not yet tried): one selected clip goes
    into retime mode (amber border, "R 250%" badge); pulling an edge from its upper half
    changes the speed so the length follows the pointer, stopping at the neighbouring clip;
    the lower half still trims; Cmd+R again leaves the mode and the speed stays. Steady-speed
    clips only; Ramp Up/Down/Ease and audio pitch still to do. (The curve graph and presets
    are Built.)
+2a. **Volume keyframes on the clip** (patches 82-83, uncompiled, not yet tried): Option-click a
+   sound clip adds a dot on its volume line; drag a dot to move it in time and level; click a
+   dot to change how the line arrives at it (straight, ease in-out, ease in, ease out; the
+   dot turns amber when not straight); Option-click a dot removes it. Patch 83: the waveform is
+   drawn shaped by the keys; Shift-click dots to pick several (ringed), then drag one to move
+   them all together, in time and level. Next: pitch engine (semitones + cents, keep length),
+   then pitch on the clip the same way.
 3. **Effect presets**: save a clip's effects and grade as a named preset (N3).
 4. **Sound board** (SB1-SB5; built in patch 68, uncompiled, not yet tried):
    the board folder is the truth and its sub-folders are the categories - a folder the user chooses, Show in Finder, export and import of
