@@ -14,6 +14,20 @@ impl Studio {
 
     /// Asks the monitor for the frame at the playhead; see
     /// `MonitorPane`.
+    /// The monitor's eye: every picture effect, colour adjustment and
+    /// adjustment layer left out of what it draws, for comparing against
+    /// the footage as shot. The project and the export are not touched.
+    pub fn toggle_effects_bypass(&mut self) {
+        self.fx_bypass = !self.fx_bypass;
+        let note = if self.fx_bypass {
+            t("studio.effectsBypassed")
+        } else {
+            t("studio.effectsShown")
+        };
+        self.notify(&note, false);
+        self.request_preview();
+    }
+
     pub fn request_preview(&mut self) {
         self.handle(crate::panes::Msg::Monitor(
             crate::panes::monitor::MonitorMsg::Request,
@@ -135,6 +149,16 @@ impl Studio {
             {
                 flat.highlighted = true;
             }
+        }
+        // The monitor's eye: what each picture is without its effects, and
+        // without the layers that are nothing but effects.
+        if self.fx_bypass {
+            let mut bare = own.take().unwrap_or_else(|| (*clips).clone());
+            bare.retain(|flat| flat.kind != concat_export::ClipKind::Layer);
+            for flat in &mut bare {
+                flat.effects.clear();
+            }
+            own = Some(bare);
         }
         let clips = own.map(std::sync::Arc::new).unwrap_or(clips);
         let settings = session.frame();

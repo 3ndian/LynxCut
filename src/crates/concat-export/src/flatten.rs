@@ -602,15 +602,64 @@ pub fn links(item: &Item, chain: &[Entry<Effect>]) -> Vec<AppliedFilter> {
         .collect()
 }
 
+/// The knobs of the colour panel whose sections are switched off: a param
+/// `off.<Section>` above zero turns every knob of that section back to the
+/// picture as shot - for the monitor and the export alike - while the
+/// values stay stored for when it is switched on again.
+fn switched_off(effect: &Effect) -> Vec<String> {
+    if effect.package != "concat.adjust" {
+        return Vec::new();
+    }
+    let sections: Vec<&str> = effect
+        .params
+        .iter()
+        .filter(|(name, param)| name.starts_with("off.") && param.value.is_some_and(|v| v > 0.0))
+        .map(|(name, _)| &name["off.".len()..])
+        .collect();
+    if sections.is_empty() {
+        return Vec::new();
+    }
+    concat_effects::catalogue::Catalogue::builtin()
+        .get("concat.adjust")
+        .map(|package| {
+            package
+                .manifest
+                .params
+                .iter()
+                .filter(|param| sections.contains(&param.group.as_str()))
+                .map(|param| param.key.clone())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Whether a stored knob is left out of the link: the section switches
+/// themselves, and any knob of a section that is off (a wheel's puck and
+/// master are `<key>.x`, `<key>.y`, `<key>.m`).
+fn left_out(name: &str, off: &[String]) -> bool {
+    name.starts_with("off.")
+        || off.iter().any(|key| {
+            name == key
+                || name
+                    .strip_prefix(key.as_str())
+                    .is_some_and(|rest| rest.starts_with('.'))
+        })
+}
+
 /// One effect as a link, its keys placed by `share`.
 pub fn link_of(effect: &Effect, share: impl Fn(Tick) -> f64) -> AppliedFilter {
+    let off = switched_off(effect);
     AppliedFilter {
         id: effect.package.clone(),
-        params: values(effect),
+        params: values(effect)
+            .into_iter()
+            .filter(|(name, _)| !left_out(name, &off))
+            .collect(),
         enabled: effect.enabled,
         keys: effect
             .params
             .iter()
+            .filter(|(name, _)| !left_out(name, &off))
             .filter(|(_, param)| param.is_keyed())
             .map(|(name, param)| {
                 let keys = param

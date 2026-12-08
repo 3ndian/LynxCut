@@ -1442,6 +1442,9 @@ pub struct Studio {
     /// back on a press on one of its dots, a pick in the effects panel or
     /// a new effect.
     fx_hidden: Option<String>,
+    /// The monitor shows the picture without its effects and colour: a
+    /// view only, never the project or the export.
+    pub fx_bypass: bool,
     /// Whether the selected clip's effect handles are out: a press on the
     /// clip itself, a new effect or a pick in the effects panel brings them,
     /// a trim of its edge or playing takes them away.
@@ -3342,6 +3345,7 @@ impl Studio {
             key_picked: Vec::new(),
             key_picked_clip: String::new(),
             fx_hidden: None,
+            fx_bypass: false,
             handles_shown: false,
             snap_at: None,
             new_row: None,

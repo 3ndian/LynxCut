@@ -1020,6 +1020,9 @@ export component PreviewPane inherits Rectangle {
     /// The picture's right-click menu chose Save Video Frame As.
     /// https://github.com/jub0t/Concat/issues/238
     callback save-frame();
+    /// The eye: the picture shown without its effects and colour.
+    in property <bool> fx-bypassed;
+    callback fx-bypass-toggle();
     /// Bumped on every right-click on the picture; opens `frame-menu`.
     property <int> frame-token;
     callback stage-grip-pressed(id: string, grip: int, x: float, y: float);
@@ -1594,6 +1597,16 @@ export component PreviewPane inherits Rectangle {
                             options: [I18n.t("common.full"), I18n.t("previewPane.half"), I18n.t("previewPane.quarter")];
                             details: ["1:1", "1:2", "1:4"];
                             changed(index) => { root.quality-changed(index); }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            glyph: root.fx-bypassed ? Glyph.eye-off : Glyph.eye;
+                            label: I18n.t("previewPane.bypassEffects");
+                            checked: root.fx-bypassed;
+                            clicked => { root.fx-bypass-toggle(); }
                         }
                     }
 

@@ -233,6 +233,11 @@ export global Editor {
     /// The Adjust tab: the colour package's knobs for the selected clip.
     in-out property <[AppliedParamData]> adjust-params;
     callback adjust-set(key: string, value: float);
+    /// Whether the colour panel is on for the selected clip, and its eye.
+    in-out property <bool> adjust-on: true;
+    callback adjust-toggle();
+    /// The colour panel's sections switched off, by name.
+    in-out property <[string]> adjust-off;
     /// The Adjust tab's wheels and curves, and the picture chain's, a
     /// group a link: see `grading.slint`. A wheel's puck and master are set
     /// as knobs, `<key>.x`, `<key>.y` and `<key>.m`; a curve's points by
@@ -386,6 +391,10 @@ export global Editor {
     /// preference, which Rust owns; `preview-axis-audio` is whether the
     /// sound under the pointer plays too.
     in-out property <bool> preview-axis: false;
+    /// The monitor's eye: effects and colour left out of the picture shown.
+    in-out property <bool> fx-bypassed: false;
+    callback fx-bypass-toggle();
+    in-out property <string> keys-bypass-effects;
     in-out property <bool> preview-axis-audio;
     in-out property <int> selected-count;
     /// Whether the history has a step that way: what greys the tray's undo

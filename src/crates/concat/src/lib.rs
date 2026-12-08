@@ -1808,6 +1808,12 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         state.chain_auto_colour(index, key.as_str());
     }));
 
+    editor.on_fx_bypass_toggle(on_window!(|state| {
+        state.toggle_effects_bypass();
+    }));
+    editor.on_adjust_toggle(on_lanes!(|state| {
+        state.toggle_adjust();
+    }));
     editor.on_adjust_set(on_lanes!(|state, key: SharedString, value: f32| {
         state.adjust_set(key.as_str(), value);
     }));

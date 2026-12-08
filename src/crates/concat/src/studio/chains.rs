@@ -261,6 +261,25 @@ impl Studio {
         self.inspector_jump = jump;
     }
 
+    /// The Adjust tab's eye: the colour panel's link bypassed, or back
+    /// on, as the Effects tab's switch on that link does. A clip that has
+    /// not been graded has no link and nothing to switch.
+    pub fn toggle_adjust(&mut self) {
+        let Some(at) = self
+            .edit_targets()
+            .first()
+            .and_then(|id| self.clip(id))
+            .and_then(|clip| {
+                doc_view::chain(&clip.effects)
+                    .iter()
+                    .position(|link| link.package == ADJUST_ID)
+            })
+        else {
+            return;
+        };
+        self.chain_toggle(false, at as i32);
+    }
+
     pub fn chain_toggle(&mut self, audio: bool, index: i32) {
         // The link shown sets the state for all of a batch, so a batch
         // whose links disagree comes out agreeing rather than flipped.

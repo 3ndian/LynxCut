@@ -3206,6 +3206,26 @@ export component AdjustPanel inherits VerticalLayout {
     in property <[CurveData]> curves;
 
     callback set(key: string, value: float);
+    /// The eye: the whole colour panel off or on for the clip, its knobs
+    /// kept. The same switch as the link's in the Effects tab's stack.
+    in property <bool> on: true;
+    callback toggle();
+    /// The sections switched off, by name; each subhead has an eye.
+    in property <[string]> off-groups;
+    pure function is-off(group: string) -> bool {
+        return root.off-groups.length > 0 && root.off-groups[0] == group
+            || root.off-groups.length > 1 && root.off-groups[1] == group
+            || root.off-groups.length > 2 && root.off-groups[2] == group
+            || root.off-groups.length > 3 && root.off-groups[3] == group
+            || root.off-groups.length > 4 && root.off-groups[4] == group
+            || root.off-groups.length > 5 && root.off-groups[5] == group;
+    }
+    /// A section's eye: its knobs go back to the picture as shot while it
+    /// is off, and keep their values for when it is on again.
+    function flip(group: string) {
+        root.set("off." + group, root.is-off(group) ? 0 : 1);
+        root.commit();
+    }
     /// A curve's point moved, or put down when `point` is -1, or taken off.
     callback curve-point(key: string, point: int, x: float, y: float);
     callback curve-remove(key: string, point: int);
@@ -3215,6 +3235,12 @@ export component AdjustPanel inherits VerticalLayout {
         first: true;
         SectionHeader {
             title: I18n.t("common.adjust");
+            IconButton {
+                glyph: root.on ? Glyph.eye : Glyph.eye-off;
+                label: I18n.t("clipInspector.adjustVisibility");
+                checked: !root.on;
+                clicked => { root.toggle(); }
+            }
             HelpButton {
                 text: I18n.t("clipInspector.exposureStopsRestSigned");
             }
@@ -3231,6 +3257,9 @@ export component AdjustPanel inherits VerticalLayout {
 
                 if p.group != "" && (i == 0 || root.params[i - 1].group != p.group): Subhead {
                     title: p.group;
+                    switchable: true;
+                    off: root.is-off(p.group);
+                    toggled => { root.flip(p.group); }
                 }
 
                 Rectangle {
@@ -3268,6 +3297,9 @@ export component AdjustPanel inherits VerticalLayout {
 
                 Subhead {
                     title: root.wheels[0].group;
+                    switchable: true;
+                    off: root.is-off(root.wheels[0].group);
+                    toggled => { root.flip(root.wheels[0].group); }
                 }
 
                 HorizontalLayout {
@@ -3295,6 +3327,9 @@ export component AdjustPanel inherits VerticalLayout {
 
                 Subhead {
                     title: root.curves[0].group;
+                    switchable: true;
+                    off: root.is-off(root.curves[0].group);
+                    toggled => { root.flip(root.curves[0].group); }
                 }
 
                 CurveEditor {

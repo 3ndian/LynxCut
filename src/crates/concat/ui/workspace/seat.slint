@@ -257,6 +257,8 @@ export component Seat inherits Rectangle {
             stage-dragged(x, y, snap) => { Editor.stage-dragged(x, y, snap); }
             stage-released => { Editor.stage-released(); }
             save-frame => { Editor.save-frame(); }
+            fx-bypassed: Editor.fx-bypassed;
+            fx-bypass-toggle => { Editor.fx-bypass-toggle(); }
         }
 
     if root.kind == PaneKind.inspector: ConfigPane {
@@ -296,6 +298,9 @@ export component Seat inherits Rectangle {
             audio-params: Editor.audio-params;
             adjust-params: Editor.adjust-params;
             adjust-set(key, value) => { Editor.adjust-set(key, value); }
+            adjust-on: Editor.adjust-on;
+            adjust-off: Editor.adjust-off;
+            adjust-toggle => { Editor.adjust-toggle(); }
             adjust-wheels: Editor.adjust-wheels;
             adjust-curves: Editor.adjust-curves;
             visual-wheels: Editor.visual-wheels;

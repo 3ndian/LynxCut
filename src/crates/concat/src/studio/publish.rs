@@ -52,6 +52,7 @@ impl Studio {
         editor.set_keys_delete_right(hint("delete-right").into());
         editor.set_keys_pan(hint("pan").into());
         editor.set_keys_preview_axis(hint("preview-axis").into());
+        editor.set_keys_bypass_effects(hint("bypass-effects").into());
         self.publish_lanes(app, models);
         self.publish_chrome(app, models);
         self.publish_dock(app, models);
@@ -524,6 +525,7 @@ impl Studio {
         editor.set_trim_follow(self.prefs.trim_follow);
         editor.set_meters_shown(self.prefs.meters_shown());
         editor.set_preview_axis(self.prefs.preview_axis);
+        editor.set_fx_bypassed(self.fx_bypass);
         editor.set_preview_axis_audio(self.prefs.preview_axis_audio);
         editor.set_pan_mode(self.lanes.pan_mode);
         editor.set_selected_count(self.selection.len() as i32);
@@ -605,6 +607,27 @@ impl Studio {
         sync(&models.applied_audio, sound);
         sync(&models.audio_params, sound_params);
         let graded_clip = kind.is_some_and(graded);
+        let off_groups: Vec<SharedString> = effects
+            .iter()
+            .find(|link| link.package == ADJUST_ID)
+            .map(|link| {
+                link.params
+                    .iter()
+                    .filter(|(name, param)| {
+                        name.starts_with("off.") && param.value.is_some_and(|value| value > 0.0)
+                    })
+                    .map(|(name, _)| SharedString::from(&name["off.".len()..]))
+                    .collect()
+            })
+            .unwrap_or_default();
+        app.global::<Editor>()
+            .set_adjust_off(slint::ModelRc::new(VecModel::from(off_groups)));
+        app.global::<Editor>().set_adjust_on(
+            effects
+                .iter()
+                .find(|link| link.package == ADJUST_ID)
+                .is_none_or(|link| link.enabled),
+        );
         sync(
             &models.adjust_params,
             if graded_clip {

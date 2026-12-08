@@ -197,6 +197,9 @@ export component ConfigPane inherits Rectangle {
     /// selected clip's values or the defaults.
     in property <[AppliedParamData]> adjust-params;
     callback adjust-set(key: string, value: float);
+    in property <bool> adjust-on: true;
+    in property <[string]> adjust-off;
+    callback adjust-toggle();
     /// The colour panel's wheels and curves, and the picture chain's by link.
     in property <[WheelData]> adjust-wheels;
     in property <[CurveData]> adjust-curves;
@@ -858,6 +861,9 @@ export component ConfigPane inherits Rectangle {
                     wheels: root.adjust-wheels;
                     curves: root.adjust-curves;
                     set(key, value) => { root.adjust-set(key, value); }
+                    on: root.adjust-on;
+                    off-groups: root.adjust-off;
+                    toggle => { root.adjust-toggle(); }
                     curve-point(key, point, x, y) => { root.curve-point(-1, key, point, x, y); }
                     curve-remove(key, point) => { root.curve-remove(-1, key, point); }
                     commit => { root.clip-commit(); }

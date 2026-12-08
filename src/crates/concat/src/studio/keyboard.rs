@@ -30,6 +30,7 @@ impl Studio {
             "retime" => self.toggle_retime(),
             // Cmd+Shift+E: captions for the sound in the In to Out range,
             // or the whole timeline when none is marked.
+            "bypass-effects" => self.toggle_effects_bypass(),
             "auto-captions" => self.handle(crate::panes::Msg::Captions(
                 crate::panes::captions::CaptionsMsg::Auto,
             )),

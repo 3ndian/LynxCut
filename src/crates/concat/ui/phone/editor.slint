@@ -1624,6 +1624,9 @@ export component PhoneEditor inherits Rectangle {
             wheels: Editor.adjust-wheels;
             curves: Editor.adjust-curves;
             set(key, value) => { Editor.adjust-set(key, value); }
+            on: Editor.adjust-on;
+            off-groups: Editor.adjust-off;
+            toggle => { Editor.adjust-toggle(); }
             curve-point(key, point, x, y) => { Editor.curve-point(-1, key, point, x, y); }
             curve-remove(key, point) => { Editor.curve-remove(-1, key, point); }
             commit => { Editor.clip-commit(); }
