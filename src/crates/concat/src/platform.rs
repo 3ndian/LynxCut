@@ -604,6 +604,7 @@ pub fn select_backend(
                 .with_titlebar_transparent(true)
                 .with_title_hidden(true)
                 .with_fullsize_content_view(true)
+                .with_unified_titlebar(true)
         });
     }
     #[cfg(target_os = "windows")]

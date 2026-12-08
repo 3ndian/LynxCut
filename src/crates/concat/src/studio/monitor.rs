@@ -267,7 +267,11 @@ impl Studio {
     /// Hands the engine the shuttle's speed and the pitch choice.
     pub fn shuttle_apply(&mut self) {
         // At rest the shuttle says 0; plain play is 1x.
-        let rate = if self.shuttle.is_moving() { self.shuttle.rate() } else { 1.0 };
+        let rate = if self.shuttle.is_moving() {
+            self.shuttle.rate()
+        } else {
+            1.0
+        };
         self.host
             .playback
             .set_rate(rate, !self.prefs.shuttle_follows_speed);
@@ -421,6 +425,11 @@ impl Studio {
     /// the phone's lanes, where it went is a sample of how fast they move.
     pub fn scrub(&mut self, seconds: f32) {
         let before = self.playhead;
+        // The playhead is being dragged: the monitor is its, not the
+        // pointer's. A frame held from the preview axis's last hover -
+        // taken before the press - would otherwise be the one shown, the
+        // whole drag, because the pointer is captured and sends no more.
+        self.hover = None;
         self.seek(seconds.max(0.0));
         self.scrub_sound(before);
         if self.coast.tracking {

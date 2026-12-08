@@ -377,7 +377,7 @@ pub struct Preferences {
     /// of the drag, and none while the drag holds still. Off by default.
     pub scrub_audio: bool,
     /// How long the grains of the scrub's sound are, in milliseconds: one of
-    /// `SCRUB_GRAINS`. `None` is 30.
+    /// `SCRUB_GRAINS`. `None` is 60.
     pub scrub_grain_ms: Option<u32>,
     /// Saves the project file about a second after every change, as the
     /// app used to. `None` is off: the project is written by Save, and a
@@ -589,7 +589,7 @@ impl Preferences {
 
     /// The scrub sound's grain length in milliseconds.
     pub fn scrub_grain(&self) -> u32 {
-        self.scrub_grain_ms.unwrap_or(30)
+        self.scrub_grain_ms.unwrap_or(60)
     }
 
     /// Whether videos get scrub copies; see `scrub_copies`.

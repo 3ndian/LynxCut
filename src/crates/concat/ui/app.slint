@@ -841,7 +841,7 @@ export component App inherits Window {
                     // Under the strip, which is 32px tall - both measured
                     // from the window's corner, past the system's bars.
                     appmenu.request-x = at-x + root.safe-area-insets.left;
-                    appmenu.request-y = 32px + root.safe-area-insets.top;
+                    appmenu.request-y = (root.macos ? 38px : 32px) + root.safe-area-insets.top;
                     root.menu-by-keyboard = keyboard;
                     root.menu-opened(index);
                 }
@@ -862,6 +862,7 @@ export component App inherits Window {
                 home => { root.app-menu-selected("close-project"); }
                 add-pane(kind) => { Editor.dock-add(kind); }
                 export-clicked => { root.export-clicked(); }
+                name-clicked => { Editor.modify-project(); }
             }
 
             if root.on-start: StartScreen {

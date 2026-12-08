@@ -149,7 +149,7 @@ pub const ACTIONS: &[Action] = &[
     },
     Action {
         id: "preview-axis",
-        defaults: &["s"],
+        defaults: &["shift+s"],
     },
     Action {
         id: "zoom-in",

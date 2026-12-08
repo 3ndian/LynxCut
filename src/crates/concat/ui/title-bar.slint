@@ -163,8 +163,12 @@ export component TitleBar inherits Rectangle {
     /// A view was picked from the add-panel list.
     callback add-pane(kind: PaneKind);
     callback export-clicked();
+    /// The project's name, tapped: opens the project sheet (rename, frame).
+    callback name-clicked();
 
-    height: 32px;
+    // A little taller on a Mac, where the unified title bar sits the traffic
+    // lights lower: the row and the lights then share one centre line.
+    height: root.macos ? 38px : 32px;
     // The window's ground, not a panel's: the strip is the frame the panes
     // float in, and it reads as one with the gutters between them.
     background: root.deep ? Theme.launch-page : Theme.page;
@@ -231,6 +235,21 @@ export component TitleBar inherits Rectangle {
                 clicked => { root.home(); }
             }
         }
+        // The one control that is on both screens, and the theme's sun and
+        // moon gave it the job when they moved into Settings > Appearance.
+        // Nothing behind this gear needs a project — a theme, a transcriber
+        // model, a voice, a version number are all facts about the
+        // application — so the launch screen has no reason to be shut out of
+        // it, and every reason not to be: it is now the only way through to
+        // the theme.
+        if !root.covered: VerticalLayout {
+            alignment: center;
+            HeaderIconButton {
+                glyph: Glyph.settings;
+                clicked => { root.open-settings(); }
+            }
+        }
+
         if !root.minimal && !root.covered && !root.native-menu: file := MenuLabel {
             label: I18n.t("titleBar.file");
             current: root.menu == 0;
@@ -282,21 +301,6 @@ export component TitleBar inherits Rectangle {
             alignment: center;
             AddPaneButton {
                 added(kind) => { root.add-pane(kind); }
-            }
-        }
-
-        // The one control that is on both screens, and the theme's sun and
-        // moon gave it the job when they moved into Settings > Appearance.
-        // Nothing behind this gear needs a project — a theme, a transcriber
-        // model, a voice, a version number are all facts about the
-        // application — so the launch screen has no reason to be shut out of
-        // it, and every reason not to be: it is now the only way through to
-        // the theme.
-        if !root.covered: VerticalLayout {
-            alignment: center;
-            HeaderIconButton {
-                glyph: Glyph.settings;
-                clicked => { root.open-settings(); }
             }
         }
 
@@ -372,10 +376,18 @@ export component TitleBar inherits Rectangle {
 
         VerticalLayout {
             alignment: center;
-            Text {
-                text: root.project-name;
-                color: Theme.fg-muted;
-                font-size: Theme.fs;
+            Rectangle {
+                width: name-text.preferred-width;
+                height: name-text.preferred-height;
+                name-text := Text {
+                    text: root.project-name;
+                    color: name-touch.has-hover ? Theme.fg : Theme.fg-muted;
+                    font-size: Theme.fs;
+                }
+                name-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.name-clicked(); }
+                }
             }
         }
 
