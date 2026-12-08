@@ -123,6 +123,11 @@ pub const ACTIONS: &[Action] = &[
         id: "retime",
         defaults: &["ctrl+r"],
     },
+    // Captions over the In to Out range, or the whole timeline.
+    Action {
+        id: "auto-captions",
+        defaults: &["ctrl+shift+e"],
+    },
     Action {
         id: "split-tool",
         defaults: &["b"],
@@ -256,6 +261,7 @@ pub fn name(id: &str) -> String {
         "delete-right" => i18n::t("shortcuts.deleteRight"),
         "split-tool" => i18n::t("shortcuts.splitTool"),
         "retime" => i18n::t("shortcuts.retime"),
+        "auto-captions" => i18n::t("shortcuts.autoCaptions"),
         "mute" => i18n::t("studio.mute"),
         "pan" => i18n::t("shortcuts.pan"),
         "snap" => i18n::t("common.snapToEdges"),

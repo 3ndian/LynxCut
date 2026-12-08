@@ -675,16 +675,19 @@ fn captions_go_on_a_caption_lane_in_its_look() {
             start: secs(2.0),
             len: len(1.0),
             words: "second".into(),
+            timing: Vec::new(),
         },
         Cue {
             start: secs(0.0),
             len: len(5.0),
             words: "first".into(),
+            timing: Vec::new(),
         },
         Cue {
             start: secs(4.0),
             len: len(1.0),
             words: "  ".into(),
+            timing: Vec::new(),
         },
     ];
     let lane: LaneId = created(&exec(

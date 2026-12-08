@@ -59,8 +59,40 @@ pub struct TitleClip {
 /// both, since they are cached, keyed and handed on the same way.
 #[derive(Clone, Copy)]
 enum Painting<'a> {
-    Title(&'a Title),
+    /// A title's words, with one spoken word in the highlight when it is a
+    /// timed caption's phase.
+    Title(&'a Title, Option<Spoken>),
     Shape(&'a ShapeStyle),
+}
+
+/// The word of a timed caption being said, as characters of its words,
+/// and the colour it is drawn in meanwhile.
+#[derive(Clone, Copy, Debug)]
+struct Spoken {
+    start: u32,
+    end: u32,
+    color: Color,
+}
+
+/// What a caption's words are drawn in while they are said, when the
+/// word's marker names no colour.
+const HIGHLIGHT: Color = Color::rgb(255, 214, 10);
+
+/// The title as one phase paints it: its own, with the spoken word in
+/// the highlight.
+fn spoken_title(title: &Title, spoken: Option<Spoken>) -> std::borrow::Cow<'_, Title> {
+    match spoken {
+        None => std::borrow::Cow::Borrowed(title),
+        Some(spoken) => std::borrow::Cow::Owned(Title {
+            runs: vec![concat_doc::model::TextRun {
+                start: spoken.start,
+                end: spoken.end,
+                color: Some(spoken.color),
+                ..Default::default()
+            }],
+            ..title.clone()
+        }),
+    }
 }
 
 /// What one render left behind.
@@ -364,6 +396,7 @@ impl Titles {
                 item: clip,
                 index,
                 visible,
+                phase,
             } = placed;
             let Some((key, painting)) = key else {
                 continue;
@@ -407,7 +440,30 @@ impl Titles {
                 self.painted(project, key, painting, width, height)
                     .map(|(path, art)| (path, art, None))
             };
-            let base = picture_base(clip, index);
+            let mut base = picture_base(clip, index);
+            if let Some(phase) = phase {
+                // Each stretch is its own still, the one clip's time cut
+                // up: only the first fades and moves in, only the last
+                // out; the cycle and the reveal are left to the whole.
+                base.start = phase.start;
+                base.duration = phase.len;
+                if !phase.first {
+                    base.fade_in = 0.0;
+                }
+                if !phase.last {
+                    base.fade_out = 0.0;
+                }
+                base.motion = base.motion.take().map(|mut motion| {
+                    if !phase.first {
+                        motion.enter = None;
+                    }
+                    if !phase.last {
+                        motion.exit = None;
+                    }
+                    motion.cycle = None;
+                    motion
+                });
+            }
             let (path, art, held) = match painted {
                 Ok(art) => art,
                 Err(error) => {
@@ -461,17 +517,17 @@ impl Titles {
                     // A shape is pulled: that is how a square becomes
                     // the rectangle that was wanted.
                     stretch_x: match painting {
-                        Painting::Title(_) => 1.0,
+                        Painting::Title(..) => 1.0,
                         Painting::Shape(_) => base.stretch_x,
                     },
                     stretch_y: match painting {
-                        Painting::Title(_) => 1.0,
+                        Painting::Title(..) => 1.0,
                         Painting::Shape(_) => base.stretch_y,
                     },
                     // The style's own opacity multiplies the clip's: a
                     // half-transparent title fades to half, not to solid.
                     opacity: match painting {
-                        Painting::Title(text) => (base.opacity * text.opacity).clamp(0.0, 1.0),
+                        Painting::Title(text, _) => (base.opacity * text.opacity).clamp(0.0, 1.0),
                         Painting::Shape(_) => base.opacity.clamp(0.0, 1.0),
                     },
                     // The canvas, which is the frame's size unless the
@@ -485,7 +541,10 @@ impl Titles {
                     has_audio: Some(false),
                     // A shape has no words to reveal one at a time.
                     reveal_map: match painting {
-                        Painting::Title(_) => Some(Arc::clone(&art.reveal)),
+                        Painting::Title(..) if phase.is_none_or(|phase| phase.first) => {
+                            Some(Arc::clone(&art.reveal))
+                        }
+                        Painting::Title(..) => None,
                         Painting::Shape(_) => None,
                     },
                     ..ExportClip::blank(ClipKind::Image, base.start, base.duration, index)
@@ -538,10 +597,13 @@ impl Titles {
     ) -> Result<(PathBuf, Art, Arc<SparseStill>), String> {
         let path = PathBuf::from(format!("memory://titles/{key:016x}"));
         let rendered = match painting {
-            Painting::Title(style) => {
-                concat_text::render_frame(fonts, &title_style(style), width, height)
-                    .map_err(|error| error.to_string())?
-            }
+            Painting::Title(style, spoken) => concat_text::render_frame(
+                fonts,
+                &title_style(&spoken_title(style, spoken)),
+                width,
+                height,
+            )
+            .map_err(|error| error.to_string())?,
             Painting::Shape(style) => {
                 concat_text::render_shape_frame(&shape_style(style), width, height)
                     .map_err(|error| error.to_string())?
@@ -620,10 +682,13 @@ impl Titles {
         let png = self.dir.join(format!("{key:016x}.png"));
         let side = self.dir.join(format!("{key:016x}.json"));
         let rendered = match painting {
-            Painting::Title(style) => {
-                concat_text::render(fonts, &title_style(style), width, height)
-                    .map_err(|error| error.to_string())?
-            }
+            Painting::Title(style, spoken) => concat_text::render(
+                fonts,
+                &title_style(&spoken_title(style, spoken)),
+                width,
+                height,
+            )
+            .map_err(|error| error.to_string())?,
             Painting::Shape(style) => concat_text::render_shape(&shape_style(style), width, height)
                 .map_err(|error| error.to_string())?,
         };
@@ -768,7 +833,9 @@ fn keys_of(project: &Model, width: u32, height: u32) -> Vec<Option<(u64, Paintin
         .into_iter()
         .map(|placed| {
             let painting = match &placed.item.content {
-                Content::Title(title) => Painting::Title(title),
+                Content::Title(title) => {
+                    Painting::Title(title, placed.phase.as_ref().and_then(|p| p.spoken))
+                }
                 Content::Shape(shape) => Painting::Shape(shape),
                 _ => return None,
             };
@@ -785,6 +852,100 @@ struct Placed<'a> {
     index: usize,
     /// Whether its lane's pictures are drawn.
     visible: bool,
+    /// For a caption timed word by word, the stretch of it this paints.
+    phase: Option<Phase>,
+}
+
+/// One stretch of a timed caption: from where it starts, how long it
+/// goes, and which word is in the highlight through it.
+#[derive(Clone, Copy, Debug)]
+struct Phase {
+    start: f64,
+    len: f64,
+    first: bool,
+    last: bool,
+    spoken: Option<Spoken>,
+}
+
+/// A caption's stretches, one for each word as it is said, with the lead
+/// before the first word plain; nothing when it is not timed word by
+/// word, has styled words of its own, or its markers do not each name
+/// one of its words.
+fn phases_of(item: &Item) -> Vec<Phase> {
+    let Content::Title(title) = &item.content else {
+        return Vec::new();
+    };
+    if !title.runs.is_empty() || item.markers.is_empty() {
+        return Vec::new();
+    }
+    let mut marks: Vec<_> = item
+        .markers
+        .iter()
+        .filter_map(concat_doc::model::Entry::known)
+        .collect();
+    marks.sort_by_key(|marker| marker.at);
+    // Each word's characters in the words as typed.
+    let mut words: Vec<(u32, u32)> = Vec::new();
+    let mut open: Option<u32> = None;
+    let mut count = 0u32;
+    for (place, c) in title.content.chars().enumerate() {
+        let place = place as u32;
+        count = place + 1;
+        match (c.is_whitespace(), open) {
+            (false, None) => open = Some(place),
+            (true, Some(from)) => {
+                words.push((from, place));
+                open = None;
+            }
+            _ => {}
+        }
+    }
+    if let Some(from) = open {
+        words.push((from, count));
+    }
+    if words.len() != marks.len() {
+        return Vec::new();
+    }
+    let begin = item.start.display_seconds();
+    let end = begin + concat_doc::TickDur::from(item.len).display_seconds();
+    let origin = item.offset.display_seconds();
+    let times: Vec<f64> = marks
+        .iter()
+        .map(|marker| (begin + marker.at.display_seconds() - origin).clamp(begin, end))
+        .collect();
+    let mut out: Vec<Phase> = Vec::new();
+    let mut push = |from: f64, to: f64, spoken: Option<Spoken>| {
+        if to - from > 0.001 {
+            out.push(Phase {
+                start: from,
+                len: to - from,
+                first: false,
+                last: false,
+                spoken,
+            });
+        }
+    };
+    push(begin, times[0], None);
+    for (place, marker) in marks.iter().enumerate() {
+        let to = times.get(place + 1).copied().unwrap_or(end);
+        push(
+            times[place],
+            to,
+            Some(Spoken {
+                start: words[place].0,
+                end: words[place].1,
+                color: marker.color.unwrap_or(HIGHLIGHT),
+            }),
+        );
+    }
+    if let Some(first) = out.first_mut() {
+        first.first = true;
+    }
+    if let Some(last) = out.last_mut() {
+        last.last = true;
+    }
+    // One stretch is no phasing.
+    if out.len() < 2 { Vec::new() } else { out }
 }
 
 /// Every item of the sequence showing, lane by lane from the bottom and in
@@ -798,12 +959,25 @@ fn placed(model: &Model) -> Vec<Placed<'_>> {
         let visible = model.lanes.get(lane_id).is_none_or(|lane| lane.visible);
         for (id, _, _) in model.items.index().on_lane(lane_id) {
             if let Some(item) = model.items.get(id) {
-                out.push(Placed {
-                    id,
-                    item: item.as_ref(),
-                    index,
-                    visible,
-                });
+                let phases = phases_of(item.as_ref());
+                if phases.is_empty() {
+                    out.push(Placed {
+                        id,
+                        item: item.as_ref(),
+                        index,
+                        visible,
+                        phase: None,
+                    });
+                }
+                for phase in phases {
+                    out.push(Placed {
+                        id,
+                        item: item.as_ref(),
+                        index,
+                        visible,
+                        phase: Some(phase),
+                    });
+                }
             }
         }
     }
@@ -846,8 +1020,11 @@ fn key_of(project: &Model, painting: Painting<'_>, width: u32, height: u32) -> u
     // need to keep a serialiser in step with the struct. A shape's is prefixed, so
     // it can never collide with a title's.
     match painting {
-        Painting::Title(style) => {
+        Painting::Title(style, spoken) => {
             bytes.extend_from_slice(format!("{style:?}").as_bytes());
+            if let Some(spoken) = spoken {
+                bytes.extend_from_slice(format!("spoken:{spoken:?}").as_bytes());
+            }
         }
         Painting::Shape(style) => {
             bytes.extend_from_slice(b"shape:");

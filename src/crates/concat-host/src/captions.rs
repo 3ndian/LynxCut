@@ -55,6 +55,7 @@ pub fn heard_cues(heard: &[Heard], clip_start: f64, speed: f64) -> Vec<Cue> {
                 start,
                 len,
                 words: stretch.text.trim().to_owned(),
+                timing: Vec::new(),
             })
         })
         .collect()
@@ -66,6 +67,21 @@ pub const CHARS_PER_LINE: u32 = 18;
 /// How long a caption stays up after its last word, in seconds, when
 /// nothing follows it sooner.
 pub const HOLD: f64 = 0.4;
+
+/// One caption cut from a stretch: when it starts and ends, its words
+/// (lines joined by a newline) and each word with its own start and end,
+/// all in the stretch's own seconds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Caption {
+    /// When its first word starts.
+    pub start: f64,
+    /// When its last word ends.
+    pub end: f64,
+    /// What it says, its lines joined by a newline.
+    pub text: String,
+    /// Each word, with when it starts and ends.
+    pub words: Vec<(f64, f64, String)>,
+}
 
 /// A stretch's words with times guessed from their length: the stretch's
 /// time shared out in step with the characters, spaces included, so a long
@@ -97,17 +113,18 @@ pub fn estimate_words(start: f64, end: f64, text: &str) -> Vec<(f64, f64, String
 /// as they can be. A caption starts with its first word and ends with its
 /// last, and its lines are joined with a newline. `chars` of zero is one
 /// caption of everything.
-pub fn cut_into_lines(
-    words: &[(f64, f64, String)],
-    chars: usize,
-    lines: usize,
-) -> Vec<(f64, f64, String)> {
+pub fn cut_into_lines(words: &[(f64, f64, String)], chars: usize, lines: usize) -> Vec<Caption> {
     if words.is_empty() {
         return Vec::new();
     }
     if chars == 0 {
         let text = words.iter().map(|word| word.2.as_str()).collect::<Vec<_>>();
-        return vec![(words[0].0, words[words.len() - 1].1, text.join(" "))];
+        return vec![Caption {
+            start: words[0].0,
+            end: words[words.len() - 1].1,
+            text: text.join(" "),
+            words: words.to_vec(),
+        }];
     }
     let lines = lines.max(1);
     // Greedy lines, as ranges of the words.
@@ -145,7 +162,12 @@ pub fn cut_into_lines(
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
-            (words[range.start].0, words[range.end - 1].1, text)
+            Caption {
+                start: words[range.start].0,
+                end: words[range.end - 1].1,
+                text,
+                words: words[range].to_vec(),
+            }
         })
         .collect()
 }
@@ -285,19 +307,19 @@ mod tests {
             18,
             1,
         );
-        assert!(lines.iter().all(|(_, _, text)| text.chars().count() <= 18));
+        assert!(lines.iter().all(|line| line.text.chars().count() <= 18));
         assert_eq!(
             lines
                 .iter()
-                .map(|(_, _, text)| text.as_str())
+                .map(|line| line.text.as_str())
                 .collect::<Vec<_>>()
                 .join(" "),
             "the quick brown fox jumps over the lazy dog"
         );
-        assert_eq!(lines.first().unwrap().0, 0.0);
-        assert!((lines.last().unwrap().1 - 6.0).abs() < 1e-9);
+        assert_eq!(lines.first().unwrap().start, 0.0);
+        assert!((lines.last().unwrap().end - 6.0).abs() < 1e-9);
         for pair in lines.windows(2) {
-            assert!((pair[0].1 - pair[1].0).abs() < 1e-9);
+            assert!((pair[0].end - pair[1].start).abs() < 1e-9);
         }
     }
 
@@ -305,7 +327,7 @@ mod tests {
     fn a_long_word_has_a_line_to_itself_and_zero_is_no_cutting() {
         let lines = cut_into_lines(&said(0.0, 2.0, "a internationalisation b"), 10, 1);
         assert_eq!(lines.len(), 3);
-        assert_eq!(lines[1].2, "internationalisation");
+        assert_eq!(lines[1].text, "internationalisation");
         assert_eq!(cut_into_lines(&said(0.0, 2.0, "a b c"), 0, 1).len(), 1);
         assert!(cut_into_lines(&said(0.0, 2.0, "   "), 18, 1).is_empty());
     }
@@ -315,14 +337,15 @@ mod tests {
         let text = "one two three four five six";
         let captions = cut_into_lines(&said(0.0, 6.0, text), 20, 2);
         assert_eq!(captions.len(), 1);
-        let lines: Vec<&str> = captions[0].2.split('\n').collect();
+        let lines: Vec<&str> = captions[0].text.split('\n').collect();
         assert_eq!(lines.len(), 2);
         let (a, b) = (lines[0].chars().count(), lines[1].chars().count());
         assert!(a.abs_diff(b) <= 4, "{lines:?}");
         // Real word times give a caption its first word's start and its last word's end.
         let timed = vec![(1.0, 1.2, "hi".to_owned()), (1.3, 1.6, "there".to_owned())];
         let one = cut_into_lines(&timed, 18, 1);
-        assert_eq!((one[0].0, one[0].1), (1.0, 1.6));
+        assert_eq!((one[0].start, one[0].end), (1.0, 1.6));
+        assert_eq!(one[0].words.len(), 2);
     }
 
     #[test]

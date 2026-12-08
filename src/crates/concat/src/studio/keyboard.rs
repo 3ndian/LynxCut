@@ -28,6 +28,11 @@ impl Studio {
             }
             // Cmd+R: the selected clip into retime mode, and out again.
             "retime" => self.toggle_retime(),
+            // Cmd+Shift+E: captions for the sound in the In to Out range,
+            // or the whole timeline when none is marked.
+            "auto-captions" => self.handle(crate::panes::Msg::Captions(
+                crate::panes::captions::CaptionsMsg::Auto,
+            )),
             // B: the razor, on and off.
             "split-tool" => {
                 self.lanes.tool = if self.lanes.tool == TimelineTool::Split {

@@ -46,8 +46,8 @@ placing an effect, handles on tiny clips (patch 60).
    their clip and re-time with speed, word boxes in the right panel, lower-third position that
    follows the aspect. Open points listed there. Built, uncompiled: lines of N characters (18) with a short hold
    (patch 86); real word timing from the speech engine and lines per caption (patch 87). Next:
-   store the words on the caption and highlight, Cmd+Shift+E over the In-Out range or whole timeline,
-   the word panel, follow/pin.
+   the word panel, follow/pin. Built, uncompiled (patch 88): words stored on each caption as clip
+   markers, the spoken word drawn in yellow, Cmd+Shift+E over the In-Out range or whole timeline.
 2. **Retime**: Cmd+R retime (patch 79, uncompiled, not yet tried): one selected clip goes
    into retime mode (amber border, "R 250%" badge); pulling an edge from its upper half
    changes the speed so the length follows the pointer, stopping at the neighbouring clip;

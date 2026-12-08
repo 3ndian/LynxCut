@@ -2503,6 +2503,7 @@ pub fn to_doc(model: &Model, command: &Command) -> Result<doc::Command, String> 
                         start: floored(cue.start, "a cue's start")?,
                         len: length(cue.duration, "a cue's duration")?,
                         words: cue.text.clone(),
+                        timing: Vec::new(),
                     })
                 })
                 .collect::<Result<_, String>>()?,

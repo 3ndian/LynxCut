@@ -20,10 +20,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use concat_core::Halt;
-use concat_doc::commands::{Command, Cue};
+use concat_doc::commands::{Command, Cue, CueWord};
 use concat_doc::model::{LaneId, Title};
 use concat_host::captions::{
-    CAPTION_OFFSETS, CAPTION_SIZES, CHARS_PER_LINE, HOLD, cut_into_lines, estimate_words,
+    CAPTION_OFFSETS, CAPTION_SIZES, CHARS_PER_LINE, Caption, HOLD, cut_into_lines, estimate_words,
     place_captions,
 };
 
@@ -71,6 +71,9 @@ pub enum CaptionsMsg {
     CharsChanged(i32),
     /// Lines a caption holds.
     LinesChanged(i32),
+    /// Captions for every clip with sound in the In to Out range, or on
+    /// the whole timeline when none is marked, one after another.
+    Auto,
     /// Run the pass the sheet describes.
     Begin,
     Cancel,
@@ -150,6 +153,11 @@ pub struct CaptionsPane {
     pub message: String,
     /// The clip under the running transcription.
     subject: Option<Subject>,
+    /// Clips still to caption after the running one, from an Auto pass.
+    queue: Vec<String>,
+    /// The stretch of the timeline an Auto pass captions, in seconds:
+    /// what is said outside it is left uncaptioned.
+    range: Option<(f64, f64)>,
     /// How long each model took this session, for the next run's bar.
     timings: Timings,
     /// What the style picker's search holds.
@@ -238,7 +246,11 @@ impl CaptionsPane {
                 studio.prefs.caption_chars = Some(self.chars);
                 studio.prefs.save(&studio.host.dirs);
             }
+            CaptionsMsg::Auto => self.auto(studio),
             CaptionsMsg::Begin => {
+                // A pass by hand is the clip the sheet shows, whole.
+                self.queue.clear();
+                self.range = None;
                 if self.from_voice {
                     self.run_sound(studio);
                 } else {
@@ -246,6 +258,7 @@ impl CaptionsPane {
                 }
             }
             CaptionsMsg::Cancel => {
+                self.queue.clear();
                 studio.host.transcriber.cancel();
                 self.running = false;
                 self.open = false;
@@ -254,6 +267,9 @@ impl CaptionsPane {
             CaptionsMsg::Finished(result) => {
                 self.running = false;
                 let subject = self.subject.take();
+                // An Auto pass goes on to its next clip unless it was
+                // stopped.
+                let go_on = !matches!(result, Err(Halt::Cancelled));
                 if let (Ok(_), Some(subject)) = (&result, &subject) {
                     self.timings
                         .keep(&subject.model, self.pace.learned(subject.windows));
@@ -269,7 +285,7 @@ impl CaptionsPane {
                         // timed by the words' length; a line stays up a
                         // moment after its last word unless the next
                         // comes sooner.
-                        let mut pieces: Vec<(f64, f64, String)> = Vec::new();
+                        let mut pieces: Vec<(f64, f64, Caption)> = Vec::new();
                         for segment in segments
                             .into_iter()
                             .filter(|segment| !segment.text.trim().is_empty())
@@ -285,30 +301,46 @@ impl CaptionsPane {
                                     .map(|word| (word.start, word.end, word.text.clone()))
                                     .collect()
                             };
-                            for (from, to, words) in
+                            for line in
                                 cut_into_lines(&timed, self.chars as usize, self.lines as usize)
                             {
                                 pieces.push((
-                                    subject.start + from / subject.speed,
-                                    subject.start + to / subject.speed,
-                                    words,
+                                    subject.start + line.start / subject.speed,
+                                    subject.start + line.end / subject.speed,
+                                    line,
                                 ));
                             }
                         }
+                        if let Some((from, to)) = self.range {
+                            pieces.retain(|(start, end, _)| *end > from && *start < to);
+                        }
+                        let speed = subject.speed;
                         let next_starts: Vec<f64> =
                             pieces.iter().skip(1).map(|piece| piece.0).collect();
                         let cues: Vec<Cue> = pieces
                             .into_iter()
                             .enumerate()
-                            .map(|(place, (start, end, words))| {
+                            .map(|(place, (start, end, line))| {
                                 let held = match next_starts.get(place) {
                                     Some(next) => (end + HOLD).min(next.max(end)),
                                     None => end + HOLD,
                                 };
+                                // Each word's time from the caption's start,
+                                // re-timed with the clip's speed.
+                                let timing = line
+                                    .words
+                                    .iter()
+                                    .map(|(from, to, text)| CueWord {
+                                        at: doc_view::dur((from - line.start) / speed),
+                                        len: doc_view::dur((to - from) / speed),
+                                        text: text.clone(),
+                                    })
+                                    .collect();
                                 Cue {
                                     start: doc_view::tick(start),
                                     len: doc_view::len((held - start).max(0.2)),
-                                    words,
+                                    words: line.text,
+                                    timing,
                                 }
                             })
                             .collect();
@@ -342,6 +374,11 @@ impl CaptionsPane {
                         }
                         self.message = error;
                     }
+                }
+                if go_on {
+                    self.run_queue(studio);
+                } else {
+                    self.queue.clear();
                 }
             }
             // Asked with the studio unborrowed, on a turn of its own; see
@@ -575,6 +612,7 @@ impl CaptionsPane {
                     start: doc_view::tick(at),
                     len: doc_view::len(seconds),
                     words: text,
+                    timing: Vec::new(),
                 };
                 at += seconds;
                 cue
@@ -598,6 +636,56 @@ impl CaptionsPane {
 
     /// The sheet's clip through the transcriber on a worker, reporting into
     /// the sheet as it goes.
+    /// Cmd+Shift+E: the clips with sound that reach into the In to Out
+    /// range, or any of the timeline when no range is marked, captioned
+    /// one after another with the sheet's last settings, each as its own
+    /// step to undo.
+    fn auto(&mut self, studio: &mut Studio) {
+        if self.running {
+            return;
+        }
+        let (from, to) = match (studio.mark_in, studio.mark_out) {
+            (None, None) => (f64::MIN, f64::MAX),
+            (a, b) => (f64::from(a.unwrap_or(0.0)), b.map_or(f64::MAX, f64::from)),
+        };
+        let ids: Vec<String> = sources(studio)
+            .into_iter()
+            .filter(|source| {
+                studio.clip(&source.id).is_some_and(|clip| {
+                    let start = doc_view::start_s(clip);
+                    start < to && start + doc_view::len_s(clip) > from
+                })
+            })
+            .map(|source| source.id)
+            .collect();
+        if ids.is_empty() {
+            studio.notify(&t("captions.autoNoSound"), true);
+            return;
+        }
+        let kept = std::mem::take(&mut self.timings);
+        self.open_on(studio, None, true);
+        self.open = false;
+        self.timings = kept;
+        self.range = (from > f64::MIN || to < f64::MAX).then_some((from, to));
+        studio.notify(&tf("captions.autoRunning", &[&ids.len()]), false);
+        self.queue = ids;
+        self.run_queue(studio);
+    }
+
+    /// Starts the next clip of an Auto pass, passing over any that cannot
+    /// be run, until one is running or none is left.
+    fn run_queue(&mut self, studio: &mut Studio) {
+        while !self.queue.is_empty() && !self.running {
+            let id = self.queue.remove(0);
+            self.clip = Some(id);
+            self.chosen_with = studio.sole_selection();
+            self.run_sound(studio);
+        }
+        if !self.running {
+            self.range = None;
+        }
+    }
+
     fn run_sound(&mut self, studio: &mut Studio) {
         // The clip the panel shows, and no other: see `subject_clip`.
         let Some(clip) = self
@@ -808,6 +896,7 @@ fn srt_commands(cues: Vec<srt::Cue>, look: (f64, f64), base: Option<&Title>) -> 
                 .to_len()
                 .unwrap_or(concat_doc::commands::MIN_LEN),
             words: cue.text.trim().to_owned(),
+            timing: Vec::new(),
         })
         .collect();
     place_captions(cues, look, base).into_iter().collect()

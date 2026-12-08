@@ -5,10 +5,10 @@
 
 use crate::id::TypedId;
 use crate::model::{
-    Background, CaptionLook, Content, Cover, Frame, Item, ItemId, LaneId, Media, MediaId, Sequence,
-    SequenceId,
+    Background, CaptionLook, Content, Cover, Entry, Frame, Item, ItemId, LaneId, Marker, Media,
+    MediaId, Residual, Sequence, SequenceId,
 };
-use crate::time::Tick;
+use crate::time::{Tick, TickDur};
 
 use super::place::{Stack, is_free, lanes, nearest_gap};
 use super::speed::with_in_point;
@@ -185,6 +185,26 @@ impl Ed<'_> {
             );
             item.name = first_line(&cue.words);
             item.picture.offset_y.value = look.offset_y;
+            // The words' times ride on the caption as markers on its own
+            // time: they move, split and trim with it, and a change of
+            // speed carries them along.
+            for word in &cue.timing {
+                if word.at < TickDur::ZERO || word.text.trim().is_empty() {
+                    continue;
+                }
+                let at = item.offset + word.at;
+                if at >= item.offset + item.len {
+                    continue;
+                }
+                item.markers.push(Entry::Known(Marker {
+                    id: self.mint()?,
+                    at,
+                    len: word.len.max(TickDur::ZERO),
+                    name: word.text.trim().to_owned(),
+                    color: None,
+                    residual: Residual::default(),
+                }));
+            }
             self.insert_item(item)?;
         }
         self.out.created = Some(lane.any());

@@ -198,6 +198,20 @@ pub struct Cue {
     pub len: TickLen,
     /// What it says.
     pub words: String,
+    /// When each of its words is said, to be kept with the caption so the
+    /// word being said can be lit; empty for a caption timed as a whole.
+    pub timing: Vec<CueWord>,
+}
+
+/// One word of a [`Cue`] and when it is said.
+#[derive(Clone, PartialEq, Debug)]
+pub struct CueWord {
+    /// How long after the cue's start it begins.
+    pub at: TickDur,
+    /// How long it lasts.
+    pub len: TickDur,
+    /// The word.
+    pub text: String,
 }
 
 /// Where one clip of a drag is going: `ClipMove`.

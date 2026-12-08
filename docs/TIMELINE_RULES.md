@@ -1264,3 +1264,17 @@ second place for the same thing.
 - The words are not yet stored on the caption (the highlight needs them there); that is the next step.
 - **To do: Cmd+Shift+E** runs captions over the In-Out range (the I and O marks), or the whole timeline when
   there are none, for every clip with sound in it, in one go. Not built.
+
+### Captions, step 3 (patch 88, uncompiled)
+- **Words stored (CP8).** A caption made from speech carries one marker per word on its clip (name = the
+  word, at = when it starts in the clip's own time, length = how long it was said). Typed scripts and
+  SRT imports have none.
+- **Highlight.** A caption with markers, no styled runs of its own, and as many markers as words is painted
+  in phases: one still before the first word, then one per word with that word in yellow (the marker's
+  colour when it has one) until the next word starts. The stills sit end to end, so on screen it is one
+  caption. Only the first phase fades or moves in and only the last out; a Loop motion and a per-word
+  reveal are not carried across phases yet. Preview and export share the painter, so they agree.
+- **Cmd+Shift+E.** Captions every clip with sound that reaches into the In to Out range, or the whole
+  timeline when no mark is set, one clip after another with the sheet's last settings (language, model,
+  size, characters and lines). Captions outside the range are left out. Each clip is its own undo step.
+  Not yet: choosing the highlight colour or style, one word at a time, the word panel.
