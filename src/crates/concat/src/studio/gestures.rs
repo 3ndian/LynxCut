@@ -71,7 +71,11 @@ impl Studio {
             } else {
                 let mut next = self.selection.clone();
                 next.push(id.to_owned());
-                next.extend(mates.into_iter().filter(|mate| !next.contains(mate)));
+                for mate in mates {
+                    if !next.contains(&mate) {
+                        next.push(mate);
+                    }
+                }
                 next
             }
         } else if already {
