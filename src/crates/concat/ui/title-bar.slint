@@ -166,9 +166,9 @@ export component TitleBar inherits Rectangle {
     /// The project's name, tapped: opens the project sheet (rename, frame).
     callback name-clicked();
 
-    // A little taller on a Mac, where the unified title bar sits the traffic
-    // lights lower: the row and the lights then share one centre line.
-    height: root.macos ? 38px : 32px;
+    // A little taller on a Mac, to give the traffic lights and the row
+    // more air above and below.
+    height: root.macos ? 36px : 32px;
     // The window's ground, not a panel's: the strip is the frame the panes
     // float in, and it reads as one with the gutters between them.
     background: root.deep ? Theme.launch-page : Theme.page;
