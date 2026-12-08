@@ -16,6 +16,11 @@
 // Strings with something inside them use `t1` and `t2`, with `{0}` and
 // `{1}` where the values go, so a translator can put them where their
 // language wants them.
+/// The app's name, set from Rust at start from `brand.txt`.
+export global Brand {
+    in property <string> name;
+}
+
 export global I18n {
     /// The active locale's code: "en", "de", "pt-BR", ...
     in-out property <string> lang: "en";

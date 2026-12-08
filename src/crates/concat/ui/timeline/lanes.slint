@@ -886,6 +886,15 @@ component Clip inherits Rectangle {
 
         pointer-event(event) => {
             if (event.kind == PointerEventKind.down
+                && event.button == PointerEventButton.left
+                && event.modifiers.alt) {
+                // Option on the line adds a key where it is pressed, as
+                // Option anywhere else on the clip does; the line is not
+                // dragged. The clip's own touch area never sees this press.
+                root.key(4, self.mouse-x / root.width,
+                    Math.clamp((root.volume-y - root.sound-top) / root.sound-h, 0, 1),
+                    root.key-tx, root.key-ty);
+            } else if (event.kind == PointerEventKind.down
                 && event.button == PointerEventButton.left) {
                 self.origin-y = self.absolute-position.y + self.mouse-y;
                 self.origin-gain = root.item.volume;

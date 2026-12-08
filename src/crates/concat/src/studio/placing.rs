@@ -664,7 +664,18 @@ impl Studio {
     }
 
     pub fn sole_selection(&self) -> Option<String> {
-        (self.selection.len() == 1).then(|| self.selection[0].clone())
+        if self.selection.len() == 1 {
+            return Some(self.selection[0].clone());
+        }
+        // A linked group picked whole stands for the clip that was clicked
+        // (the first in the selection): the inspector and the keyframes
+        // show and edit that one, the picture or its sound, on its own.
+        let first = self.clip(self.selection.first()?)?;
+        let group = first.group?;
+        self.selection
+            .iter()
+            .all(|id| self.clip(id).is_some_and(|c| c.group == Some(group)))
+            .then(|| self.selection[0].clone())
     }
 
     /// The look being shown over the picture, by id, while one is.

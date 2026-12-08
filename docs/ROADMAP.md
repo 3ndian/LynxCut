@@ -33,6 +33,21 @@ Zoom Blur/Lens Flare grips (E1, E2), effects inside a mask (M6), saving
 (patch 44), scratch step 1 (patch 45), patch 59-61 fixes, inspector opens on
 placing an effect, handles on tiny clips (patch 60).
 
+Patches 89-115 (uncompiled until the owner reports a build): title bar and
+Settings gear; text looks saved as presets; effect chains saved as presets
+("My presets"); per-section eyes in Adjust; Shift+D effects bypass on the
+monitor; link clips (patch 100, split keeps tails linked, patch 110); speed
+menu on the badge and a Retime... row; paste attributes (Ctrl+Alt+V); reveal
+in bin (Shift+F); caption word onset snapping; slip, slide and roll by key
+(patch 104); sequence markers (Shift+M); select-by-track (click, Shift-click a
+range, Cmd-click to add); auto-duck (Ctrl+Alt+D); frame-step sound; scratch
+with a separate sound clip (patch 112); Option-click on the volume line adds a
+key (patch 114); a linked group shows the clicked clip in the inspector (115); links survive every cut, duplicate and paste (117).
+
+Patch 118: the app's name in one file (`brand.txt`, see `BRANDING.md`);
+background looks and tint/depth sliders; accent in OKLCH sliders (Settings >
+Appearance).
+
 ## 3. Planned features, in the order to do them
 
 0. **Library pane: one navigation column** (L8, L10, L11; patches 66-67) -
@@ -70,8 +85,15 @@ placing an effect, handles on tiny clips (patch 60).
 6. **Masks**: on effects-lane clips (needs the compositor to draw a treatment
    through a matte), keyframing a mask, and the mask's own hit box (H1).
 7. **Scratch bake** (step 2) - after the current patches compile.
-8. **Compound clips** (G1-G3).
-9. **Roll trim, T key, slip and slide** (T2, T5).
+8. **Compound clips** (G1-G3) - Open. Needs a command that moves clips into a new
+   sequence and puts a nest clip in their place.
+9. **Roll trim, slip and slide** (T2, T5) - Built by key (patch 104). Still to do:
+   the T trim mode and dragging them with the pointer.
+9a. **Planned next:** a property chip on a clip ("Volume v", Opacity, Scale, Position,
+   Rotation) that picks which curve the clip's line shows, edited as the volume keys are;
+   "use everything I hear" for the scratch (renders the mix under the clip to a temporary
+   sound); DTW word timing for Whisper (check the whisper-rs 0.16 API first); rename a
+   marker; a linked-selection toolbar button (the key is Ctrl+Shift+L).
 10. **Layout**: row heights saved with the project, zones, named layouts
     (L1-L7); Option-copy onto a new row (L6).
 11. **Native Mac menu bar** (H2; built in patch 73, uncompiled, not yet tried on a Mac).

@@ -32,6 +32,19 @@ pub struct Recipe {
     /// The sound's grain length, in milliseconds.
     pub grain_ms: u32,
     pub take: Vec<Moment>,
+    /// Where the sound comes from when it is not the footage's own: a
+    /// separate sound clip laid with a picture that has none.
+    #[serde(default)]
+    pub sound: Option<SoundSource>,
+}
+
+/// A sound file standing in for the footage's own sound.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SoundSource {
+    /// The file.
+    pub media: String,
+    /// The second of it that sounds where the picture's clip starts.
+    pub source_start: f64,
 }
 
 impl Recipe {
@@ -68,6 +81,7 @@ mod tests {
             source_start: 1.5,
             reach: 2.0,
             grain_ms: 30,
+            sound: None,
             take: vec![
                 Moment {
                     at: 0.0,

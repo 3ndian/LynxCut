@@ -328,6 +328,9 @@ pub struct Preferences {
     /// `None`, or a name no longer on the list, is the first one, which is
     /// Lime.
     pub accent: Option<String>,
+    /// The background: tint hue, tint strength and depth, each 0 to 1.
+    /// `None` is the palette as designed.
+    pub ground: Option<(f32, f32, f32)>,
     /// The playhead's colour the accent's way: the lower-cased name of one
     /// of the accents - "sky", ... - worn as each palette has it, or
     /// "#rrggbb" for a colour picked by hand in Settings > Appearance.

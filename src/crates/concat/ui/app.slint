@@ -9,7 +9,7 @@
 // it. The files live with the title painter (concat-text/fonts), which
 // embeds the same five so a title is set in the face the interface is.
 // Licensed under the SIL Open Font License; see LICENSE-HankenGrotesk.txt.
-import { I18n } from "i18n.slint";
+import { I18n, Brand } from "i18n.slint";
 import "../../concat-text/fonts/HankenGrotesk-Regular.ttf";
 import "../../concat-text/fonts/HankenGrotesk-Medium.ttf";
 import "../../concat-text/fonts/HankenGrotesk-SemiBold.ttf";
@@ -125,6 +125,7 @@ export {
     Bezier,
     Editor,
     I18n,
+    Brand,
     AppliedEntryData,
     AppliedParamData,
     CatalogueEntryData,
@@ -196,7 +197,7 @@ export {
     NewVoiceData,
 }
 export component App inherits Window {
-    title: "LynxCut";
+    title: Brand.name;
     // The taskbar's and Alt-Tab's picture on Windows, and the window
     // list's on X11. A Mac takes its Dock icon from the bundle and ignores
     // this; the .exe's own, for Explorer, is embedded by build.rs.
@@ -498,6 +499,9 @@ export component App inherits Window {
     callback settings-theme-changed(dark: bool);
     callback settings-accent-changed(index: int);
     callback settings-accent-custom-changed(colour: color);
+    callback settings-accent-oklch-changed(lightness: float, chroma: float, hue: float);
+    callback settings-ground-changed(hue: float, tint: float, depth: float);
+    callback settings-ground-chosen(index: int);
     callback settings-playhead-changed(colour: color);
     callback settings-playhead-chosen(index: int);
     callback settings-scale-changed(index: int);
@@ -1117,6 +1121,9 @@ export component App inherits Window {
         theme-changed(dark) => { root.settings-theme-changed(dark); }
         accent-changed(index) => { root.settings-accent-changed(index); }
         accent-custom-changed(colour) => { root.settings-accent-custom-changed(colour); }
+        accent-oklch-changed(l, c, h) => { root.settings-accent-oklch-changed(l, c, h); }
+        ground-changed(h, t, d) => { root.settings-ground-changed(h, t, d); }
+        ground-chosen(index) => { root.settings-ground-chosen(index); }
         playhead-changed(colour) => { root.settings-playhead-changed(colour); }
         playhead-chosen(index) => { root.settings-playhead-chosen(index); }
         scale-changed(index) => { root.settings-scale-changed(index); }

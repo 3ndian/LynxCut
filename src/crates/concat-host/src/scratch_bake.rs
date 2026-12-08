@@ -146,15 +146,19 @@ pub fn sound_of(recipe: &Recipe) -> Result<(Vec<f32>, Vec<f32>), String> {
         high = high.max(place);
     }
     // In the footage's own seconds, with room for the grains.
-    let from = (recipe.source_start + low - MARGIN).max(0.0);
-    let to = recipe.source_start + high + MARGIN;
-    let (left, right) = decode_stereo(&recipe.media, from, to)?;
+    let (path, start) = match &recipe.sound {
+        Some(source) => (source.media.as_str(), source.source_start),
+        None => (recipe.media.as_str(), recipe.source_start),
+    };
+    let from = (start + low - MARGIN).max(0.0);
+    let to = (start + high + MARGIN).max(from);
+    let (left, right) = decode_stereo(path, from, to)?;
     let sound = Sound {
         left: &left,
         right: &right,
         rate: f64::from(SOUND_RATE),
         // The clip's own second zero, in the decoded stretch.
-        origin: recipe.source_start - from,
+        origin: start - from,
     };
     Ok(render(
         &map,
@@ -259,6 +263,7 @@ mod tests {
     fn recipe() -> Recipe {
         Recipe {
             media: "a.mp4".into(),
+            sound: None,
             source_start: 1.0,
             reach: 2.0,
             grain_ms: 30,

@@ -20,7 +20,7 @@ On the start screen only `Ctrl` + `O`, `Ctrl` + `Q` (Windows/Linux) and `Ctrl` +
 | `Shift` + `J` | Play backward at half speed |
 | `Home` / `End` | Go to start / end of timeline |
 | `↑` / `↓` | Go to the previous / next cut: the nearest clip start or end on any track |
-| `←` / `→` | Step one frame back / forward |
+| `←` / `→` | Step one frame back / forward, with that frame's sound (at least 40 ms of it) |
 | `Shift` + `←` / `→` | Step ten frames back / forward (follows whatever key steps one) |
 
 Pressing the other direction's key slows one step before it turns around. Up to 4× the pitch is kept; past that the picture scans and the sound rests. **Settings > General > Pitch follows speed** lets the pitch rise and fall with the speed instead, as on tape, at every speed.
@@ -46,6 +46,18 @@ Pressing the other direction's key slows one step before it turns around. Up to 
 | `H` | Toggle the pan (hand) tool |
 | `N` | Toggle snapping |
 | `M` | Mute / unmute the selected clip |
+| `Shift` + `D` | Show the picture without its effects (the monitor only; export is unchanged) |
+| `Ctrl` + `Alt` + `L` / `Ctrl` + `Alt` + `Shift` + `L` | Link the selected clips so they move, trim and cut together / unlink them |
+| `Ctrl` + `Shift` + `L` | Linked selection on / off: off, clicking a clip picks it alone and links wait |
+| `Shift` + `F` | Reveal the selected clip's file in the media bin |
+| `Ctrl` + `Alt` + `V` | Paste attributes: the copied clip's look and sound onto the selected clips (the clip's menu has effects only, picture only, sound only) |
+| `Alt` + `,` / `Alt` + `.` | Slip the selected clips one frame back / forward (add `Shift` for ten) |
+| `Alt` + `[` / `Alt` + `]` | Slide the selected clip one frame back / forward between its neighbours |
+| `Ctrl` + `Alt` + `,` / `Ctrl` + `Alt` + `.` | Roll the cut at the end of the selected clip one frame back / forward |
+| `Shift` + `M` | Add a marker at the playhead |
+| `Alt` + `Shift` + `M` | Remove the marker nearest the playhead |
+| `Alt` + `↑` / `Alt` + `↓` | Go to the previous / next marker |
+| `Ctrl` + `Alt` + `D` | Duck the selected sound under every other clip with sound |
 | `S` | Toggle preview axis overlay |
 
 The Export sheet has an **Only part of the timeline** switch with **Start** and **End** times under it. They open on the In and Out marks when any are set (and the switch is on), otherwise on the whole timeline, and either can be typed over (`1:15`, `1:15.5` or `75`): the file is the part between them, exactly as it plays there. The marks show on the ruler as flags with the part shaded, are not saved with the project, and go when it is closed. Dragging a rectangle over empty timeline selects each clip as the rectangle touches it, and lets it go again if the rectangle moves back.

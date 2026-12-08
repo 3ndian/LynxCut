@@ -1214,6 +1214,9 @@ pub struct Studio {
     /// The clip menu opened on a retime badge: the pace presets, not the
     /// clip's usual rows.
     pub menu_speed: bool,
+    /// Whether picking a linked clip picks the clips linked to it. On by
+    /// default; off, each clip is picked alone and the links stay.
+    pub linked_selection: bool,
     /// The row a track pick last landed on, where a Shift pick starts.
     pub track_anchor: Option<i32>,
     pub menu_token: i32,
@@ -3276,6 +3279,7 @@ impl Studio {
             menu_target: None,
             menu_media: None,
             menu_speed: false,
+            linked_selection: true,
             track_anchor: None,
             menu_token: 0,
             activity_burst: None,

@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 LynxCut contributors
+
+import { Theme } from "../theme/theme.slint";
+
+// A slim slider from 0 to 1: a track, which may be a gradient that shows what
+// the slider does, and a round thumb. Drag or click anywhere on it.
+export component SliderBar inherits Rectangle {
+    in property <float> value: 0;
+    in property <brush> track: Theme.field;
+    callback changed(value: float);
+
+    height: 20px;
+    min-width: 80px;
+
+    property <length> reach: max(1px, root.width - 14px);
+
+    function pick(x: length) {
+        root.changed(Math.clamp((x - 7px) / root.reach, 0, 1));
+    }
+
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: 8px;
+        border-radius: 4px;
+        background: root.track;
+        border-width: 1px;
+        border-color: Theme.line-strong;
+    }
+
+    Rectangle {
+        x: Math.clamp(root.value, 0, 1) * root.reach;
+        y: (parent.height - self.height) / 2;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: Colors.white;
+        border-width: 2px;
+        border-color: touch.pressed || touch.has-hover ? Theme.accent : #00000080;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                root.pick(self.mouse-x);
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.pick(self.mouse-x);
+            }
+        }
+    }
+}

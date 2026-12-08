@@ -245,6 +245,7 @@ pub fn current() -> String {
 pub fn t(key: &str) -> String {
     translated(key)
         .or_else(|| english().by_key.get(key).cloned())
+        .map(|text| text.replace("{app}", crate::brand::name()))
         .unwrap_or_else(|| key.to_owned())
 }
 

@@ -2662,3 +2662,79 @@ fn a_roll_moves_the_cut_between_two_clips() {
     assert_eq!(item(&h, two).len, len(3.0));
     assert_eq!(item(&h, two).offset, secs(1.0));
 }
+
+#[test]
+fn linked_clips_cut_together_keep_their_tails_linked() {
+    let mut h = project();
+    let a = add_media(&mut h, video("a", 4.0));
+    let one = clip_at(&mut h, a, 0.0);
+    let two = clip_at(&mut h, a, 0.0);
+    for item in [one, two] {
+        exec(
+            &mut h,
+            Command::UpdateClip {
+                item,
+                patch: ItemPatch {
+                    group: Some(Some(1)),
+                    ..ItemPatch::default()
+                },
+            },
+        );
+    }
+    exec(
+        &mut h,
+        Command::SplitClips {
+            items: vec![one, two],
+            at: secs(2.0),
+        },
+    );
+    let tails: Vec<_> = m(&h)
+        .items
+        .iter()
+        .filter(|(_, i)| i.start == secs(2.0))
+        .map(|(_, i)| i.group)
+        .collect();
+    assert_eq!(tails.len(), 2);
+    assert!(tails[0].is_some() && tails[0] == tails[1]);
+    assert_ne!(tails[0], Some(1), "the tails are a group of their own");
+    assert_eq!(item(&h, one).group, Some(1));
+}
+
+#[test]
+fn copies_of_linked_clips_are_linked_to_each_other_and_a_lone_clip_is_not_a_group() {
+    let mut h = project();
+    let a = add_media(&mut h, video("a", 4.0));
+    let one = clip_at(&mut h, a, 0.0);
+    let two = clip_at(&mut h, a, 0.0);
+    for item in [one, two] {
+        exec(
+            &mut h,
+            Command::UpdateClip {
+                item,
+                patch: ItemPatch {
+                    group: Some(Some(1)),
+                    ..ItemPatch::default()
+                },
+            },
+        );
+    }
+    let copies = exec(
+        &mut h,
+        Command::DuplicateClips {
+            items: vec![one, two],
+        },
+    )
+    .selection
+    .unwrap();
+    let groups: Vec<_> = copies.iter().map(|id| item(&h, *id).group).collect();
+    assert!(groups[0].is_some() && groups[0] == groups[1]);
+    assert_ne!(groups[0], Some(1));
+    exec(
+        &mut h,
+        Command::RemoveClips {
+            items: vec![one],
+            ripple: false,
+        },
+    );
+    assert_eq!(item(&h, two).group, None, "a group of one is let go");
+}

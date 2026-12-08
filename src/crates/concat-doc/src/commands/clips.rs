@@ -646,6 +646,30 @@ impl Ed<'_> {
         self.update(id, |item| item.start += change)
     }
 
+    /// The group the tails of clips of `group` cut at `at` belong to: made
+    /// on the first cut and the same for every other clip of the group cut
+    /// at that instant, so a linked set stays linked on the far side of a cut.
+    fn tail_group(&mut self, group: u32, at: Tick) -> u32 {
+        if let Some((_, _, made)) = self
+            .tail_groups
+            .iter()
+            .find(|(from, when, _)| *from == group && *when == at)
+        {
+            return *made;
+        }
+        let taken = self
+            .d
+            .items
+            .iter()
+            .filter_map(|(_, item)| item.group)
+            .chain(self.tail_groups.iter().map(|(_, _, made)| *made))
+            .max()
+            .unwrap_or(0);
+        let made = taken + 1;
+        self.tail_groups.push((group, at, made));
+        made
+    }
+
     /// Cuts one item in two at a timeline tick strictly inside it, and
     /// gives the tail's id.
     pub(crate) fn split_one(
@@ -670,6 +694,7 @@ impl Ed<'_> {
         copy.offset = cut;
         copy.len = tail;
         copy.cut_in = None;
+        copy.group = item.group.map(|group| self.tail_group(group, at));
         copy.sound.fade_in = TickDur::ZERO;
         copy.picture.motion.enter = None;
         copy.markers
@@ -707,10 +732,23 @@ impl Ed<'_> {
         known.sort_by_key(|(id, item)| (std::cmp::Reverse(item.start), *id));
         known.dedup_by_key(|(id, _)| *id);
         let mut copies = Vec::new();
+        let mut regrouped: Vec<(u32, u32)> = Vec::new();
         for (_, item) in &known {
             let mut copy = self.copy_of(item)?;
             copy.cut_in = None;
             copy.link = None;
+            // The copies of a linked set are a linked set of their own.
+            if let Some(group) = item.group {
+                let made = match regrouped.iter().find(|(from, _)| *from == group) {
+                    Some((_, made)) => *made,
+                    None => {
+                        let made = self.tail_group(group, Tick::ZERO);
+                        regrouped.push((group, made));
+                        made
+                    }
+                };
+                copy.group = Some(made);
+            }
             copy.start =
                 super::place::gap_from(self.d, item.lane, item.start + item.len, item.len, &[]);
             copies.push(self.insert_item(copy)?);
@@ -740,8 +778,25 @@ impl Ed<'_> {
                     .push((item.start, item.len.dur()));
             }
         }
+        let groups: BTreeSet<u32> = gone
+            .iter()
+            .filter_map(|id| self.d.items.get(*id).and_then(|item| item.group))
+            .collect();
         for id in &gone {
             self.take_out(*id)?;
+        }
+        // A group left with one clip is no group: the link icon goes.
+        for group in groups {
+            let left: Vec<ItemId> = self
+                .d
+                .items
+                .iter()
+                .filter(|(_, item)| item.group == Some(group))
+                .map(|(id, _)| id)
+                .collect();
+            if let [only] = left.as_slice() {
+                self.update(*only, |item| item.group = None)?;
+            }
         }
         if ripple {
             for (lane, spans) in spans {

@@ -164,24 +164,60 @@ export global Theme {
     out property <length> pad: 14px;      // panel horizontal padding
     out property <length> label-w: 62px;
 
+    // ── the ground ───────────────────────────────────────────────────────
+    //
+    // Settings > Appearance > Background: a tint over every surface and a
+    // lift or a drop of the whole ladder, so the steps between a page, a
+    // panel and a field stay what they were and the room changes colour. All
+    // three at rest is the palette as designed. Set from Rust.
+    /// The hue of the tint, as a fraction of the circle.
+    in-out property <float> ground-hue: 0;
+    /// How much of the tint, 0 to 1.
+    in-out property <float> ground-tint: 0;
+    /// 0.5 is as designed; towards 0 the dark palette lifts, towards 1 it
+    /// sinks.
+    in-out property <float> ground-depth: 0.5;
+    /// The tint itself, made from `ground-hue` in OKLCH by Rust.
+    in property <color> ground-colour: #808080;
+    /// A surface colour with the ground applied.
+    pure function ground(c: color) -> color {
+        let tinted = ground-tint > 0 ? c.mix(ground-colour, ground-tint * 0.3) : c;
+        let d = (ground-depth - 0.5) * 2;
+        if (dark && d > 0.01) {
+            return tinted.mix(#000000, d * 0.7);
+        } else if (dark && d < -0.01) {
+            return tinted.mix(#ffffff, -d * 0.3);
+        }
+        return tinted;
+    }
+
+    // ── the accent in OKLCH ──────────────────────────────────────────────
+    /// The accent that is on, as three slider positions from 0 to 1:
+    /// lightness, chroma and hue. Set from Rust.
+    in-out property <float> ok-l: 0.5;
+    in-out property <float> ok-c: 0.5;
+    in-out property <float> ok-h: 0.5;
+    /// The same in words: "L 0.72  C 0.15  H 250".
+    in property <string> ok-text;
+
     // ── surfaces ─────────────────────────────────────────────────────────
-    out property <color> panel: dark ? Dark.panel : Light.panel;
-    out property <color> raised: dark ? Dark.raised : Light.raised;
-    out property <color> well: dark ? Dark.well : Light.well;
-    out property <color> field: dark ? Dark.field : Light.field;
-    out property <color> field-hover: dark ? Dark.field-hover : Light.field-hover;
-    out property <color> field-active: dark ? Dark.field-active : Light.field-active;
+    out property <color> panel: ground(dark ? Dark.panel : Light.panel);
+    out property <color> raised: ground(dark ? Dark.raised : Light.raised);
+    out property <color> well: ground(dark ? Dark.well : Light.well);
+    out property <color> field: ground(dark ? Dark.field : Light.field);
+    out property <color> field-hover: ground(dark ? Dark.field-hover : Light.field-hover);
+    out property <color> field-active: ground(dark ? Dark.field-active : Light.field-active);
 
     // the launch screen's ladder: the same five steps, cut deeper. Read by
     // start.slint and by the title strip while it is up, and by nothing
     // else — the editor keeps the ladder above.
-    out property <color> launch-page: dark ? Dark.launch-page : Light.launch-page;
-    out property <color> launch-panel: dark ? Dark.launch-panel : Light.launch-panel;
-    out property <color> launch-well: dark ? Dark.launch-well : Light.launch-well;
-    out property <color> launch-raised: dark ? Dark.launch-raised : Light.launch-raised;
-    out property <color> launch-field: dark ? Dark.launch-field : Light.launch-field;
+    out property <color> launch-page: ground(dark ? Dark.launch-page : Light.launch-page);
+    out property <color> launch-panel: ground(dark ? Dark.launch-panel : Light.launch-panel);
+    out property <color> launch-well: ground(dark ? Dark.launch-well : Light.launch-well);
+    out property <color> launch-raised: ground(dark ? Dark.launch-raised : Light.launch-raised);
+    out property <color> launch-field: ground(dark ? Dark.launch-field : Light.launch-field);
     out property <color> launch-field-active:
-        dark ? Dark.launch-field-active : Light.launch-field-active;
+        ground(dark ? Dark.launch-field-active : Light.launch-field-active);
 
     // hairlines
     out property <color> line: dark ? Dark.line : Light.line;
@@ -262,8 +298,8 @@ export global Theme {
     out property <color> kind-sound-layer-well: dark ? Dark.kind-sound-layer-well : Light.kind-sound-layer-well;
 
     // timeline
-    out property <color> lane: dark ? Dark.lane : Light.lane;
-    out property <color> lane-alt: dark ? Dark.lane-alt : Light.lane-alt;
+    out property <color> lane: ground(dark ? Dark.lane : Light.lane);
+    out property <color> lane-alt: ground(dark ? Dark.lane-alt : Light.lane-alt);
     out property <color> ruler: dark ? Dark.ruler : Light.ruler;
     out property <color> grid: dark ? Dark.grid : Light.grid;
     /// The palette's own playhead, for the dot in Settings that offers it
@@ -321,7 +357,7 @@ export global Theme {
     out property <color> danger-edge: dark ? Dark.danger-edge : Light.danger-edge;
 
     // the window ground the panes float on
-    out property <color> page: dark ? Dark.page : Light.page;
+    out property <color> page: ground(dark ? Dark.page : Light.page);
     out property <color> page-fg-muted: dark ? Dark.page-fg-muted : Light.page-fg-muted;
 
     // ── content ──────────────────────────────────────────────────────────

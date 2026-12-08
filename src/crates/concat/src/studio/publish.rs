@@ -510,14 +510,17 @@ impl Studio {
                 Some(true) => 2,
             });
             marks.set_mark_out(self.mark_out.unwrap_or(-1.0));
-            let flags = self.marker_texts();
+            let flags = self.markers();
             marks.set_flags(slint::ModelRc::new(slint::VecModel::from(
-                flags.iter().map(|(at, _)| *at as f32).collect::<Vec<f32>>(),
+                flags
+                    .iter()
+                    .map(|(_, at, _)| *at as f32)
+                    .collect::<Vec<f32>>(),
             )));
             marks.set_flag_names(slint::ModelRc::new(slint::VecModel::from(
                 flags
                     .iter()
-                    .map(|(_, name)| slint::SharedString::from(name.as_str()))
+                    .map(|(_, _, name)| slint::SharedString::from(name.as_str()))
                     .collect::<Vec<_>>(),
             )));
             marks.set_export_range(self.export_marks);

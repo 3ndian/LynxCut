@@ -95,6 +95,34 @@ impl Studio {
             .then(|| (id, doc_view::start_s(clip), doc_view::len_s(clip)))
     }
 
+    /// A separate sound to scratch with, when the selected picture has none
+    /// of its own: the audio clip that lies over most of it. The second of
+    /// that file which sounds where the picture's clip starts goes with it.
+    /// `None` when the picture has sound of its own, or nothing lies under it.
+    fn scratch_sound_source(
+        &self,
+        picture: &concat_export::ExportClip,
+    ) -> Option<(concat_export::ExportClip, f64)> {
+        if picture.has_audio != Some(false) {
+            return None;
+        }
+        let end = picture.start + picture.duration;
+        let session = self.session.as_ref()?;
+        let best = session
+            .flattened_clips()
+            .into_iter()
+            .filter(|clip| clip.kind == concat_export::ClipKind::Audio && !clip.muted)
+            .map(|clip| {
+                let over = end.min(clip.start + clip.duration) - picture.start.max(clip.start);
+                (over, clip)
+            })
+            .filter(|(over, _)| *over > 0.05)
+            .max_by(|a, b| a.0.total_cmp(&b.0))?
+            .1;
+        let source_start = best.source_start + (picture.start - best.start) * best.speed;
+        Some((best, source_start))
+    }
+
     /// Whether the take on show is the selected clip's own: a take belongs
     /// to the clip it was made on, and another clip chosen shows none.
     fn scratch_mine(&self) -> bool {
@@ -145,10 +173,27 @@ impl Studio {
         let Some(session) = self.session.as_ref() else {
             return;
         };
-        let clips: Vec<_> = session
-            .flattened_clips()
+        let all = session.flattened_clips();
+        let picture = all
+            .iter()
+            .find(|clip| {
+                clip.kind == concat_export::ClipKind::Video
+                    && (clip.start - start).abs() < 1e-3
+                    && (clip.duration - len).abs() < 1e-3
+            })
+            .cloned();
+        let separate = picture
+            .as_ref()
+            .and_then(|picture| self.scratch_sound_source(picture))
+            .map(|(clip, _)| clip);
+        let clips: Vec<_> = all
             .into_iter()
-            .filter(|clip| (clip.start - start).abs() < 1e-3 && (clip.duration - len).abs() < 1e-3)
+            .filter(|clip| {
+                ((clip.start - start).abs() < 1e-3 && (clip.duration - len).abs() < 1e-3)
+                    || separate
+                        .as_ref()
+                        .is_some_and(|s| s.path == clip.path && (s.start - clip.start).abs() < 1e-3)
+            })
             .collect();
         self.host.playback.set_clips(
             std::path::PathBuf::from(session.path()),
@@ -441,7 +486,16 @@ impl Studio {
                 down: sample.down,
             })
             .collect();
+        let sound = self
+            .scratch_sound_source(&clip)
+            .map(
+                |(audio, source_start)| concat_host::scratch_recipe::SoundSource {
+                    media: audio.path.clone(),
+                    source_start,
+                },
+            );
         let recipe = concat_host::scratch_recipe::Recipe {
+            sound,
             media: clip.path.clone(),
             source_start: clip.source_start,
             reach: self.scratch.reach,

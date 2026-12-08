@@ -434,6 +434,26 @@ impl Studio {
             .scrub(f64::from(self.playhead), rate, false);
     }
 
+    /// The sound of the frame the playhead has just stepped to, as Resolve
+    /// and Premiere give it: a short grain, forward or backward by the way
+    /// the step went. A held arrow key repeats, so the sound runs on frame
+    /// by frame. Not tied to the drag-scrub setting.
+    pub fn step_sound(&mut self, forward: bool) {
+        if self.playing {
+            return;
+        }
+        // One frame's worth of sound, as Resolve and Premiere play it, but
+        // never less than 40 ms: a frame of a fast project is too short to
+        // be heard. The drag's own grain comes back with its next move.
+        let frame_ms = (1000.0 / f64::from(self.frame_rate().max(1.0))).round() as u32;
+        self.host.playback.set_scrub_grain(frame_ms.max(40));
+        self.host.playback.scrub(
+            f64::from(self.playhead),
+            if forward { 1.0 } else { -1.0 },
+            false,
+        );
+    }
+
     // ── the phone's throw ──
 
     /// A finger landed on the phone's lanes, or two began a pinch: a glide

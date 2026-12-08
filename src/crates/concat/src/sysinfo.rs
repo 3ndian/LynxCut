@@ -130,7 +130,7 @@ pub fn system_facts() -> Vec<(String, String)> {
     let mut facts = vec![
         (
             t("sysinfo.application"),
-            format!("LynxCut {VERSION}"),
+            format!("{} {VERSION}", crate::brand::name()),
         ),
         (
             t("sysinfo.build"),

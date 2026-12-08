@@ -11,6 +11,7 @@ import { SegmentedControl } from "../primitives/segmented-control.slint";
 import { ColorPicker } from "../primitives/color-picker.slint";
 import { Fmt, Focus } from "../util.slint";
 import { Select } from "../primitives/select.slint";
+import { SliderBar } from "../primitives/slider-bar.slint";
 import { PaneScroll } from "../workspace/pane.slint";
 import { HairlineSplitter } from "../workspace/splitter.slint";
 import { Editor } from "../editor.slint";
@@ -693,6 +694,13 @@ export component SettingsDialog inherits Sheet {
     callback accent-changed(index: int);
     /// A colour picked by hand in place of any on the list.
     callback accent-custom-changed(colour: color);
+    /// The accent made in OKLCH: lightness, chroma and hue, each as a
+    /// slider position from 0 to 1.
+    callback accent-oklch-changed(lightness: float, chroma: float, hue: float);
+    /// The background's tint hue, tint strength and depth, each 0 to 1.
+    callback ground-changed(hue: float, tint: float, depth: float);
+    /// One of the background looks the row offers, by index.
+    callback ground-chosen(index: int);
     /// The playhead's colour, picked by hand in place of the palette's own.
     callback playhead-changed(colour: color);
     /// One of the accents for the playhead, as an index into
@@ -1269,6 +1277,111 @@ export component SettingsDialog inherits Sheet {
                             font-family: Theme.font-technical;
                             font-size: Theme.fs-sm;
                             vertical-alignment: center;
+                        }
+                    }
+                }
+
+                // The accent, fine-tuned: three sliders in OKLCH, where a step
+                // of lightness looks like a step and a hue keeps its look as
+                // it gets stronger. They show the accent that is on and move
+                // it; the dots above and these are one setting.
+                DialogSection {
+                    ruled: false;
+                    title: I18n.t("settings.accentFine");
+
+                    VerticalLayout {
+                        spacing: 4px;
+
+                        for row[i] in [
+                            { label: I18n.t("settings.lightness"), value: Theme.ok-l },
+                            { label: I18n.t("settings.chroma"), value: Theme.ok-c },
+                            { label: I18n.t("settings.hue"), value: Theme.ok-h },
+                        ]: HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                width: 84px;
+                                text: row.label;
+                                color: Theme.fg-muted;
+                                font-size: Theme.fs;
+                                vertical-alignment: center;
+                            }
+                            SliderBar {
+                                value: row.value;
+                                track: i == 0 ? @linear-gradient(90deg, #202020 0%, Theme.accent 50%, #f4f4f4 100%)
+                                    : i == 1 ? @linear-gradient(90deg, #808080 0%, Theme.accent 100%)
+                                    : @linear-gradient(90deg, #ff4d6d 0%, #ffb02e 17%, #c6e03a 33%,
+                                        #2fd18a 50%, #2fb6e8 67%, #7a6cf0 83%, #ff4d6d 100%);
+                                changed(next) => {
+                                    root.accent-oklch-changed(
+                                        i == 0 ? next : Theme.ok-l,
+                                        i == 1 ? next : Theme.ok-c,
+                                        i == 2 ? next : Theme.ok-h);
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: Theme.ok-text;
+                            color: Theme.fg-dim;
+                            font-family: Theme.font-technical;
+                            font-size: Theme.fs-sm;
+                        }
+                    }
+                }
+
+                // The background: a look from a short list, then a tint (its
+                // hue and how much of it) and a depth that lifts or sinks the
+                // whole ladder of surfaces together, so the steps between a
+                // page, a panel and a field stay where they were.
+                DialogSection {
+                    ruled: false;
+                    title: I18n.t("settings.background");
+
+                    VerticalLayout {
+                        spacing: 6px;
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: start;
+                            for name[index] in [
+                                I18n.t("settings.groundGraphite"),
+                                I18n.t("settings.groundBlack"),
+                                I18n.t("settings.groundSlate"),
+                                I18n.t("settings.groundWarm"),
+                                I18n.t("settings.groundForest"),
+                                I18n.t("settings.groundPlum"),
+                            ]: Button {
+                                label: name;
+                                clicked => { root.ground-chosen(index); }
+                            }
+                        }
+
+                        for row[i] in [
+                            { label: I18n.t("settings.hue"), value: Theme.ground-hue },
+                            { label: I18n.t("settings.tint"), value: Theme.ground-tint },
+                            { label: I18n.t("settings.depth"), value: Theme.ground-depth },
+                        ]: HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                width: 84px;
+                                text: row.label;
+                                color: Theme.fg-muted;
+                                font-size: Theme.fs;
+                                vertical-alignment: center;
+                            }
+                            SliderBar {
+                                value: row.value;
+                                track: i == 0 ? @linear-gradient(90deg, #ff4d6d 0%, #ffb02e 17%, #c6e03a 33%,
+                                        #2fd18a 50%, #2fb6e8 67%, #7a6cf0 83%, #ff4d6d 100%)
+                                    : i == 1 ? @linear-gradient(90deg, #808080 0%, Theme.ground-colour 100%)
+                                    : @linear-gradient(90deg, #5a5a5a 0%, #000000 100%);
+                                changed(next) => {
+                                    root.ground-changed(
+                                        i == 0 ? next : Theme.ground-hue,
+                                        i == 1 ? next : Theme.ground-tint,
+                                        i == 2 ? next : Theme.ground-depth);
+                                }
+                            }
                         }
                     }
                 }

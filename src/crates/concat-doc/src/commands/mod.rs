@@ -1275,6 +1275,7 @@ pub fn apply(draft: &mut Draft<Model>, command: &Command) -> Result<Applied, Com
     let mut ed = Ed {
         d: draft,
         out: Applied::default(),
+        tail_groups: Vec::new(),
     };
     ed.apply(command)?;
     Ok(ed.out)
@@ -1284,6 +1285,10 @@ pub fn apply(draft: &mut Draft<Model>, command: &Command) -> Result<Applied, Com
 pub(crate) struct Ed<'a> {
     pub(crate) d: &'a mut Draft<Model>,
     pub(crate) out: Applied,
+    /// The groups the tails of cut linked clips were given, by the group
+    /// they were cut from and the instant: every linked clip cut at one
+    /// instant has its tail in the same new group.
+    pub(crate) tail_groups: Vec<(u32, Tick, u32)>,
 }
 
 impl Ed<'_> {

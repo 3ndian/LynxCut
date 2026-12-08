@@ -45,6 +45,7 @@ impl Studio {
             "slide-forward" => self.trim_tool("slide", 1.0),
             "roll-back" => self.trim_tool("roll", -1.0),
             "roll-forward" => self.trim_tool("roll", 1.0),
+            "toggle-linked-selection" => self.toggle_linked_selection(),
             "link-clips" => self.link_selected(true),
             "unlink-clips" => self.link_selected(false),
             "bypass-effects" => self.toggle_effects_bypass(),

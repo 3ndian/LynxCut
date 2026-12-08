@@ -123,6 +123,10 @@ pub const ACTIONS: &[Action] = &[
     // Link the selected clips so they move, trim and delete as one; and
     // let them go again. Resolve's own chord is Cmd+Alt+L.
     Action {
+        id: "toggle-linked-selection",
+        defaults: &["ctrl+shift+l"],
+    },
+    Action {
         id: "link-clips",
         defaults: &["ctrl+alt+l"],
     },
@@ -347,6 +351,7 @@ pub fn name(id: &str) -> String {
         "mute" => i18n::t("studio.mute"),
         "reveal-in-bin" => i18n::t("studio.revealInBin"),
         "paste-attributes" => i18n::t("studio.pasteAttributes"),
+        "toggle-linked-selection" => i18n::t("shortcuts.toggleLinkedSelection"),
         "link-clips" => i18n::t("studio.linkClips"),
         "unlink-clips" => i18n::t("studio.unlinkClips"),
         "pan" => i18n::t("shortcuts.pan"),

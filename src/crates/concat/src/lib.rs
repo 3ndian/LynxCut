@@ -31,7 +31,9 @@ mod ui {
     slint::include_modules!();
 }
 
+mod appearance;
 mod batch_volume;
+mod brand;
 mod chips;
 mod doc_view;
 mod dock;
@@ -44,6 +46,7 @@ mod i18n;
 mod keymap;
 mod meters;
 mod motion_tiles;
+mod oklch;
 mod platform;
 /// What a backend's hooks say of the window, for safe start: it drew a
 /// frame, or the person used it. On a desktop `DropHandler` says it. See
@@ -482,6 +485,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     // The base fonts, so the preset cards can be drawn in them.
     fonts::register();
     let app = App::new()?;
+    app.global::<Brand>().set_name(brand::name().into());
     app.set_macos(platform::MACOS);
     // The phone shell - see ui/phone/ and `platform::phone` - keeps the
     // playhead at the middle of its lanes; the strip and the dock are the
@@ -533,6 +537,15 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                 theme.set_accent_choice(index as i32);
             }
         }
+    }
+    // The background's tint and depth, and the accent's sliders pointed at
+    // the accent that is on.
+    {
+        let theme = app.global::<Theme>();
+        if let Some((hue, tint, depth)) = studio.prefs.ground {
+            appearance::set_ground(&theme, hue, tint, depth);
+        }
+        appearance::sync_accent(&theme);
     }
     // The playhead is remembered the accent's way: an accent's name, worn
     // as each palette has it, or a picked colour's hex. None remembered,
@@ -1546,6 +1559,8 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                 state.selection = caught;
                 state.transition_selected = None;
             }
+            // A linked clip the box touches comes with its mates.
+            state.selection = state.with_mates(std::mem::take(&mut state.selection));
         }
     ));
 
@@ -2328,6 +2343,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                         let fps = state.frame_rate().round().max(1.0);
                         let at = (state.playhead * fps).round() + frames;
                         state.seek(at / fps);
+                        state.step_sound(frames > 0.0);
                     }
                     shell.studio.borrow_mut().refresh_art();
                     shell.studio.borrow().publish_lanes(&app, &shell.models);
@@ -2453,6 +2469,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                 };
                 log::info!("settings: Accent {name}");
                 theme.set_accent_choice(index);
+                appearance::sync_accent(&theme);
                 let mut studio = shell.studio.borrow_mut();
                 studio.prefs.accent = Some(prefs::Preferences::accent_id(&name));
                 studio.prefs.save(&studio.host.dirs);
@@ -2471,8 +2488,57 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                 log::debug!("settings: Accent {}", format::hex_of(colour));
                 theme.set_accent_custom(colour);
                 theme.set_accent_choice(count as i32);
+                appearance::sync_accent(&theme);
                 let mut studio = shell.studio.borrow_mut();
                 studio.prefs.accent = Some(format::hex_of(colour));
+                studio.prefs.save(&studio.host.dirs);
+            });
+        }
+    });
+    // The accent's OKLCH sliders: the colour they make is a picked colour,
+    // remembered as its hex like any other. The sliders stay where the hand
+    // put them; only the words are redrawn.
+    app.on_settings_accent_oklch_changed({
+        move |lightness, chroma, hue| {
+            Shell::with(|shell, app| {
+                let theme = app.global::<Theme>();
+                let count = slint::Model::row_count(&theme.get_accent_names());
+                let colour = appearance::accent_of(lightness, chroma, hue);
+                theme.set_accent_custom(colour);
+                theme.set_accent_choice(count as i32);
+                theme.set_ok_l(lightness);
+                theme.set_ok_c(chroma);
+                theme.set_ok_h(hue);
+                theme.set_ok_text(appearance::sliders_of(colour).3.into());
+                let mut studio = shell.studio.borrow_mut();
+                studio.prefs.accent = Some(format::hex_of(colour));
+                studio.prefs.save(&studio.host.dirs);
+            });
+        }
+    });
+    // The background: a look from the list, or the three sliders.
+    app.on_settings_ground_chosen({
+        move |index| {
+            Shell::with(|shell, app| {
+                let Some(&(hue, tint, depth)) = usize::try_from(index)
+                    .ok()
+                    .and_then(|row| appearance::GROUNDS.get(row))
+                else {
+                    return;
+                };
+                appearance::set_ground(&app.global::<Theme>(), hue, tint, depth);
+                let mut studio = shell.studio.borrow_mut();
+                studio.prefs.ground = (index > 0).then_some((hue, tint, depth));
+                studio.prefs.save(&studio.host.dirs);
+            });
+        }
+    });
+    app.on_settings_ground_changed({
+        move |hue, tint, depth| {
+            Shell::with(|shell, app| {
+                appearance::set_ground(&app.global::<Theme>(), hue, tint, depth);
+                let mut studio = shell.studio.borrow_mut();
+                studio.prefs.ground = Some((hue, tint, depth));
                 studio.prefs.save(&studio.host.dirs);
             });
         }

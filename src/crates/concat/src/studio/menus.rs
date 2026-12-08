@@ -394,9 +394,35 @@ impl Studio {
             })
             .map(|(id, _)| id)
             .collect();
+        let victims = self.with_linked_under(victims, at);
         if !victims.is_empty() {
             self.apply(Command::SplitClips { items: victims, at });
         }
+    }
+
+    /// The clips with the ones linked to them that the instant also runs
+    /// through, so a linked group is cut as one.
+    fn with_linked_under(&self, mut victims: Vec<ItemId>, at: Tick) -> Vec<ItemId> {
+        if !self.linked_selection {
+            return victims;
+        }
+        let groups: Vec<u32> = victims
+            .iter()
+            .filter_map(|id| doc_view::item(self.doc(), *id).and_then(|c| c.group))
+            .collect();
+        if groups.is_empty() {
+            return victims;
+        }
+        for (id, item) in doc_view::items(self.doc()) {
+            if item.group.is_some_and(|g| groups.contains(&g))
+                && cuts(item, at)
+                && !self.lane_locked(item.lane)
+                && !victims.contains(&id)
+            {
+                victims.push(id);
+            }
+        }
+        victims
     }
 
     /// Split at `at`: every selected clip the instant runs through; with
@@ -423,6 +449,7 @@ impl Studio {
         } else {
             under
         };
+        let victims = self.with_linked_under(victims, at);
         if !victims.is_empty() {
             self.apply(Command::SplitClips { items: victims, at });
         }
@@ -874,6 +901,9 @@ impl Studio {
 
     /// The other clips linked with this one, by id.
     pub(super) fn linked_with(&self, id: &str) -> Vec<String> {
+        if !self.linked_selection {
+            return Vec::new();
+        }
         let Some(group) = self.clip(id).and_then(|clip| clip.group) else {
             return Vec::new();
         };
@@ -882,6 +912,31 @@ impl Studio {
             .filter(|(other, clip)| clip.group == Some(group) && other.to_string() != id)
             .map(|(other, _)| other.to_string())
             .collect()
+    }
+
+    /// Linked selection on or off: off, a click picks the one clip and the
+    /// links wait, as in Resolve's switch of the same name.
+    pub fn toggle_linked_selection(&mut self) {
+        self.linked_selection = !self.linked_selection;
+        let words = if self.linked_selection {
+            t("studio.linkedSelectionOn")
+        } else {
+            t("studio.linkedSelectionOff")
+        };
+        self.notify(&words, false);
+    }
+
+    /// `ids` and the clips linked to any of them, the ones asked for first.
+    pub fn with_mates(&self, ids: Vec<String>) -> Vec<String> {
+        let mut all = ids.clone();
+        for id in &ids {
+            for mate in self.linked_with(id) {
+                if !all.contains(&mate) {
+                    all.push(mate);
+                }
+            }
+        }
+        all
     }
 
     /// Links the selected clips into one group - they then move, trim and
@@ -967,6 +1022,7 @@ impl Studio {
             let all_in = !picked.is_empty() && picked.iter().all(|id| self.selection.contains(id));
             if all_in {
                 self.selection.retain(|held| !picked.contains(held));
+                return;
             } else {
                 for id in picked {
                     if !self.selection.contains(&id) {
@@ -986,6 +1042,8 @@ impl Studio {
         if !range {
             self.track_anchor = Some(row);
         }
+        // A linked clip picked is picked with its mates, on any track.
+        self.selection = self.with_mates(std::mem::take(&mut self.selection));
     }
 
     /// Auto-ducking: the selected sound dips wherever any other clip with
@@ -1091,35 +1149,26 @@ impl Studio {
         self.notify(&t("studio.ducked"), false);
     }
 
-    /// The sequence's markers as (id, seconds), in time order.
-    pub fn marker_list(&self) -> Vec<(concat_doc::model::MarkerId, f64)> {
-        let mut found: Vec<(concat_doc::model::MarkerId, f64)> = doc_view::sequence(self.doc())
-            .map(|sequence| {
-                concat_doc::model::ids::known(&sequence.markers)
-                    .map(|m| (m.id, doc_view::secs(m.at)))
-                    .collect()
-            })
-            .unwrap_or_default();
+    /// The sequence's markers as (id, seconds, words), in time order: the
+    /// one list the keys, the jumps and the ruler all read.
+    pub fn markers(&self) -> Vec<(concat_doc::model::MarkerId, f64, String)> {
+        let mut found: Vec<(concat_doc::model::MarkerId, f64, String)> =
+            doc_view::sequence(self.doc())
+                .map(|sequence| {
+                    concat_doc::model::ids::known(&sequence.markers)
+                        .map(|m| (m.id, doc_view::secs(m.at), m.name.clone()))
+                        .collect()
+                })
+                .unwrap_or_default();
         found.sort_by(|a, b| a.1.total_cmp(&b.1));
         found
-    }
-
-    /// Each marker's place and words, for the ruler.
-    pub fn marker_texts(&self) -> Vec<(f64, String)> {
-        doc_view::sequence(self.doc())
-            .map(|sequence| {
-                concat_doc::model::ids::known(&sequence.markers)
-                    .map(|m| (doc_view::secs(m.at), m.name.clone()))
-                    .collect()
-            })
-            .unwrap_or_default()
     }
 
     /// M: a marker at the playhead.
     pub fn add_marker_here(&mut self) {
         self.flush_commit();
         let at = doc_view::tick(f64::from(self.playhead));
-        let name = format!("Marker {}", self.marker_list().len() + 1);
+        let name = format!("Marker {}", self.markers().len() + 1);
         self.apply(Command::AddMarker { at, name });
         self.notify(&t("studio.markerAdded"), false);
     }
@@ -1129,11 +1178,11 @@ impl Studio {
         self.flush_commit();
         let here = f64::from(self.playhead);
         let nearest = self
-            .marker_list()
+            .markers()
             .into_iter()
             .min_by(|a, b| (a.1 - here).abs().total_cmp(&(b.1 - here).abs()));
         match nearest {
-            Some((marker, _)) => {
+            Some((marker, ..)) => {
                 self.apply(Command::RemoveMarker { marker });
             }
             None => self.notify(&t("studio.noMarkers"), true),
@@ -1145,9 +1194,9 @@ impl Studio {
         let here = f64::from(self.playhead);
         let slack = 0.5 / f64::from(self.frame_rate().max(1.0));
         let target = self
-            .marker_list()
+            .markers()
             .into_iter()
-            .map(|(_, at)| at)
+            .map(|(_, at, _)| at)
             .filter(|at| {
                 if forward {
                     *at > here + slack
@@ -1436,6 +1485,7 @@ impl Studio {
         });
         self.flush_commit();
         let mut created = Vec::new();
+        let mut linked: Vec<(u32, ItemId)> = Vec::new();
         for (held, place) in held.iter().zip(plan) {
             let Some((row, start)) = place else {
                 continue;
@@ -1444,15 +1494,56 @@ impl Studio {
                 continue;
             };
             if let Some(id) = self.place_copy(&source, lanes[row], start, Some("paste")) {
+                let item = doc_view::parse::<ItemId>(&id);
+                if let (Some(group), Some(item)) = (held.clip.group, item) {
+                    linked.push((group, item));
+                }
                 created.push(id);
             }
         }
+        self.link_pasted(&linked);
         // One step for the lot, and the next paste a step of its own.
         if let Some(session) = self.session.as_mut() {
             session.end_gesture();
         }
         if !created.is_empty() {
             self.selection = created;
+        }
+    }
+
+    /// Pasted clips that were linked when copied are linked again, as a set
+    /// of their own: each old group among them becomes a new group.
+    fn link_pasted(&mut self, pasted: &[(u32, ItemId)]) {
+        let mut next = doc_view::items(self.doc())
+            .into_iter()
+            .filter_map(|(_, clip)| clip.group)
+            .max()
+            .unwrap_or(0);
+        let mut old: Vec<u32> = pasted.iter().map(|(group, _)| *group).collect();
+        old.sort_unstable();
+        old.dedup();
+        for group in old {
+            let items: Vec<ItemId> = pasted
+                .iter()
+                .filter(|(from, _)| *from == group)
+                .map(|(_, item)| *item)
+                .collect();
+            if items.len() < 2 {
+                continue;
+            }
+            next += 1;
+            for item in items {
+                self.apply_in(
+                    Some("paste"),
+                    Command::UpdateClip {
+                        item,
+                        patch: ItemPatch {
+                            group: Some(Some(next)),
+                            ..ItemPatch::default()
+                        },
+                    },
+                );
+            }
         }
     }
 
