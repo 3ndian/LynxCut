@@ -301,6 +301,8 @@ pub struct PlannedLayer {
     /// frame would fit it, which for such a title is one of its pixels to
     /// one of the frame's. See [`Geometry::of`].
     pub overscan: f32,
+    /// The lean along the width and the height, in degrees.
+    pub skew: (f32, f32),
 }
 
 impl PlannedLayer {
@@ -329,6 +331,7 @@ impl PlannedLayer {
             blend: Blend::Normal,
             opacity: 1.0,
             overscan: 1.0,
+            skew: (0.0, 0.0),
         }
     }
 
@@ -438,7 +441,7 @@ impl PlannedLayer {
             return false;
         }
         let geometry = self.geometry(source, width, height);
-        if geometry.rotation != 0.0 {
+        if geometry.rotation != 0.0 || geometry.skew != (0.0, 0.0) {
             return false;
         }
         let half = (
@@ -476,6 +479,7 @@ impl PlannedLayer {
     ) -> Option<PlannedLayer> {
         let mut layer = PlannedLayer {
             transform: Transform::default(),
+            skew: (0.0, 0.0),
             mask: None,
             // The picture's shape mask is the picture's: the background
             // fills the frame behind it, and shows where the mask cuts.
@@ -624,6 +628,10 @@ pub struct Geometry {
     pub scale: (f32, f32),
     /// Clockwise rotation about the centre, radians.
     pub rotation: f32,
+    /// The lean along the width and the height, as tangents: how far a
+    /// point moves along an axis per unit of its distance along the other.
+    /// Applied to the scaled picture before it is turned.
+    pub skew: (f32, f32),
 }
 
 impl Geometry {
@@ -673,6 +681,10 @@ impl Geometry {
             centre,
             scale,
             rotation: transform.rotation.to_radians() as f32,
+            skew: (
+                layer.skew.0.to_radians().tan(),
+                layer.skew.1.to_radians().tan(),
+            ),
         }
     }
 
@@ -704,6 +716,7 @@ impl Geometry {
     pub fn is_aligned(&self) -> bool {
         self.scale == (1.0, 1.0)
             && self.rotation == 0.0
+            && self.skew == (0.0, 0.0)
             && (self.centre.0 - self.fitted.0 as f32 / 2.0).fract() == 0.0
             && (self.centre.1 - self.fitted.1 as f32 / 2.0).fract() == 0.0
     }
@@ -946,6 +959,7 @@ pub fn plan_frame(timeline: &Timeline, time: Rational) -> FramePlan {
             // sees a per-frame opacity - it has no idea fades exist.
             opacity: (clip.opacity_at(time) * clip.video_fade_factor(time)).clamp(0.0, 1.0),
             overscan: clip.overscan as f32,
+            skew: (clip.skew.0 as f32, clip.skew.1 as f32),
         });
     }
 

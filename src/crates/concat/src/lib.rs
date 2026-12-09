@@ -651,6 +651,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         let editor = app.global::<Editor>();
         let models = &shell.models;
         editor.set_timeline_tabs(ModelRc::from(models.tabs.clone()));
+        editor.set_timeline_crumbs(ModelRc::from(models.crumbs.clone()));
+        editor.set_compounds(ModelRc::from(models.compounds.clone()));
+        editor.set_compound_uses(ModelRc::from(models.compound_uses.clone()));
         editor.set_tracks(ModelRc::from(models.tracks.clone()));
         editor.set_clips(ModelRc::from(models.clips.clone()));
         editor.set_stage_items(ModelRc::from(models.stage.clone()));
@@ -1305,6 +1308,21 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         state.selection.clear();
         state.apply(Command::SelectTimeline { sequence });
     }));
+    editor.on_compound_open(on_window!(|state, id: SharedString| {
+        state.compound_open(&id);
+    }));
+    editor.on_compound_place(on_window!(|state, id: SharedString| {
+        state.compound_place(&id);
+    }));
+    editor.on_compound_remove(on_window!(|state, id: SharedString| {
+        state.compound_remove(&id);
+    }));
+    editor.on_compound_renamed(on_window!(|state, id: SharedString, name: SharedString| {
+        state.compound_rename(&id, &name);
+    }));
+    editor.on_crumb_picked(on_window!(|state, index: i32| {
+        state.goto_crumb(index);
+    }));
     editor.on_tab_renamed(on_window!(|state, index: i32, name: SharedString| {
         let trimmed = name.trim().to_string();
         let Some(sequence) = state.doc().view.tabs.get(index.max(0) as usize).copied() else {
@@ -1639,6 +1657,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         }));
         scratch.on_bake(on_window!(|state| {
             state.scratch_bake();
+        }));
+        scratch.on_set_mix_all(on_window!(|state, on: bool| {
+            state.scratch_set_mix_all(on);
         }));
         scratch.on_set_reach(on_window!(|state, seconds: f32| {
             state.scratch_set_reach(seconds);
@@ -2054,7 +2075,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
             state.stage_grip_pressed(id.as_str(), grip, x, y);
         }
     ));
-    editor.on_stage_dragged(on_lanes!(|state, x: f32, y: f32, snap: bool| {
+    editor.on_stage_dragged(on_lanes!(|state, x: f32, y: f32, snap: i32| {
         state.stage_dragged(x, y, snap);
     }));
     editor.on_stage_released(on_window!(|state| {
@@ -3234,6 +3255,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                         theme.get_kind_transition_well(),
                     ),
                     ClipKind::Shape => (theme.get_kind_shape(), theme.get_kind_shape_well()),
+                    ClipKind::Compound => {
+                        (theme.get_kind_compound(), theme.get_kind_compound_well())
+                    }
                     ClipKind::SoundLayer => (
                         theme.get_kind_sound_layer(),
                         theme.get_kind_sound_layer_well(),

@@ -132,6 +132,8 @@ pub struct Clip {
     /// one is drawn at one of its pixels to one of the frame's, centred on
     /// the clip's centre, where any other is fitted inside the frame.
     pub overscan: f64,
+    /// The lean along the width and the height, in degrees.
+    pub skew: (f64, f64),
 }
 
 /// How a layer's colour meets what is beneath it.
@@ -281,6 +283,7 @@ impl Clip {
             loop_length: None,
             masks: Vec::new(),
             overscan: 1.0,
+            skew: (0.0, 0.0),
         }
     }
 

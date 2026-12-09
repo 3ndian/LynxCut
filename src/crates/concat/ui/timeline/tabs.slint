@@ -431,3 +431,239 @@ export component TimelineTabs inherits Rectangle {
         }
     }
 }
+
+/// Where the timeline showing sits when it is a compound clip's: the
+/// timeline it is in, and the one above that, then it, each a step back up
+/// when clicked. Nothing - no height at all - when the timeline showing is
+/// not inside another.
+export component Crumbs inherits Rectangle {
+    in property <[TimelineTabData]> crumbs;
+
+    callback picked(index: int);
+
+    height: root.crumbs.length > 1 ? 24px : 0px;
+    visible: root.crumbs.length > 1;
+    background: Theme.well;
+    clip: true;
+
+    Rectangle {
+        x: 0;
+        y: parent.height - 1px;
+        width: parent.width;
+        height: 1px;
+        background: Theme.line;
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        spacing: 6px;
+        alignment: start;
+
+        for crumb[index] in root.crumbs: HorizontalLayout {
+            spacing: 6px;
+
+            property <bool> last: index == root.crumbs.length - 1;
+
+            if index > 0: Text {
+                text: "›";
+                color: Theme.fg-dim;
+                font-size: Theme.fs;
+                vertical-alignment: center;
+            }
+
+            if !last: Rectangle {
+                width: label.preferred-width + 8px;
+                border-radius: Theme.r-sm;
+                background: touch.has-hover ? Theme.field-hover : transparent;
+
+                label := Text {
+                    x: 4px;
+                    text: crumb.name;
+                    color: Theme.fg-muted;
+                    font-size: Theme.fs;
+                    vertical-alignment: center;
+                }
+
+                touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.picked(index); }
+                }
+            }
+
+            if last: Text {
+                text: crumb.name;
+                color: Theme.kind-compound;
+                font-size: Theme.fs;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+/// One compound clip on the bin's shelf: its name, which a double-click
+/// renames in place, and what can be done with it, shown on hover.
+component CompoundRow inherits Rectangle {
+    in property <string> name;
+    in property <int> uses;
+
+    callback open();
+    callback place();
+    callback remove();
+    callback renamed(name: string);
+
+    property <bool> renaming;
+
+    height: 28px;
+    border-radius: Theme.r-sm;
+    background: touch.has-hover ? Theme.field : Colors.transparent;
+
+    touch := TouchArea {
+        double-clicked => { root.renaming = true; }
+
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 6px;
+            spacing: 8px;
+
+            VerticalLayout {
+                alignment: center;
+                Icon {
+                    glyph: Glyph.merge;
+                    size: 14px;
+                    tint: Theme.kind-compound;
+                }
+            }
+
+            Text {
+                horizontal-stretch: 1;
+                text: root.name;
+                color: Theme.fg;
+                font-size: Theme.fs;
+                vertical-alignment: center;
+                overflow: elide;
+                visible: !root.renaming;
+            }
+
+            Text {
+                text: root.uses > 1 ? "×\{root.uses}" : "";
+                color: Theme.fg-dim;
+                font-size: Theme.fs-sm;
+                vertical-alignment: center;
+                visible: !root.renaming;
+            }
+
+            if touch.has-hover && !root.renaming: HorizontalLayout {
+                spacing: 2px;
+
+                for action[index] in [Glyph.folder, Glyph.plus, Glyph.close]: Rectangle {
+                    width: 22px;
+                    border-radius: Theme.r-xs;
+                    background: hit.has-hover
+                        ? (index == 2 ? Theme.danger-soft : Theme.field-hover)
+                        : Colors.transparent;
+
+                    Icon {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        glyph: action;
+                        size: 12px;
+                        tint: hit.has-hover && index == 2 ? Theme.danger : Theme.fg-muted;
+                    }
+
+                    hit := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            if (index == 0) { root.open(); }
+                            else if (index == 1) { root.place(); }
+                            else { root.remove(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.renaming: Rectangle {
+        x: 4px;
+        y: 3px;
+        width: parent.width - 8px;
+        height: parent.height - 6px;
+        border-radius: Theme.r-xs;
+        background: Theme.well;
+        border-width: 1px;
+        border-color: Theme.accent;
+        clip: true;
+
+        rename := TextInput {
+            x: 5px;
+            y: (parent.height - self.height) / 2;
+            width: parent.width - 10px;
+            height: self.preferred-height;
+            text: root.name;
+            color: Theme.fg;
+            font-size: Theme.fs;
+            single-line: true;
+            selection-background-color: Theme.accent;
+            selection-foreground-color: Theme.on-accent;
+
+            init => {
+                self.focus();
+                self.select-all();
+            }
+
+            changed has-focus => {
+                if (!self.has-focus && root.renaming) {
+                    root.renamed(self.text);
+                    root.renaming = false;
+                }
+            }
+
+            accepted => { Focus.release(); }
+
+            key-pressed(event) => {
+                if (event.text == Key.Escape) {
+                    self.text = root.name;
+                    Focus.release();
+                    return EventResult.accept;
+                }
+                return EventResult.reject;
+            }
+        }
+    }
+}
+
+/// The compound clips of the project, on the bin's page: a header and a row
+/// each. A compound clip is a timeline of its own, and one that is on no
+/// timeline is still here, so what was cut out of a deleted clip can be
+/// found and put back.
+export component CompoundShelf inherits VerticalLayout {
+    in property <[TimelineTabData]> compounds;
+    /// How many clips of the timelines use each, by row.
+    in property <[int]> uses;
+
+    callback open(id: string);
+    callback place(id: string);
+    callback remove(id: string);
+    callback renamed(id: string, name: string);
+
+    spacing: 0px;
+
+    Text {
+        height: 22px;
+        text: "Compound clips";
+        color: Theme.fg-muted;
+        font-size: Theme.fs-sm;
+        vertical-alignment: center;
+    }
+
+    for compound[index] in root.compounds: CompoundRow {
+        name: compound.name;
+        uses: root.uses[index];
+        open => { root.open(compound.id); }
+        place => { root.place(compound.id); }
+        remove => { root.remove(compound.id); }
+        renamed(name) => { root.renamed(compound.id, name); }
+    }
+}
+

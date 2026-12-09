@@ -573,6 +573,35 @@ pub enum Gesture {
         /// an edge's position at any later scale is one multiplication.
         half: (f64, f64),
     },
+    /// A grip on a picture's box, read at every move against the keys held
+    /// then: a plain corner or side scales about the centre, Option on a
+    /// side pulls only that axis, Shift crops the edge — or, on a corner,
+    /// the two edges that meet there. Everything is measured from the press
+    /// so a key can be let go of, or pressed, half way through.
+    StageHandle {
+        clip: String,
+        /// 0..3 the corners from top-left, clockwise; 5 top, 6 right, 7
+        /// bottom, 8 left.
+        grip: i32,
+        centre: (f64, f64),
+        rotation: f64,
+        scale: f64,
+        stretch: (f64, f64),
+        offset: (f64, f64),
+        /// Left, top, right, bottom, as fractions of the source.
+        crop: (f64, f64, f64, f64),
+        /// The source's size in pixels.
+        source: (f64, f64),
+        /// The lean at the press, degrees.
+        skew: (f64, f64),
+        /// The pointer in the box's own frame at the press, and the box's
+        /// half size, frame pixels.
+        press: (f64, f64),
+        half: (f64, f64),
+        /// The pointer's reach at the press: from the centre for a corner,
+        /// along the side's axis for a side; frame pixels.
+        from: f64,
+    },
     /// An edge grip pulls one axis: the picture's stretch across or down,
     /// about its centre, measured along the box's own axis so a turned
     /// picture stretches along itself and not along the frame.
@@ -800,6 +829,9 @@ pub struct DropPlan {
 /// holding the pointer.
 pub struct Models {
     pub tabs: Rc<VecModel<TimelineTabData>>,
+    pub crumbs: Rc<VecModel<TimelineTabData>>,
+    pub compounds: Rc<VecModel<TimelineTabData>>,
+    pub compound_uses: Rc<VecModel<i32>>,
     pub tracks: Rc<VecModel<TrackData>>,
     pub clips: Rc<VecModel<ClipData>>,
     pub stage: Rc<VecModel<StageItemData>>,
@@ -918,6 +950,9 @@ impl Models {
     pub fn new() -> Self {
         Self {
             tabs: Rc::new(VecModel::default()),
+            crumbs: Rc::new(VecModel::default()),
+            compounds: Rc::new(VecModel::default()),
+            compound_uses: Rc::new(VecModel::default()),
             tracks: Rc::new(VecModel::default()),
             clips: Rc::new(VecModel::default()),
             stage: Rc::new(VecModel::default()),
@@ -1587,6 +1622,7 @@ fn kind_of(doc: &Doc, item: &Item) -> ClipKind {
         Kind::Transition => ClipKind::Transition,
         // What the window has no panel for is drawn as footage is: a span
         // with a picture and a sound of its own.
+        Kind::Other if doc_view::is_compound(item) => ClipKind::Compound,
         Kind::Video | Kind::Other => ClipKind::Video,
     }
 }
@@ -2193,6 +2229,9 @@ fn command_kind(command: &Command) -> &'static str {
         Command::FreezeFrame { .. } => "Freeze frame",
         Command::MergeClips { .. } => "Merge",
         Command::ConsolidateClips { .. } => "Merge into one clip",
+        Command::CompoundClips { .. } => "Make compound clip",
+        Command::BreakCompound { .. } => "Break apart compound clip",
+        Command::PlaceCompound { .. } => "Add compound clip",
         Command::RemoveClips { ripple: true, .. } => "Ripple delete",
         Command::RemoveClips { .. } => "Delete",
         Command::UpdateClip { .. } => "Change clip",
@@ -2263,6 +2302,7 @@ fn patch_words(patch: &ItemPatch) -> String {
         (patch.flip_h.is_some() || patch.flip_v.is_some(), "flip"),
         (patch.blend.is_some(), "blend mode"),
         (patch.crop.is_some(), "crop"),
+        (patch.skew.is_some(), "skew"),
         (patch.masks.is_some(), "masks"),
         (patch.motion.is_some(), "animation"),
         (patch.filters.is_some(), "audio effects"),
@@ -2499,6 +2539,9 @@ fn clip_edit_commands(item: ItemId, before: &Item, after: &Item, magnetic: bool)
     }
     if now.crop != was.crop {
         patch.crop = Some(now.crop);
+    }
+    if now.skew_x != was.skew_x || now.skew_y != was.skew_y {
+        patch.skew = Some((now.skew_x, now.skew_y));
     }
     if after.masks != before.masks {
         patch.masks = Some(doc_view::masks_owned(&after.masks));

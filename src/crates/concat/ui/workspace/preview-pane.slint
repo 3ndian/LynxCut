@@ -233,7 +233,7 @@ component Grip inherits Rectangle {
     in property <MouseCursor> cursor;
 
     callback pressed(x: float, y: float);
-    callback dragged(x: float, y: float, snap: bool);
+    callback dragged(x: float, y: float, snap: int);
     callback released();
 
     property <length> size: root.turn ? 13px : 10px;
@@ -259,7 +259,7 @@ component Grip inherits Rectangle {
         mouse-cursor: root.cursor;
 
         property <bool> live;
-        property <bool> snap;
+        property <int> snap;
 
         // The pointer's position in the overlay: the grip's own place plus
         // the offset within it. Absolute, not a delta from the press — the
@@ -273,7 +273,8 @@ component Grip inherits Rectangle {
         }
 
         pointer-event(event) => {
-            self.snap = event.modifiers.shift;
+            // Bit 0 is Shift, bit 1 is Option / Alt.
+            self.snap = (event.modifiers.shift ? 1 : 0) + (event.modifiers.alt ? 2 : 0);
             if (event.kind == PointerEventKind.down
                 && event.button == PointerEventButton.left) {
                 self.live = true;
@@ -299,7 +300,7 @@ component StageItem inherits Rectangle {
     in property <StageItemData> item;
 
     callback grip-pressed(grip: int, x: float, y: float);
-    callback dragged(x: float, y: float, snap: bool);
+    callback dragged(x: float, y: float, snap: int);
     callback released();
 
     // Fractions to pixels, once.
@@ -472,7 +473,7 @@ component MaskItem inherits Rectangle {
     in property <StageItemData> item;
 
     callback grip-pressed(grip: int, x: float, y: float);
-    callback dragged(x: float, y: float, snap: bool);
+    callback dragged(x: float, y: float, snap: int);
     callback released();
 
     background: transparent;
@@ -580,7 +581,7 @@ component FxItem inherits Rectangle {
     in property <StageItemData> item;
 
     callback grip-pressed(grip: int, x: float, y: float);
-    callback dragged(x: float, y: float, snap: bool);
+    callback dragged(x: float, y: float, snap: int);
     callback released();
 
     /// The number of the grip that is down, 0 for none: everything else thins
@@ -824,7 +825,7 @@ component StageOverlay inherits Rectangle {
 
     callback pressed(x: float, y: float, additive: bool);
     callback grip-pressed(id: string, grip: int, x: float, y: float);
-    callback dragged(x: float, y: float, snap: bool);
+    callback dragged(x: float, y: float, snap: int);
     callback released();
     /// A right-click on the picture, at (`x`, `y`) in the overlay.
     callback context-requested(x: length, y: length);
@@ -844,7 +845,7 @@ component StageOverlay inherits Rectangle {
     floor := TouchArea {
         property <bool> live;
         property <bool> panning;
-        property <bool> snap;
+        property <int> snap;
         mouse-cursor: self.panning ? MouseCursor.grabbing
             : root.painting || root.picking ? MouseCursor.crosshair : MouseCursor.default;
 
@@ -857,7 +858,8 @@ component StageOverlay inherits Rectangle {
                 }
                 return;
             }
-            self.snap = event.modifiers.shift;
+            // Bit 0 is Shift, bit 1 is Option / Alt.
+            self.snap = (event.modifiers.shift ? 1 : 0) + (event.modifiers.alt ? 2 : 0);
             if (event.kind == PointerEventKind.down
                 && (event.button == PointerEventButton.middle
                     || (event.button == PointerEventButton.left
@@ -1026,7 +1028,7 @@ export component PreviewPane inherits Rectangle {
     /// Bumped on every right-click on the picture; opens `frame-menu`.
     property <int> frame-token;
     callback stage-grip-pressed(id: string, grip: int, x: float, y: float);
-    callback stage-dragged(x: float, y: float, snap: bool);
+    callback stage-dragged(x: float, y: float, snap: int);
     callback stage-released();
 
     /// The corner button: show something else in this pane's seat.

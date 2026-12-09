@@ -242,6 +242,8 @@ fn set_field(clip: &mut Item, kind: Kind, field: ClipField, value: f64, at: Tick
         ClipField::StretchY => {
             write_keyable(clip, KeyProperty::StretchY, value.clamp(0.1, 10.0), at)
         }
+        ClipField::SkewX => clip.picture.skew_x = value.clamp(-80.0, 80.0),
+        ClipField::SkewY => clip.picture.skew_y = value.clamp(-80.0, 80.0),
         ClipField::OffsetX => write_keyable(clip, KeyProperty::OffsetX, value.clamp(-1.0, 1.0), at),
         ClipField::OffsetY => write_keyable(clip, KeyProperty::OffsetY, value.clamp(-1.0, 1.0), at),
         ClipField::Rotation => {

@@ -12,7 +12,7 @@ import { ThinHScrollbar, ThinScrollbar } from "../primitives/scrollbar.slint";
 import {
     ClipData, DropData, TimelineTabData, TimelineTool, TrackData, TrackSize,
 } from "../timeline/model.slint";
-import { TimelineTabs } from "../timeline/tabs.slint";
+import { Crumbs, TimelineTabs } from "../timeline/tabs.slint";
 import { TimelineTray } from "../timeline/tray.slint";
 import { TrackHeaders } from "../timeline/track-header.slint";
 import { Lanes } from "../timeline/lanes.slint";
@@ -28,6 +28,10 @@ export component TimelinePane inherits Rectangle {
     // ── the tabs ─────────────────────────────────────────────────────────
     in property <[TimelineTabData]> tabs;
     in property <int> current-tab;
+
+    /// The way down to a compound clip's timeline, when that is showing.
+    in property <[TimelineTabData]> crumbs;
+    callback crumb-picked(index: int);
 
     callback tab-selected(index: int);
     callback tab-renamed(index: int, name: string);
@@ -327,6 +331,11 @@ export component TimelinePane inherits Rectangle {
                 picked(kind) => { root.pane-picked(kind); }
                 removed => { root.pane-removed(); }
             }
+        }
+
+        Crumbs {
+            crumbs: root.crumbs;
+            picked(index) => { root.crumb-picked(index); }
         }
 
         tray := TimelineTray {

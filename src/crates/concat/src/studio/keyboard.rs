@@ -33,6 +33,8 @@ impl Studio {
             "reveal-in-bin" => self.reveal_in_bin(None),
             "paste-attributes" => self.paste_attributes("all", None),
             "auto-duck" => self.duck_under_voice(),
+            "make-compound" => self.make_compound(),
+            "break-compound" => self.break_compound(None),
             "add-marker" => self.add_marker_here(),
             "remove-marker" => self.remove_marker_here(),
             "prev-marker" => self.jump_marker(false),
@@ -226,6 +228,15 @@ impl Studio {
             "paste-picture" => self.paste_attributes("picture", Some(id)),
             "paste-sound" => self.paste_attributes("sound", Some(id)),
             "duck" => self.duck_under_voice(),
+            "compound" => {
+                // The clip right-clicked joins the selection it is not in.
+                if !self.selection.iter().any(|held| held == id) {
+                    self.selection = vec![id.to_owned()];
+                }
+                self.make_compound();
+            }
+            "break-compound" => self.break_compound(Some(id)),
+            "open-compound" => self.open_compound(id),
             "link" => self.link_selected(true),
             "unlink" => self.link_selected(false),
             "reverse" => self.reverse_clip(id),
@@ -249,7 +260,8 @@ impl Studio {
                     .filter(|held| {
                         self.clip(held).is_some_and(|clip| {
                             !self.lane_locked(clip.lane)
-                                && matches!(self.kind(clip), Kind::Video | Kind::Audio)
+                                && (matches!(self.kind(clip), Kind::Video | Kind::Audio)
+                                    || doc_view::is_compound(clip))
                         })
                     })
                     .filter_map(|held| doc_view::parse::<ItemId>(held))

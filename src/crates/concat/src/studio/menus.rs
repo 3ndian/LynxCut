@@ -312,6 +312,7 @@ pub(super) fn match_commands(source: &Item, copy: ItemId, shift: TickDur) -> Vec
         background: Some(picture.background.clone()),
         blend: Some(picture.blend.clone()),
         crop: Some(picture.crop),
+        skew: Some((picture.skew_x, picture.skew_y)),
         fade_in: Some(source.sound.fade_in),
         fade_out: Some(source.sound.fade_out),
         filters: Some(
@@ -837,6 +838,7 @@ impl Studio {
             if all || picture {
                 patch.blend = Some(source.picture.blend.clone());
                 patch.crop = Some(source.picture.crop.clone());
+                patch.skew = Some((source.picture.skew_x, source.picture.skew_y));
                 patch.flip_h = Some(source.picture.flip_h);
                 patch.flip_v = Some(source.picture.flip_v);
                 patch.opacity = Some(source.picture.opacity.value);
@@ -1748,6 +1750,187 @@ impl Studio {
             Kind::Video => doc_view::has_sound(self.doc(), clip),
             _ => false,
         }
+    }
+
+    /// The selected clips as one compound clip, selected where it lands.
+    pub fn make_compound(&mut self) {
+        self.flush_commit();
+        let items: Vec<ItemId> = self
+            .selected_ids()
+            .into_iter()
+            .filter(|item| {
+                doc_view::item(self.doc(), *item).is_some_and(|clip| !self.lane_locked(clip.lane))
+            })
+            .collect();
+        if items.is_empty() {
+            self.notify(&t("studio.selectToCompound"), true);
+            return;
+        }
+        if let Some(made) = self.apply_making(Command::CompoundClips { items }) {
+            self.selection = vec![made];
+        }
+    }
+
+    /// A compound clip, the one named or the one selected, back as the
+    /// clips it was made of.
+    pub fn break_compound(&mut self, id: Option<&str>) {
+        self.flush_commit();
+        let target = id.map(str::to_owned).or_else(|| self.sole_selection());
+        let Some((item, clip)) = target
+            .as_deref()
+            .and_then(doc_view::parse::<ItemId>)
+            .and_then(|item| Some((item, doc_view::item(self.doc(), item)?)))
+        else {
+            return;
+        };
+        if !doc_view::is_compound(clip) || self.lane_locked(clip.lane) {
+            return;
+        }
+        self.selection.clear();
+        self.apply(Command::BreakCompound { item });
+    }
+
+    /// The timelines from the outermost down to the one showing: where it
+    /// sits when it is a compound clip's. One long when it is in none. A
+    /// timeline in several compound clips is reached by the one that is
+    /// open in a tab, else the first.
+    pub fn crumb_path(&self) -> Vec<concat_doc::model::SequenceId> {
+        let doc = self.doc();
+        let Some(mut here) = doc_view::showing(doc) else {
+            return Vec::new();
+        };
+        let mut path = vec![here];
+        while path.len() < 8 {
+            let parents: Vec<_> = doc
+                .items
+                .index()
+                .nesting(here)
+                .filter_map(|item| doc.items.get(item))
+                .filter_map(|item| doc.lanes.get(item.lane))
+                .map(|lane| lane.sequence)
+                .filter(|sequence| !path.contains(sequence))
+                .collect();
+            let Some(parent) = parents
+                .iter()
+                .find(|sequence| doc.view.tabs.contains(sequence))
+                .or(parents.first())
+                .copied()
+            else {
+                break;
+            };
+            path.insert(0, parent);
+            here = parent;
+        }
+        path
+    }
+
+    /// The timelines that are compound clips': those some clip places, and
+    /// those no timeline tab shows and no clip places any more.
+    pub fn compound_sequences(&self) -> Vec<concat_doc::model::SequenceId> {
+        let doc = self.doc();
+        doc.sequences
+            .ids()
+            .filter(|id| {
+                doc.items.index().nesting(*id).next().is_some() || !doc.view.tabs.contains(id)
+            })
+            .collect()
+    }
+
+    /// A compound clip's timeline from the shelf, opened in a tab.
+    pub fn compound_open(&mut self, id: &str) {
+        let Some(sequence) = doc_view::parse::<concat_doc::model::SequenceId>(id) else {
+            return;
+        };
+        self.flush_commit();
+        self.selection.clear();
+        self.apply(Command::SelectTimeline { sequence });
+    }
+
+    /// A compound clip's timeline put on the timeline at the playhead.
+    pub fn compound_place(&mut self, id: &str) {
+        let Some(sequence) = doc_view::parse::<concat_doc::model::SequenceId>(id) else {
+            return;
+        };
+        let at = doc_view::tick(f64::from(self.playhead.max(0.0)));
+        if let Some(made) = self.apply_making(Command::PlaceCompound { sequence, at }) {
+            self.selection = vec![made];
+        }
+    }
+
+    /// A compound clip's timeline taken away, when no clip places it: one
+    /// that is placed is not, and the notice says how many clips hold it.
+    pub fn compound_remove(&mut self, id: &str) {
+        let Some(sequence) = doc_view::parse::<concat_doc::model::SequenceId>(id) else {
+            return;
+        };
+        let used = self.doc().items.index().nesting(sequence).count();
+        if used > 0 {
+            self.notify(&tf("studio.compoundInUse", &[&used]), true);
+            return;
+        }
+        self.flush_commit();
+        self.apply(Command::RemoveTimeline { sequence });
+    }
+
+    /// A compound clip's timeline renamed; the clips that place it are
+    /// named for it as they are made, and keep the name they have.
+    pub fn compound_rename(&mut self, id: &str, name: &str) {
+        let Some(sequence) = doc_view::parse::<concat_doc::model::SequenceId>(id) else {
+            return;
+        };
+        let name = name.trim();
+        if name.is_empty() {
+            return;
+        }
+        let holders: Vec<_> = self.doc().items.index().nesting(sequence).collect();
+        let was = self
+            .doc()
+            .sequences
+            .get(sequence)
+            .map(|held| held.name.clone());
+        let mut commands = vec![Command::RenameTimeline {
+            sequence,
+            name: name.to_owned(),
+        }];
+        // A clip that still wears the timeline's old name follows it.
+        for item in holders {
+            if let Some(clip) = doc_view::item(self.doc(), item)
+                && Some(&clip.name) == was.as_ref()
+            {
+                commands.push(Command::UpdateClip {
+                    item,
+                    patch: concat_doc::commands::ItemPatch {
+                        name: Some(name.to_owned()),
+                        ..concat_doc::commands::ItemPatch::default()
+                    },
+                });
+            }
+        }
+        self.flush_commit();
+        self.apply(Command::Batch { commands });
+    }
+
+    /// A step up the crumbs: the timeline named, shown.
+    pub fn goto_crumb(&mut self, index: i32) {
+        let Some(sequence) = self.crumb_path().get(index.max(0) as usize).copied() else {
+            return;
+        };
+        self.flush_commit();
+        self.selection.clear();
+        self.apply(Command::SelectTimeline { sequence });
+    }
+
+    /// A compound clip's own timeline, in a tab of its own.
+    pub fn open_compound(&mut self, id: &str) {
+        let Some(sequence) = self.clip(id).and_then(|clip| match &clip.content {
+            concat_doc::model::Content::Nest(nest) => Some(nest.sequence),
+            _ => None,
+        }) else {
+            return;
+        };
+        self.flush_commit();
+        self.selection.clear();
+        self.apply(Command::SelectTimeline { sequence });
     }
 }
 

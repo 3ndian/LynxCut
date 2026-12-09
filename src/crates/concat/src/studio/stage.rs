@@ -479,6 +479,51 @@ impl Studio {
                 centre,
                 rotation,
             }
+        } else if let Some(source) = (matches!(grip, 0..=3 | 5..=8)
+            && !matches!(kind, Kind::Text | Kind::Shape))
+        .then(|| {
+            doc_view::media_of(self.doc(), &clip)
+                .and_then(|item| item.size)
+                .map(|size| (f64::from(size.width.get()), f64::from(size.height.get())))
+        })
+        .flatten()
+        {
+            let (sin, cos) = rotation.to_radians().sin_cos();
+            let from = match grip {
+                6 | 8 => (dx * cos + dy * sin).abs(),
+                5 | 7 => (-dx * sin + dy * cos).abs(),
+                _ => dx.hypot(dy),
+            };
+            let crop = clip.picture.crop.unwrap_or(model::Crop {
+                left: 0.0,
+                top: 0.0,
+                right: 0.0,
+                bottom: 0.0,
+            });
+            Gesture::StageHandle {
+                clip: id.to_owned(),
+                grip,
+                centre,
+                rotation,
+                scale: shown_at(&clip, KeyProperty::Scale, at),
+                stretch: (
+                    shown_at(&clip, KeyProperty::StretchX, at),
+                    shown_at(&clip, KeyProperty::StretchY, at),
+                ),
+                offset: (
+                    shown_at(&clip, KeyProperty::OffsetX, at),
+                    shown_at(&clip, KeyProperty::OffsetY, at),
+                ),
+                crop: (crop.left, crop.top, crop.right, crop.bottom),
+                source,
+                skew: (clip.picture.skew_x, clip.picture.skew_y),
+                press: (dx * cos + dy * sin, -dx * sin + dy * cos),
+                half: (
+                    footprint.w * f64::from(width) / 2.0,
+                    footprint.h * f64::from(height) / 2.0,
+                ),
+                from: from.max(1.0),
+            }
         } else if grip >= 5 {
             // 5 top, 6 right, 7 bottom, 8 left: the pointer's offset from
             // the centre, turned back into the box's own frame.
@@ -522,7 +567,10 @@ impl Studio {
 
     /// The pointer moved with a stage gesture live: the echo follows, and
     /// the monitor composites it.
-    pub fn stage_dragged(&mut self, x: f32, y: f32, snap: bool) {
+    pub fn stage_dragged(&mut self, x: f32, y: f32, mods: i32) {
+        // Bit 0 is Shift, bit 1 is Option; `snap` stays Shift alone.
+        let snap = mods & 1 != 0;
+        let alt = mods & 2 != 0;
         let mut gesture = std::mem::replace(&mut self.gesture, Gesture::None);
         if let Gesture::Paint {
             clip,
@@ -687,6 +735,167 @@ impl Studio {
                     let at = at_playhead(clip, playhead);
                     write_number(clip, KeyProperty::Scale, next.clamp(0.05, 8.0), at);
                 });
+            }
+            Gesture::StageHandle {
+                clip,
+                grip,
+                centre,
+                rotation,
+                scale,
+                stretch,
+                offset,
+                crop,
+                source,
+                skew,
+                press,
+                half: box_half,
+                from,
+            } => {
+                let (frame_w, frame_h) = (f64::from(width), f64::from(height));
+                let (sin, cos) = rotation.to_radians().sin_cos();
+                let dx = x * frame_w - centre.0;
+                let dy = y * frame_h - centre.1;
+                // The pointer in the box's own frame, from the press centre.
+                let (lx, ly) = (dx * cos + dy * sin, -dx * sin + dy * cos);
+                // Which edges this grip holds: -1 left/top, +1 right/bottom.
+                let (sx, sy) = match *grip {
+                    0 => (-1.0, -1.0),
+                    1 => (1.0, -1.0),
+                    2 => (1.0, 1.0),
+                    3 => (-1.0, 1.0),
+                    5 => (0.0, -1.0),
+                    6 => (1.0, 0.0),
+                    7 => (0.0, 1.0),
+                    _ => (-1.0, 0.0),
+                };
+                let (clip, grip, scale, stretch, offset, crop, source, from) = (
+                    clip.clone(),
+                    *grip,
+                    *scale,
+                    *stretch,
+                    *offset,
+                    *crop,
+                    *source,
+                    *from,
+                );
+                let side = grip >= 5;
+                let reach = if side {
+                    if sx != 0.0 { lx.abs() } else { ly.abs() }
+                } else {
+                    dx.hypot(dy)
+                };
+                if snap && alt {
+                    // Shift and Option lean the picture: the edge, or the
+                    // corner, slides along itself and the far side stays
+                    // where it is, as Photoshop's skew does.
+                    let (dlx, dly) = (lx - press.0, ly - press.1);
+                    let mut lean = (skew.0.to_radians().tan(), skew.1.to_radians().tan());
+                    let mut slide = (0.0, 0.0);
+                    if sy != 0.0 && box_half.1 > 1.0 {
+                        lean.0 += sy * dlx / (2.0 * box_half.1);
+                        slide.0 = dlx / 2.0;
+                    }
+                    if sx != 0.0 && box_half.0 > 1.0 {
+                        lean.1 += sx * dly / (2.0 * box_half.0);
+                        slide.1 = dly / 2.0;
+                    }
+                    let degrees = |tan: f64| tan.atan().to_degrees().clamp(-80.0, 80.0);
+                    let (kx, ky) = (degrees(lean.0), degrees(lean.1));
+                    let (px, py) = (
+                        (slide.0 * cos - slide.1 * sin) / frame_w,
+                        (slide.0 * sin + slide.1 * cos) / frame_h,
+                    );
+                    self.echo_edit(&clip, |item| {
+                        let at = at_playhead(item, playhead);
+                        item.picture.skew_x = kx;
+                        item.picture.skew_y = ky;
+                        write_number(item, KeyProperty::OffsetX, offset.0 + px, at);
+                        write_number(item, KeyProperty::OffsetY, offset.1 + py, at);
+                    });
+                } else if snap {
+                    // Shift crops: the edge, or the two edges at a corner,
+                    // follow the pointer and the picture stays where it is.
+                    let fit = |c: (f64, f64, f64, f64)| {
+                        (frame_w / (source.0 * (1.0 - c.0 - c.2).max(0.05)))
+                            .min(frame_h / (source.1 * (1.0 - c.1 - c.3).max(0.05)))
+                    };
+                    let k0 = fit(crop);
+                    let full = (
+                        source.0 * k0 * scale * stretch.0,
+                        source.1 * k0 * scale * stretch.1,
+                    );
+                    let half = (
+                        full.0 * (1.0 - crop.0 - crop.2) / 2.0,
+                        full.1 * (1.0 - crop.1 - crop.3) / 2.0,
+                    );
+                    let (mut l, mut t, mut r, mut b) = crop;
+                    let mut slide = (0.0, 0.0);
+                    if sx != 0.0 {
+                        let other = if sx > 0.0 { l } else { r };
+                        let wide = (half.0 + sx * lx).clamp(0.05 * full.0, (1.0 - other) * full.0);
+                        let cut = (1.0 - other - wide / full.0).max(0.0);
+                        if sx > 0.0 {
+                            r = cut
+                        } else {
+                            l = cut
+                        }
+                        slide.0 = sx * (wide / 2.0 - half.0);
+                    }
+                    if sy != 0.0 {
+                        let other = if sy > 0.0 { t } else { b };
+                        let tall = (half.1 + sy * ly).clamp(0.05 * full.1, (1.0 - other) * full.1);
+                        let cut = (1.0 - other - tall / full.1).max(0.0);
+                        if sy > 0.0 {
+                            b = cut
+                        } else {
+                            t = cut
+                        }
+                        slide.1 = sy * (tall / 2.0 - half.1);
+                    }
+                    let tidy = |v: f64| if v < 0.002 { 0.0 } else { v };
+                    let (l, t, r, b) = (tidy(l), tidy(t), tidy(r), tidy(b));
+                    // The fit follows what is left, so the size is given
+                    // back to keep every source pixel the size it was.
+                    let next_scale = (scale * k0 / fit((l, t, r, b))).clamp(0.05, 8.0);
+                    let (px, py) = (
+                        (slide.0 * cos - slide.1 * sin) / frame_w,
+                        (slide.0 * sin + slide.1 * cos) / frame_h,
+                    );
+                    let none = l <= 0.0 && t <= 0.0 && r <= 0.0 && b <= 0.0;
+                    self.echo_edit(&clip, |item| {
+                        let at = at_playhead(item, playhead);
+                        item.picture.crop = (!none).then_some(model::Crop {
+                            left: l,
+                            top: t,
+                            right: r,
+                            bottom: b,
+                        });
+                        write_number(item, KeyProperty::Scale, next_scale, at);
+                        write_number(item, KeyProperty::OffsetX, offset.0 + px, at);
+                        write_number(item, KeyProperty::OffsetY, offset.1 + py, at);
+                    });
+                } else if alt && side {
+                    // Option on a side pulls that axis alone.
+                    let mut next = if sx != 0.0 { stretch.0 } else { stretch.1 } * reach / from;
+                    next = next.clamp(0.1, 10.0);
+                    let across = sx != 0.0;
+                    self.echo_edit(&clip, |item| {
+                        let at = at_playhead(item, playhead);
+                        let property = if across {
+                            KeyProperty::StretchX
+                        } else {
+                            KeyProperty::StretchY
+                        };
+                        write_number(item, property, next, at);
+                    });
+                } else {
+                    // Corner or side: the whole picture, about its centre.
+                    let next = (scale * reach / from).clamp(0.05, 8.0);
+                    self.echo_edit(&clip, |item| {
+                        let at = at_playhead(item, playhead);
+                        write_number(item, KeyProperty::Scale, next, at);
+                    });
+                }
             }
             Gesture::StageStretch {
                 clip,
@@ -882,6 +1091,7 @@ impl Studio {
             Gesture::StageScale { clip, .. }
             | Gesture::StageRotate { clip, .. }
             | Gesture::StageStretch { clip, .. }
+            | Gesture::StageHandle { clip, .. }
             | Gesture::StageMask { clip, .. }
             | Gesture::StageEffect { clip, .. }
             | Gesture::TextWidth { clip, .. }
@@ -952,6 +1162,26 @@ impl Studio {
                     rotation: Some(a.rotation.value),
                     stretch_x: Some(a.stretch_x.value),
                     stretch_y: Some(a.stretch_y.value),
+                });
+            }
+            // A lean from the handles.
+            if (a.skew_x, a.skew_y) != (b.skew_x, b.skew_y) {
+                commands.push(Command::UpdateClip {
+                    item,
+                    patch: ItemPatch {
+                        skew: Some((a.skew_x, a.skew_y)),
+                        ..Default::default()
+                    },
+                });
+            }
+            // A crop from the handles.
+            if a.crop != b.crop {
+                commands.push(Command::UpdateClip {
+                    item,
+                    patch: ItemPatch {
+                        crop: Some(a.crop),
+                        ..Default::default()
+                    },
                 });
             }
             // A keyed property is dragged as a key at the playhead, not as

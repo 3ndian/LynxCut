@@ -320,6 +320,11 @@ pub struct Picture {
     pub flip_v: bool,
     /// How its colour meets what is beneath it.
     pub blend: Blend,
+    /// Leaned along the width and the height, in degrees; zero is square.
+    /// Held as one number, not keyed.
+    pub skew_x: f64,
+    /// The same down the height.
+    pub skew_y: f64,
     /// What is cut off each edge of the source before it is fitted.
     pub crop: Option<Crop>,
     /// Its background taken away by a mask, not a key colour.
@@ -346,6 +351,8 @@ impl Default for Picture {
             flip_h: false,
             flip_v: false,
             blend: Blend::Normal,
+            skew_x: 0.0,
+            skew_y: 0.0,
             crop: None,
             cutout: None,
             stabilize: None,

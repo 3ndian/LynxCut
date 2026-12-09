@@ -339,6 +339,7 @@ pub(crate) fn build_timeline(
         engine_clip.blend = concat_core::timeline::Blend::parse(&clip.blend);
         engine_clip.masks.clone_from(&clip.masks);
         engine_clip.overscan = overscan_of(clip);
+        engine_clip.skew = (clip.skew_x, clip.skew_y);
         engine_clip.transform = Transform {
             scale: clip.scale,
             offset_x: clip.offset_x,

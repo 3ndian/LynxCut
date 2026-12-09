@@ -48,6 +48,15 @@ Patch 118: the app's name in one file (`brand.txt`, see `BRANDING.md`);
 background looks and tint/depth sliders; accent in OKLCH sliders (Settings >
 Appearance).
 
+Patches 119-126 (uncompiled until the owner reports a build): retime moves
+linked clips together and the waveform follows the speed (119-120); compound
+clips - Make (Cmd+G), Break Apart, open inside, speed, titles and shapes
+inside, keyframe retime, transform on the compound, breadcrumbs, bin shelf
+"Compound clips" with rename/open/place/delete (121-125); scratch "use
+everything I hear" (121); preview handles (126): corner/side scale about the
+centre, Option+side squash one axis, Shift+side crop an edge, Shift+corner
+crop two edges.
+
 ## 3. Planned features, in the order to do them
 
 0. **Library pane: one navigation column** (L8, L10, L11; patches 66-67) -
@@ -85,8 +94,15 @@ Appearance).
 6. **Masks**: on effects-lane clips (needs the compositor to draw a treatment
    through a matte), keyframing a mask, and the mask's own hit box (H1).
 7. **Scratch bake** (step 2) - after the current patches compile.
-8. **Compound clips** (G1-G3) - Open. Needs a command that moves clips into a new
-   sequence and puts a nest clip in their place.
+8. **Compound clips** (G1-G3) - Built (patches 121-125). Still to do: effects and
+   masks on the compound itself (needs group compositing; for now refused);
+   "Make unique" for a duplicated compound (copies share the inside by default);
+   Break Apart that keeps the compound's timing, fades, opacity/volume and
+   transform (effects become an adjustment layer); a clearer delete (clip only,
+   spare compound stays on the shelf); keyframes set on the compound item itself
+   are ignored; reversed compounds draw nothing; double-click to open; captions,
+   auto-duck and render-selection do not see compound audio yet; orphan
+   sequences left after a clip is deleted; a "linked x N" badge.
 9. **Roll trim, slip and slide** (T2, T5) - Built by key (patch 104). Still to do:
    the T trim mode and dragging them with the pointer.
 9a. **Planned next:** a property chip on a clip ("Volume v", Opacity, Scale, Position,
@@ -94,6 +110,24 @@ Appearance).
    "use everything I hear" for the scratch (renders the mix under the clip to a temporary
    sound); DTW word timing for Whisper (check the whisper-rs 0.16 API first); rename a
    marker; a linked-selection toolbar button (the key is Ctrl+Shift+L).
+9b. **Preview handles, next:** skew (Shift+Option+side slides that edge along
+   itself; Shift+Option+corner leans both ways; Skew X/Y fields in the inspector;
+   Built, patch 127; held numbers, not keyframable; the on-screen outline and
+   handles stay square until a lean-aware outline is drawn; titles, shapes and
+   compounds ignore it); then a
+   Corner pin feature (four free corners; Shift+Option+corner moves one corner;
+   perspective as a mirrored pair). Guide-snapping on corner drag was lost when
+   Shift became crop - put it back on another key if missed.
+9c. **Editor behaviour review:** ripple delete, sync lock, snapping, trim modes
+   (T trim mode), single reorderable effects-layers list, ducking settings UI,
+   Premiere/Vegas key sets do not bind the new actions yet, key-set name does not
+   follow brand.txt, reveal-in-bin scroll, word panel and caption position.
+9d. **Presets:** rename/delete/import/export; transition, motion, colour-grade
+   and bundle presets. Import: ASS subtitles, Lottie; check .cube LUTs.
+9e. **Retime:** Ramp Up/Down/Ease and audio pitch; pitch engine; DTW word timing
+   for Whisper (and medium / large-turbo models).
+9f. **Translations:** the new keys (compound, scratch.everything, scratch.mixFailed,
+   and earlier ones) are English in all 26 locales.
 10. **Layout**: row heights saved with the project, zones, named layouts
     (L1-L7); Option-copy onto a new row (L6).
 11. **Native Mac menu bar** (H2; built in patch 73, uncompiled, not yet tried on a Mac).

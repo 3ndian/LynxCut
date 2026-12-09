@@ -427,8 +427,18 @@ fn blend_transformed(
     // Bounding box of the transformed rectangle, clamped to the band.
     let half_w = fitted_w * scale_x / 2.0;
     let half_h = fitted_h * scale_y / 2.0;
+    // A lean pushes the corners out along the other axis before the turn.
+    let (lean_x, lean_y) = geometry.skew;
+    let (half_w, half_h) = (
+        half_w + lean_x.abs() * half_h,
+        half_h + lean_y.abs() * half_w,
+    );
     let reach_x = (half_w * cos.abs()) + (half_h * sin.abs());
     let reach_y = (half_w * sin.abs()) + (half_h * cos.abs());
+    let lean = 1.0 - lean_x * lean_y;
+    if lean.abs() < 1e-3 {
+        return;
+    }
 
     let x_from = ((centre_x - reach_x).floor().max(0.0)) as u32;
     let y_from = ((centre_y - reach_y).floor().max(band.top as f32)) as u32;
@@ -448,8 +458,11 @@ fn blend_transformed(
             // untranslate, unrotate, unscale, then re-origin at the corner.
             let dx = (x as f32 + 0.5) - centre_x;
             let dy = (y as f32 + 0.5) - centre_y;
-            let px = (dx * cos + dy * sin) / scale_x + fitted_w / 2.0;
-            let py = (-dx * sin + dy * cos) / scale_y + fitted_h / 2.0;
+            let (ux, uy) = (dx * cos + dy * sin, -dx * sin + dy * cos);
+            // Undo the lean, then the scale.
+            let (ax, ay) = ((ux - lean_x * uy) / lean, (uy - lean_y * ux) / lean);
+            let px = ax / scale_x + fitted_w / 2.0;
+            let py = ay / scale_y + fitted_h / 2.0;
             if px < 0.0 || py < 0.0 || px > fitted_w || py > fitted_h {
                 continue;
             }

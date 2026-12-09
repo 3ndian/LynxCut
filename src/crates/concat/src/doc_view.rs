@@ -210,6 +210,11 @@ pub fn media_of<'a>(doc: &'a Model, item: &Item) -> Option<&'a Media> {
     media(doc, media_id(item)?)
 }
 
+/// Whether an item is a compound clip: a sequence placed as one clip.
+pub fn is_compound(item: &Item) -> bool {
+    matches!(item.content, Content::Nest(_))
+}
+
 /// Whether an item has sound of its own: a cut of a file with sound, or a
 /// nested sequence.
 pub fn has_sound(doc: &Model, item: &Item) -> bool {

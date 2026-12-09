@@ -265,6 +265,8 @@ pub struct ItemPatch {
     pub blend: Option<crate::model::Blend>,
     /// What is cut off its edges.
     pub crop: Option<Option<Crop>>,
+    /// Its lean along the width and the height, in degrees.
+    pub skew: Option<(f64, f64)>,
     /// The ramp in; below zero is zero.
     pub fade_in: Option<TickDur>,
     /// The ramp out; below zero is zero.
@@ -831,6 +833,25 @@ pub enum Command {
         /// The rendered file.
         file: Media,
     },
+    /// `compoundClips`: clips of the sequence showing become one item that
+    /// plays them as they were. Answers with the item.
+    CompoundClips {
+        /// The clips.
+        items: Vec<ItemId>,
+    },
+    /// `placeCompound`: a timeline put on the sequence showing as a compound
+    /// clip, at a tick, as long as the timeline runs. Answers with the item.
+    PlaceCompound {
+        /// The timeline to place.
+        sequence: crate::model::SequenceId,
+        /// Where.
+        at: Tick,
+    },
+    /// `breakCompound`: a compound clip's clips back on the timeline.
+    BreakCompound {
+        /// The compound clip.
+        item: ItemId,
+    },
     /// `removeClips`: clips deleted, with anything tied to them untied
     /// and any transition left over nothing. With `ripple`, each lane
     /// they came off closes up.
@@ -1097,6 +1118,9 @@ impl Command {
             Command::MergeClips { .. } => "Merge clips",
             Command::ConsolidateClips { .. } => "Consolidate clips",
             Command::RemoveClips { .. } => "Delete",
+            Command::CompoundClips { .. } => "Make compound clip",
+            Command::BreakCompound { .. } => "Break apart compound clip",
+            Command::PlaceCompound { .. } => "Add compound clip",
             Command::UpdateClip { .. } => "Edit clip",
             Command::StyleTextRange { .. } | Command::ClearTextStyles { .. } => "Style words",
             Command::SetClipSpeed { .. } => "Change speed",
@@ -1525,6 +1549,9 @@ impl Ed<'_> {
             C::MergeClips { items } => self.merge(items),
             C::ConsolidateClips { items, file } => self.consolidate(items, file),
             C::RemoveClips { items, ripple } => self.remove_clips(items, *ripple),
+            C::CompoundClips { items } => self.compound_clips(items),
+            C::BreakCompound { item } => self.break_compound(*item),
+            C::PlaceCompound { sequence, at } => self.place_compound(*sequence, *at),
             C::UpdateClip { item, patch } => self.update_clip(*item, patch),
             C::StyleTextRange {
                 item,

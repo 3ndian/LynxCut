@@ -275,6 +275,11 @@ impl Ed<'_> {
             if let Some(crop) = p.crop {
                 item.picture.crop = crop;
             }
+            if let Some((x, y)) = p.skew {
+                // Short of a right angle, where the picture would be edge-on.
+                item.picture.skew_x = x.clamp(-80.0, 80.0);
+                item.picture.skew_y = y.clamp(-80.0, 80.0);
+            }
             if let Some(fade) = p.fade_in {
                 item.sound.fade_in = fade.max(TickDur::ZERO);
             }

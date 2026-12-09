@@ -45,6 +45,15 @@ pub struct SoundSource {
     pub media: String,
     /// The second of it that sounds where the picture's clip starts.
     pub source_start: f64,
+    /// Seconds of this file for each second of the picture's footage: 1
+    /// for a sound laid at the footage's own pace, less where the picture
+    /// plays faster than the file, as a mix made on the timeline does.
+    #[serde(default = "one")]
+    pub pace: f64,
+}
+
+fn one() -> f64 {
+    1.0
 }
 
 impl Recipe {

@@ -1609,6 +1609,8 @@ export component VideoPanel inherits VerticalLayout {
     property <float> crop-top;
     property <float> crop-right;
     property <float> crop-bottom;
+    property <float> skew-x;
+    property <float> skew-y;
     property <float> feather;
     property <float> mask-x;
     property <float> mask-y;
@@ -1671,6 +1673,8 @@ export component VideoPanel inherits VerticalLayout {
         root.crop-top = root.selected.crop-top;
         root.crop-right = root.selected.crop-right;
         root.crop-bottom = root.selected.crop-bottom;
+        root.skew-x = root.selected.skew-x;
+        root.skew-y = root.selected.skew-y;
     }
 
     property <[string]> blends: [
@@ -1755,6 +1759,32 @@ export component VideoPanel inherits VerticalLayout {
                 fmt: ParamFormat.degrees;
                 unit: "°";
                 changed(v) => { root.set(ClipField.rotation, v); root.commit(); }
+            }
+
+            Param {
+                label: I18n.t("clipInspector.skewX");
+                field: ClipField.skew-x;
+                value <=> root.skew-x;
+                minimum: -80;
+                maximum: 80;
+                step: 1;
+                default-value: 0;
+                fmt: ParamFormat.degrees;
+                unit: "°";
+                changed(v) => { root.set(ClipField.skew-x, v); root.commit(); }
+            }
+
+            Param {
+                label: I18n.t("clipInspector.skewY");
+                field: ClipField.skew-y;
+                value <=> root.skew-y;
+                minimum: -80;
+                maximum: 80;
+                step: 1;
+                default-value: 0;
+                fmt: ParamFormat.degrees;
+                unit: "°";
+                changed(v) => { root.set(ClipField.skew-y, v); root.commit(); }
             }
 
             Param {

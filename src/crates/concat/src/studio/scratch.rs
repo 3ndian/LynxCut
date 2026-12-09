@@ -52,6 +52,12 @@ pub struct ScratchState {
     solo: bool,
     /// A bake is being made.
     pub baking: bool,
+    /// The sound is everything that is heard under the clip, mixed, and not
+    /// the clip's own or the one audio clip under it.
+    pub mix_all: bool,
+    /// The mix last made: what it was made from, and the timeline second its
+    /// file begins at.
+    mix: Option<(String, f64)>,
 }
 
 impl Default for ScratchState {
@@ -71,6 +77,8 @@ impl Default for ScratchState {
             hold_timer: slint::Timer::default(),
             solo: false,
             baking: false,
+            mix_all: false,
+            mix: None,
         }
     }
 }
@@ -123,6 +131,119 @@ impl Studio {
         Some((best, source_start))
     }
 
+    /// The picture clip at a place, as the renderer has it.
+    fn scratch_picture(&self, start: f64, len: f64) -> Option<concat_export::ExportClip> {
+        self.session
+            .as_ref()?
+            .flattened_clips()
+            .into_iter()
+            .find(|clip| {
+                clip.kind == concat_export::ClipKind::Video
+                    && (clip.start - start).abs() < 1e-3
+                    && (clip.duration - len).abs() < 1e-3
+            })
+    }
+
+    /// Everything that is heard under the picture's clip, mixed to one file
+    /// in the project's `scratch` folder, as a clip that lays it where it
+    /// sounds on the timeline. The file is kept while nothing it was made
+    /// of changes. `None` when nothing is heard there, or the mix failed.
+    fn scratch_mix(
+        &mut self,
+        picture: &concat_export::ExportClip,
+    ) -> Option<concat_export::ExportClip> {
+        use concat_export::ClipKind;
+        let (heard, folder) = {
+            let session = self.session.as_ref()?;
+            let end = picture.start + picture.duration;
+            let heard: Vec<concat_export::ExportClip> = session
+                .flattened_clips()
+                .into_iter()
+                .filter(|clip| {
+                    !clip.muted && clip.start < end && clip.start + clip.duration > picture.start
+                })
+                .filter(|clip| {
+                    clip.kind == ClipKind::Audio
+                        || (clip.kind == ClipKind::Video && clip.has_audio != Some(false))
+                })
+                .collect();
+            (heard, std::path::Path::new(session.path()).join("scratch"))
+        };
+        if heard.is_empty() {
+            return None;
+        }
+        let end = picture.start + picture.duration;
+        let origin = heard
+            .iter()
+            .map(|clip| clip.start)
+            .fold(picture.start, f64::min)
+            .max(0.0);
+        let mut made = format!("{origin}|{end}");
+        for clip in &heard {
+            let _ = write!(
+                made,
+                ";{}|{}|{}|{}|{}|{}|{}|{}|{}|{:?}|{:?}",
+                clip.path,
+                clip.start,
+                clip.duration,
+                clip.source_start,
+                clip.speed,
+                clip.volume,
+                clip.fade_in,
+                clip.fade_out,
+                clip.filter_chain,
+                clip.speed_curve,
+                clip.audio_stream,
+            );
+        }
+        let file = folder.join(".mix.wav");
+        let current = self
+            .scratch
+            .mix
+            .as_ref()
+            .is_some_and(|(held, _)| *held == made)
+            && file.exists();
+        if !current {
+            let pieces: Vec<concat_media::audio::AudioClip> = heard
+                .iter()
+                .flat_map(|clip| {
+                    let mut clip = clip.clone();
+                    clip.start -= origin;
+                    concat_export::audio_pieces(&clip)
+                })
+                .collect();
+            let written = std::fs::create_dir_all(&folder)
+                .map_err(|error| error.to_string())
+                .and_then(|()| {
+                    concat_media::audio::mix_to_file(&pieces, end - origin, &file)
+                        .map_err(|error| error.to_string())
+                });
+            if let Err(error) = written {
+                self.scratch.mix = None;
+                self.notify(&tf("scratch.mixFailed", &[&error]), true);
+                return None;
+            }
+            self.scratch.mix = Some((made, origin));
+        }
+        let mut clip = concat_export::ExportClip::blank(ClipKind::Audio, origin, end - origin, 0);
+        clip.path = file.to_string_lossy().into_owned();
+        clip.has_audio = Some(true);
+        Some(clip)
+    }
+
+    /// Everything-I-hear on or off. The sound is chosen again at the next
+    /// touch of the pad.
+    pub fn scratch_set_mix_all(&mut self, on: bool) {
+        if self.scratch.mix_all == on {
+            return;
+        }
+        self.scratch.mix_all = on;
+        if self.scratch.solo {
+            self.scratch.solo = false;
+            self.sync_audio();
+        }
+    }
+
     /// Whether the take on show is the selected clip's own: a take belongs
     /// to the clip it was made on, and another clip chosen shows none.
     fn scratch_mine(&self) -> bool {
@@ -170,6 +291,18 @@ impl Studio {
         let Some((_, start, len)) = self.scratch_target() else {
             return;
         };
+        if self.scratch.mix_all
+            && let Some(picture) = self.scratch_picture(start, len)
+            && let Some(mix) = self.scratch_mix(&picture)
+            && let Some(session) = self.session.as_ref()
+        {
+            self.host.playback.set_clips(
+                std::path::PathBuf::from(session.path()),
+                audio_specs(&[mix]),
+            );
+            self.scratch.solo = true;
+            return;
+        }
         let Some(session) = self.session.as_ref() else {
             return;
         };
@@ -486,14 +619,28 @@ impl Studio {
                 down: sample.down,
             })
             .collect();
-        let sound = self
-            .scratch_sound_source(&clip)
-            .map(
-                |(audio, source_start)| concat_host::scratch_recipe::SoundSource {
-                    media: audio.path.clone(),
-                    source_start,
-                },
-            );
+        let mixed = if self.scratch.mix_all {
+            self.scratch_mix(&clip).and_then(|mix| {
+                let origin = self.scratch.mix.as_ref()?.1;
+                Some(concat_host::scratch_recipe::SoundSource {
+                    media: mix.path,
+                    source_start: start - origin,
+                    pace: 1.0 / clip.speed.abs().max(1e-3),
+                })
+            })
+        } else {
+            None
+        };
+        let sound = mixed.or_else(|| {
+            self.scratch_sound_source(&clip)
+                .map(
+                    |(audio, source_start)| concat_host::scratch_recipe::SoundSource {
+                        media: audio.path.clone(),
+                        source_start,
+                        pace: 1.0,
+                    },
+                )
+        });
         let recipe = concat_host::scratch_recipe::Recipe {
             sound,
             media: clip.path.clone(),
@@ -581,6 +728,7 @@ impl Studio {
         global.set_has_take(mine && self.scratch.take.len() > 1);
         global.set_baking(self.scratch.baking);
         global.set_reach(self.scratch.reach as f32);
+        global.set_mix_all(self.scratch.mix_all);
         let Some((_, start, len)) = target else {
             global.set_cue_at(-1.0);
             global.set_take_path(Default::default());

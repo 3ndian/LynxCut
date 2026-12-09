@@ -4302,8 +4302,10 @@ impl WgpuCompositor {
         let corner = |sx: f32, sy: f32, u: f32, v: f32| {
             // Picture-space offset from the centre, scaled per axis, then
             // rotated clockwise in y-down coordinates.
-            let dx = sx * fitted_w / 2.0 * scale_x;
-            let dy = sy * fitted_h / 2.0 * scale_y;
+            let (ax, ay) = (sx * fitted_w / 2.0 * scale_x, sy * fitted_h / 2.0 * scale_y);
+            // The lean, before the turn.
+            let dx = ax + geometry.skew.0 * ay;
+            let dy = ay + geometry.skew.1 * ax;
             let px = centre_x + dx * cos - dy * sin;
             let py = centre_y + dx * sin + dy * cos;
             let (tu, tv) = uvs.uv_of(u, v, flip_h, flip_v);

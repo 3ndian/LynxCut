@@ -1271,6 +1271,8 @@ impl Studio {
             crop_top: picture.crop.map(|crop| crop.top as f32).unwrap_or(0.0),
             crop_right: picture.crop.map(|crop| crop.right as f32).unwrap_or(0.0),
             crop_bottom: picture.crop.map(|crop| crop.bottom as f32).unwrap_or(0.0),
+            skew_x: picture.skew_x as f32,
+            skew_y: picture.skew_y as f32,
             masks: ModelRc::new(VecModel::from(mask_rows)),
             mask_index,
             mask: current_mask.map_or(-1, masks::shape_place),
@@ -2390,7 +2392,8 @@ impl Studio {
                 t("studio.retimeClip"),
                 Glyph::None,
                 &keymap::label(&self.prefs, "retime"),
-                matches!(kind, Kind::Video | Kind::Audio) && !locked,
+                (matches!(kind, Kind::Video | Kind::Audio) || doc_view::is_compound(clip))
+                    && !locked,
             ),
             action(
                 "link",
@@ -2438,6 +2441,39 @@ impl Studio {
             ),
             rule(),
         ];
+        rows.insert(
+            rows.len() - 1,
+            action(
+                "compound",
+                t("studio.makeCompound"),
+                Glyph::Merge,
+                &keymap::label(&self.prefs, "make-compound"),
+                !locked,
+            ),
+        );
+        if doc_view::is_compound(clip) {
+            let at = rows.len() - 1;
+            rows.insert(
+                at,
+                action(
+                    "open-compound",
+                    t("studio.openCompound"),
+                    Glyph::None,
+                    "",
+                    true,
+                ),
+            );
+            rows.insert(
+                at + 1,
+                action(
+                    "break-compound",
+                    t("studio.breakCompound"),
+                    Glyph::None,
+                    &keymap::label(&self.prefs, "break-compound"),
+                    !locked,
+                ),
+            );
+        }
         // The picture sized to the frame, whole or covering it: beside the
         // inspector's two buttons, where a vertical cut is assembled clip
         // by clip.

@@ -4,7 +4,7 @@
 import { I18n } from "../i18n.slint";
 import { Theme } from "../theme/theme.slint";
 import { Button } from "../primitives/modal.slint";
-import { Rail } from "controls.slint";
+import { Rail, SwitchRow } from "controls.slint";
 
 /// The Scratch tab's word on the selected video clip, and its verbs. Rust
 /// publishes the truth after every change; the pad's moves go back as
@@ -29,7 +29,10 @@ export global Scratch {
     /// The lowest and highest the hand went on the clip, 0..1.
     in property <float> range-low;
     in property <float> range-high;
+    /// The sound is everything heard under the clip, mixed.
+    in property <bool> mix-all;
 
+    callback set-mix-all(on: bool);
     callback cue(across: float);
     /// The cue strip let go.
     callback cue-end();
@@ -240,5 +243,14 @@ export component ScratchPanel inherits VerticalLayout {
             font-size: Theme.fs-sm;
             vertical-alignment: center;
         }
+    }
+
+    // Where the sound comes from: the clip's own, or the audio clip under
+    // it, by default; with this on, the mix of everything that is heard
+    // under the clip.
+    SwitchRow {
+        label: I18n.t("scratch.everything");
+        checked: Scratch.mix-all;
+        toggled(on) => { Scratch.set-mix-all(on); }
     }
 }

@@ -362,8 +362,24 @@ impl Ed<'_> {
         if self.d.sequences.len() <= 1 {
             return refuse("A project keeps at least one timeline.");
         }
+        // One placed inside another, a compound clip's, is not taken out:
+        // its tab closes and it stays where it is placed.
         if self.d.items.index().nesting(sequence).next().is_some() {
-            return refuse("That timeline is placed inside another; take it out of there first.");
+            let tabs = &mut self.d.view.tabs;
+            let place = tabs.iter().position(|t| *t == sequence);
+            tabs.retain(|t| *t != sequence);
+            if self.d.view.showing == Some(sequence) {
+                let tabs = &self.d.view.tabs;
+                self.d.view.showing = place
+                    .and_then(|at| {
+                        tabs.get(at)
+                            .or_else(|| at.checked_sub(1).and_then(|b| tabs.get(b)))
+                    })
+                    .or(tabs.first())
+                    .copied()
+                    .or_else(|| self.d.sequences.ids().next());
+            }
+            return Ok(());
         }
         for lane in lanes(self.d, sequence) {
             let on: Vec<ItemId> = self

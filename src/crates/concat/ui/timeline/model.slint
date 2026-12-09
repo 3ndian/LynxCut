@@ -21,7 +21,7 @@
 /// transition placed as a clip is a fourth bar of the same build: each wears
 /// its own colour, so a look, an effect, a grade and a transition are told
 /// apart on the lanes without opening one.
-export enum ClipKind { video, audio, image, text, filter, effect, adjustment, transition, shape, sound-layer }
+export enum ClipKind { video, audio, image, text, filter, effect, adjustment, transition, shape, sound-layer, compound }
 
 /// What a press on a clip means. One tool since the razor went - a cut
 /// is made at the playhead, by B or the tray - and the type stays for the
@@ -212,7 +212,7 @@ export enum TextAlignment { left, center, right }
 export enum ClipField {
     scale, offset-x, offset-y, rotation, stretch-x, stretch-y, opacity,
     volume, speed, preserve-pitch, fade-in, fade-out,
-    flip-h, flip-v, blend, crop-left, crop-top, crop-right, crop-bottom,
+    flip-h, flip-v, blend, crop-left, crop-top, crop-right, crop-bottom, skew-x, skew-y,
     font-size, font-weight, italic, underline, strikethrough, text-case, text-opacity, align,
     stroke-width, shadow, line-height, tracking, text-width, text-height,
     stroke-opacity,
@@ -513,6 +513,9 @@ export struct SelectedClipData {
     crop-top: float,
     crop-right: float,
     crop-bottom: float,
+    /// the picture's lean along its width and height, degrees
+    skew-x: float,
+    skew-y: float,
     /// the masks, top first, and which row is the current one, -1 for
     /// none; the current one's shape as a place in the picker (linear,
     /// mirror, circle, rectangle, heart, star), -1 for none; whether it is

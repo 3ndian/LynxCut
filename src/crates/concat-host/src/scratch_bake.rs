@@ -12,7 +12,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
-use concat_core::Halt;
+use concat_core::{Halt, TimeMap};
 use concat_export::{ClipKind, ColorSpace, ExportClip, ExportRequest};
 use concat_media::{AudioDecoder, AudioOptions, ColorRange, RateMode, SampleFormat, VideoCodec};
 
@@ -139,7 +139,9 @@ fn decode_stereo(path: &str, from: f64, to: f64) -> Result<(Vec<f32>, Vec<f32>),
 /// The take's sound as two channels at [`SOUND_RATE`]: the footage's own
 /// sound read through the live pad's grains along the take.
 pub fn sound_of(recipe: &Recipe) -> Result<(Vec<f32>, Vec<f32>), String> {
-    let map = recipe.map().ok_or("the take has nothing in it")?;
+    let pace = recipe.sound.as_ref().map_or(1.0, |source| source.pace);
+    let map = TimeMap::new(recipe.take.iter().map(|m| (m.at, m.place * pace)))
+        .ok_or("the take has nothing in it")?;
     let (mut low, mut high) = (f64::MAX, f64::MIN);
     for &(_, place) in map.points() {
         low = low.min(place);

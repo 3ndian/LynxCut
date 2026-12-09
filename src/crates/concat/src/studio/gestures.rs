@@ -341,7 +341,7 @@ impl Studio {
                 && c.start == clip.start
                 && c.len == clip.len
                 && !self.lane_locked(c.lane)
-                && matches!(self.kind(c), Kind::Video | Kind::Audio)
+                && (matches!(self.kind(c), Kind::Video | Kind::Audio) || doc_view::is_compound(c))
             {
                 found.push(other);
             }
@@ -640,6 +640,7 @@ impl Studio {
             | Gesture::StageScale { .. }
             | Gesture::StageRotate { .. }
             | Gesture::StageStretch { .. }
+            | Gesture::StageHandle { .. }
             | Gesture::TextWidth { .. }
             | Gesture::TextHeight { .. }
             | Gesture::StageMask { .. }
@@ -837,6 +838,7 @@ impl Studio {
             | Gesture::StageScale { .. }
             | Gesture::StageRotate { .. }
             | Gesture::StageStretch { .. }
+            | Gesture::StageHandle { .. }
             | Gesture::TextWidth { .. }
             | Gesture::TextHeight { .. }
             | Gesture::StageMask { .. }

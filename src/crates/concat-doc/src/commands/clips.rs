@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::id::TypedId;
 use crate::model::{
-    Content, Effect, Enhanced, Entry, Item, ItemId, LaneId, Link, LinkKind, Media, MediaCut,
-    MediaId, MediaKind, Picture, ShapeStyle, Sound, Take, Title,
+    Content, Effect, Enhanced, Entry, Frame, Item, ItemId, LaneId, Link, LinkKind, Media, MediaCut,
+    MediaId, MediaKind, Nest, Picture, Sequence, ShapeStyle, Sound, Take, TimeMap, Title,
 };
 use crate::time::{Tick, TickDur, TickLen};
 
@@ -344,7 +344,9 @@ impl Ed<'_> {
             items.push(item);
         }
         if items.is_empty() {
-            return Err(CommandError::Refused("There is nothing to place.".to_owned()));
+            return Err(CommandError::Refused(
+                "There is nothing to place.".to_owned(),
+            ));
         }
         let over: Vec<ItemId> = self
             .d
@@ -1169,5 +1171,224 @@ fn drop_keys(item: &mut Item) {
         ] {
             a.keys.clear();
         }
+    }
+}
+
+impl Ed<'_> {
+    /// `compoundClips`: the clips become one item that plays them as they
+    /// were, a sequence of their own placed where they started. Answers
+    /// with the item.
+    pub(crate) fn compound_clips(&mut self, items: &[ItemId]) -> Result<(), CommandError> {
+        let sequence = self.showing()?;
+        let mut picked: Vec<(ItemId, Item)> = Vec::new();
+        for id in items {
+            let Some(item) = self.d.items.get(*id).map(|item| Item::clone(item)) else {
+                continue;
+            };
+            if picked.iter().any(|(held, _)| held == id) || self.sequence_of(item.lane)? != sequence
+            {
+                continue;
+            }
+            picked.push((*id, item));
+        }
+        let (Some(from), Some(to)) = (
+            picked.iter().map(|(_, item)| item.start).min(),
+            picked.iter().filter_map(|(_, item)| item.end()).max(),
+        ) else {
+            return refuse("Select clips to make a compound clip.");
+        };
+        let len = TickLen::new((to - from).get()).unwrap_or(TickLen::ONE);
+        let highest = self
+            .d
+            .sequences
+            .iter()
+            .filter_map(|(_, s)| {
+                s.name
+                    .strip_prefix("Compound clip ")?
+                    .trim()
+                    .parse::<u64>()
+                    .ok()
+            })
+            .max()
+            .unwrap_or(0);
+        let name = format!("Compound clip {}", highest.saturating_add(1));
+        let frame = self
+            .d
+            .sequences
+            .get(sequence)
+            .map_or_else(Frame::hd, |s| s.frame.clone());
+        let inner: crate::model::SequenceId = self.mint()?;
+        let mut held = Sequence::new(name.clone(), frame);
+        held.linkage = false;
+        self.d.sequences.insert(inner, held)?;
+        let mut homes: BTreeMap<LaneId, LaneId> = BTreeMap::new();
+        for lane in lanes(self.d, sequence) {
+            if picked.iter().any(|(_, item)| item.lane == lane) {
+                let made = self.new_lane(inner, Stack::Top)?;
+                homes.insert(lane, made);
+            }
+        }
+        let ids: BTreeSet<ItemId> = picked.iter().map(|(id, _)| *id).collect();
+        for (id, item) in &picked {
+            let Some(lane) = homes.get(&item.lane).copied() else {
+                continue;
+            };
+            let shift = item.start - from;
+            let tied = item
+                .link
+                .as_ref()
+                .is_some_and(|link| ids.contains(&link.to));
+            self.update(*id, |held| {
+                held.lane = lane;
+                held.start = Tick::ZERO + shift;
+                if !tied {
+                    held.link = None;
+                }
+            })?;
+        }
+        // What was tied to a clip that went inside is no longer in reach.
+        let all: Vec<ItemId> = self.d.items.ids().collect();
+        for id in all {
+            let outside =
+                !ids.contains(&id)
+                    && self.d.items.get(id).is_some_and(|item| {
+                        item.link.as_ref().is_some_and(|l| ids.contains(&l.to))
+                    });
+            if outside {
+                self.update(id, |item| item.link = None)?;
+            }
+        }
+        let lane = self.first_free(sequence, from, len)?;
+        let mut nest = Item::new(
+            lane,
+            from,
+            len,
+            Content::Nest(Nest {
+                sequence: inner,
+                time: TimeMap::default(),
+            }),
+        );
+        nest.name = name;
+        let id = self.insert_item(nest)?;
+        self.out.created = Some(id.any());
+        Ok(())
+    }
+
+    /// `breakCompound`: a compound clip's clips back on the timeline where
+    /// the compound clip was, and the compound clip gone. Only one at its
+    /// own pace, from its start.
+    pub(crate) fn break_compound(&mut self, item: ItemId) -> Result<(), CommandError> {
+        let Some(nest_item) = self.d.items.get(item).map(|held| Item::clone(held)) else {
+            return Ok(());
+        };
+        let Content::Nest(nest) = &nest_item.content else {
+            return Ok(());
+        };
+        let plain = matches!(&nest.time, TimeMap::Linear { src_in, speed }
+            if *src_in == Tick::ZERO && speed.display() == 1.0);
+        if !plain || nest_item.offset != Tick::ZERO {
+            return refuse("Set the compound clip back to its own speed and start first.");
+        }
+        let outer = self.sequence_of(nest_item.lane)?;
+        let inner = nest.sequence;
+        let shift = nest_item.start - Tick::ZERO;
+        let mut homes: Vec<LaneId> = Vec::new();
+        for lane in lanes(self.d, inner) {
+            let on: Vec<(ItemId, Item)> = self
+                .d
+                .items
+                .index()
+                .on_lane(lane)
+                .filter_map(|(id, _, _)| Some((id, Item::clone(self.d.items.get(id)?))))
+                .collect();
+            let fits = |ed: &Self, candidate: LaneId| {
+                !homes.contains(&candidate)
+                    && candidate != nest_item.lane
+                    && on.iter().all(|(_, held)| {
+                        is_free(ed.d, candidate, held.start + shift, held.len, &[item])
+                    })
+            };
+            let home = match lanes(self.d, outer)
+                .into_iter()
+                .find(|candidate| fits(self, *candidate))
+            {
+                Some(found) => found,
+                None => self.new_lane(outer, Stack::Top)?,
+            };
+            homes.push(home);
+            for (id, held) in on {
+                self.update(id, |moved| {
+                    moved.lane = home;
+                    moved.start = held.start + shift;
+                })?;
+            }
+        }
+        self.d.items.remove(item)?;
+        for lane in lanes(self.d, inner) {
+            self.d.lanes.remove(lane)?;
+        }
+        self.d.sequences.remove(inner)?;
+        self.d.view.tabs.retain(|tab| *tab != inner);
+        if self.d.view.showing == Some(inner) {
+            self.d.view.showing = Some(outer);
+        }
+        Ok(())
+    }
+}
+
+impl Ed<'_> {
+    /// Whether `outer` holds `inner` as a compound clip, at any depth.
+    fn holds(
+        &self,
+        outer: crate::model::SequenceId,
+        inner: crate::model::SequenceId,
+        depth: usize,
+    ) -> bool {
+        if depth > 16 {
+            return true;
+        }
+        lanes(self.d, outer).into_iter().any(|lane| {
+            self.d
+                .items
+                .index()
+                .on_lane(lane)
+                .filter_map(|(id, _, _)| self.d.items.get(id))
+                .any(|item| match &item.content {
+                    Content::Nest(nest) => {
+                        nest.sequence == inner || self.holds(nest.sequence, inner, depth + 1)
+                    }
+                    _ => false,
+                })
+        })
+    }
+
+    /// `placeCompound`.
+    pub(crate) fn place_compound(
+        &mut self,
+        sequence: crate::model::SequenceId,
+        at: Tick,
+    ) -> Result<(), CommandError> {
+        let showing = self.showing()?;
+        let Some(name) = self.d.sequences.get(sequence).map(|held| held.name.clone()) else {
+            return Ok(());
+        };
+        if sequence == showing || self.holds(sequence, showing, 0) {
+            return refuse("A compound clip cannot hold the timeline it is on.");
+        }
+        let len = TickLen::new(self.d.end_of(sequence).get()).unwrap_or(STILL_LEN);
+        let lane = self.first_free(showing, at, len)?;
+        let mut nest = Item::new(
+            lane,
+            at,
+            len,
+            Content::Nest(Nest {
+                sequence,
+                time: TimeMap::default(),
+            }),
+        );
+        nest.name = name;
+        let id = self.insert_item(nest)?;
+        self.out.created = Some(id.any());
+        Ok(())
     }
 }

@@ -243,6 +243,37 @@ impl Studio {
                 .collect(),
         );
 
+        let compounds = self.compound_sequences();
+        sync(
+            &models.compounds,
+            compounds
+                .iter()
+                .filter_map(|id| Some((*id, doc.sequences.get(*id)?)))
+                .map(|(id, sequence)| TimelineTabData {
+                    id: doc_view::text(id),
+                    name: sequence.name.as_str().into(),
+                })
+                .collect(),
+        );
+        sync(
+            &models.compound_uses,
+            compounds
+                .iter()
+                .map(|id| doc.items.index().nesting(*id).count() as i32)
+                .collect(),
+        );
+        let path = self.crumb_path();
+        sync(
+            &models.crumbs,
+            path.iter()
+                .filter_map(|id| Some((*id, doc.sequences.get(*id)?)))
+                .map(|(id, sequence)| TimelineTabData {
+                    id: doc_view::text(id),
+                    name: sequence.name.as_str().into(),
+                })
+                .collect(),
+        );
+
         let mut top = 0.0;
         sync(
             &models.tracks,

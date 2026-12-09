@@ -58,6 +58,8 @@ Pressing the other direction's key slows one step before it turns around. Up to 
 | `Alt` + `Shift` + `M` | Remove the marker nearest the playhead |
 | `Alt` + `↑` / `Alt` + `↓` | Go to the previous / next marker |
 | `Ctrl` + `Alt` + `D` | Duck the selected sound under every other clip with sound |
+| `Ctrl` + `Alt` + `G` | Make the selected clips one compound clip |
+| `Ctrl` + `Alt` + `Shift` + `G` | Break a compound clip apart |
 | `S` | Toggle preview axis overlay |
 
 The Export sheet has an **Only part of the timeline** switch with **Start** and **End** times under it. They open on the In and Out marks when any are set (and the switch is on), otherwise on the whole timeline, and either can be typed over (`1:15`, `1:15.5` or `75`): the file is the part between them, exactly as it plays there. The marks show on the ruler as flags with the part shaded, are not saved with the project, and go when it is closed. Dragging a rectangle over empty timeline selects each clip as the rectangle touches it, and lets it go again if the rectangle moves back.
@@ -86,3 +88,19 @@ These belong to the window and can't be rebound; Settings > Shortcuts refuses th
 | `Ctrl` + `Q` | Quit (Windows/Linux) |
 | `F10`, `Alt` + `F` / `E` / `V` | Open app menus (Windows/Linux) |
 | `Escape` | Close the sheet on top; cancel a rebind in Settings > Shortcuts |
+
+## Preview handles
+
+Click a picture on the preview to see its handles.
+
+| Drag | Does |
+|---|---|
+| Corner | Scales the whole picture about its centre |
+| Side | Scales the whole picture about its centre, driven by that side |
+| `Option` + side | Pulls only that axis (squash / stretch) |
+| `Shift` + side | Crops that edge |
+| `Shift` + corner | Crops the two edges that meet at the corner |
+| `Shift` + `Option` + side | Skews: that edge slides along itself, the far edge stays put |
+| `Shift` + `Option` + corner | Skews both ways: the corner follows the pointer, the opposite corner stays put |
+
+Titles and shapes keep their own side handles (wrap width, box size).

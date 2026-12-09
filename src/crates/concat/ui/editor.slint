@@ -328,7 +328,7 @@ export global Editor {
     callback stage-grip-pressed(id: string, grip: int, x: float, y: float);
     /// The pointer moved with a stage gesture live. `snap` is shift: an axis
     /// for a move, steps for a scale, fifteen degrees for a turn.
-    callback stage-dragged(x: float, y: float, snap: bool);
+    callback stage-dragged(x: float, y: float, snap: int);
     callback stage-released();
 
     /// A custom cutout's brush, as the inspector set it: which of the four
@@ -367,6 +367,16 @@ export global Editor {
     // ── the timeline ──
     in-out property <[TimelineTabData]> timeline-tabs;
     in-out property <int> timeline-current-tab;
+    /// The timelines from the outermost down to the one showing, when it is
+    /// a compound clip's.
+    in-out property <[TimelineTabData]> timeline-crumbs;
+    /// The compound clips of the project, and how many clips use each.
+    in-out property <[TimelineTabData]> compounds;
+    in-out property <[int]> compound-uses;
+    callback compound-open(id: string);
+    callback compound-place(id: string);
+    callback compound-remove(id: string);
+    callback compound-renamed(id: string, name: string);
     in-out property <[TrackData]> tracks;
     in-out property <[ClipData]> clips;
     in-out property <TimelineTool> tool;
@@ -426,6 +436,7 @@ export global Editor {
     /// Where the cut ends, in seconds: how far the lanes can scroll to.
     in-out property <float> duration-seconds;
 
+    callback crumb-picked(index: int);
     callback tab-selected(index: int);
     callback tab-renamed(index: int, name: string);
     callback tab-close-requested(index: int);

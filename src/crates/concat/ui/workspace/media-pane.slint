@@ -6,7 +6,8 @@ import { Theme, Fmt, Glyph, Icon, Payload, Tip } from "../primitives/primitives.
 import { Pane, PaneScroll } from "pane.slint";
 import { HairlineSplitter } from "splitter.slint";
 import { PaneKind, PaneSwitcher } from "pane-switcher.slint";
-import { TextAlignment } from "../timeline/model.slint";
+import { TextAlignment, TimelineTabData } from "../timeline/model.slint";
+import { CompoundShelf } from "../timeline/tabs.slint";
 import { CatalogueEntryData, Library } from "../inspector/clip-inspector.slint";
 import { SearchField } from "../inspector/controls.slint";
 import { TextPresetData } from "../inspector/style-picker.slint";
@@ -1957,6 +1958,18 @@ export component MediaPane inherits Rectangle {
     callback captions-import-srt();
     callback captions-export-srt();
 
+    /// The compound clips of the project, and how many clips use each.
+    in property <[TimelineTabData]> compounds;
+    in property <[int]> compound-uses;
+    /// The shelf of them: the compound clip's row, by timeline id.
+    callback compound-open(id: string);
+    callback compound-place(id: string);
+    callback compound-remove(id: string);
+    callback compound-renamed(id: string, name: string);
+    /// What the shelf takes of the page: a header and a row each.
+    property <length> shelf-h: root.compounds.length > 0
+        ? 22px + root.compounds.length * 28px + 8px : 0px;
+
     callback import-media();
     callback filter-changed(filter: MediaFilter);
     /// The sort dropdown beside the import button picked a new order.
@@ -2689,6 +2702,22 @@ export component MediaPane inherits Rectangle {
                     }
                 }
 
+                if root.tab == 0 && root.compounds.length > 0: HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    padding-bottom: 8px;
+
+                    CompoundShelf {
+                        horizontal-stretch: 1;
+                        compounds: root.compounds;
+                        uses: root.compound-uses;
+                        open(id) => { root.compound-open(id); }
+                        place(id) => { root.compound-place(id); }
+                        remove(id) => { root.compound-remove(id); }
+                        renamed(id, name) => { root.compound-renamed(id, name); }
+                    }
+                }
+
                 if root.tab == 0 && root.items.length == 0: Empty {
                     glyph: Glyph.import;
                     text: root.filter == MediaFilter.speech
@@ -2715,7 +2744,7 @@ export component MediaPane inherits Rectangle {
                         // sibling's laid-out height from inside the layout
                         // that assigns it is a binding loop waiting to happen.
                         page-floor: Math.max(0px, pages.height - 52px
-                            - (root.selected-count > 1 ? 36px : 0px) - 8px);
+                            - (root.selected-count > 1 ? 36px : 0px) - root.shelf-h - 8px);
 
                         menu-items: root.menu-items;
                         menu-height: root.menu-height;

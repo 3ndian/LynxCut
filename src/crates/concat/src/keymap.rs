@@ -258,6 +258,14 @@ pub const ACTIONS: &[Action] = &[
         defaults: &["ctrl+alt+d"],
     },
     Action {
+        id: "make-compound",
+        defaults: &["ctrl+alt+g"],
+    },
+    Action {
+        id: "break-compound",
+        defaults: &["ctrl+alt+shift+g"],
+    },
+    Action {
         id: "add-marker",
         defaults: &["shift+m"],
     },
@@ -372,6 +380,8 @@ pub fn name(id: &str) -> String {
         "start" => i18n::t("common.goToStart"),
         "end" => i18n::t("common.goToEnd"),
         "auto-duck" => i18n::t("shortcuts.autoDuck"),
+        "make-compound" => i18n::t("studio.makeCompound"),
+        "break-compound" => i18n::t("studio.breakCompound"),
         "add-marker" => i18n::t("shortcuts.addMarker"),
         "remove-marker" => i18n::t("shortcuts.removeMarker"),
         "prev-marker" => i18n::t("shortcuts.prevMarker"),

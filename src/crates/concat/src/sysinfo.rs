@@ -167,7 +167,10 @@ pub fn system_facts() -> Vec<(String, String)> {
         (t("sysinfo.toolchain"), env!("BUILD_RUSTC").into()),
     ];
     if let Some(ms) = STARTUP_MS.get() {
-        facts.push((t("sysinfo.startup"), format!("{:.1} s", *ms as f64 / 1000.0)));
+        facts.push((
+            t("sysinfo.startup"),
+            format!("{:.1} s", *ms as f64 / 1000.0),
+        ));
     }
     // An Intel Mac older than the ONNX Runtime it carries runs everything
     // but background removal, the smart brushes, Enhance and Chatterbox

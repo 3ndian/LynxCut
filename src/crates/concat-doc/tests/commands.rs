@@ -2337,7 +2337,11 @@ fn a_clip_dropped_between_rows_gets_a_row_of_its_own() {
         3,
         "two files on the new lane, end to end"
     );
-    assert_eq!(item(&h, above).start, secs(3.0), "the second after the first");
+    assert_eq!(
+        item(&h, above).start,
+        secs(3.0),
+        "the second after the first"
+    );
     assert_ne!(item(&h, above).lane, lane);
     let order = lanes(&h);
     let at = |id| order.iter().position(|l| *l == id).expect("a lane");
@@ -2737,4 +2741,52 @@ fn copies_of_linked_clips_are_linked_to_each_other_and_a_lone_clip_is_not_a_grou
         },
     );
     assert_eq!(item(&h, two).group, None, "a group of one is let go");
+}
+
+#[test]
+fn clips_become_a_compound_clip_that_stretches_and_breaks_apart() {
+    let mut h = project();
+    let a = add_media(&mut h, video("a", 4.0));
+    let one = clip_at(&mut h, a, 1.0);
+    let two = clip_at(&mut h, a, 6.0);
+    let outer = showing(&h);
+    let made = exec(
+        &mut h,
+        Command::CompoundClips {
+            items: vec![one, two],
+        },
+    );
+    let compound: ItemId = created(&made);
+    let nest = item(&h, compound);
+    assert_eq!(nest.start, secs(1.0));
+    assert_eq!(nest.len, len(9.0));
+    let Content::Nest(inside) = &nest.content else {
+        panic!("a compound clip nests a sequence");
+    };
+    assert_ne!(inside.sequence, outer);
+    assert_eq!(item(&h, one).start, secs(0.0));
+    assert_eq!(item(&h, two).start, secs(5.0));
+    // It stretches like any clip.
+    exec(
+        &mut h,
+        Command::SetClipSpeed {
+            item: compound,
+            speed: speed_from_decimal(2.0).unwrap(),
+            ripple: false,
+        },
+    );
+    assert_eq!(item(&h, compound).len, len(4.5));
+    exec(
+        &mut h,
+        Command::SetClipSpeed {
+            item: compound,
+            speed: speed_from_decimal(1.0).unwrap(),
+            ripple: false,
+        },
+    );
+    exec(&mut h, Command::BreakCompound { item: compound });
+    assert_eq!(item(&h, one).start, secs(1.0));
+    assert_eq!(item(&h, two).start, secs(6.0));
+    assert!(m(&h).items.get(compound).is_none());
+    assert_eq!(showing(&h), outer);
 }

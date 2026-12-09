@@ -155,6 +155,12 @@ export component Seat inherits Rectangle {
                 Editor.media-band-selected(columns, from-col, to-col,
                     from-row, to-row, additive);
             }
+            compounds: Editor.compounds;
+            compound-uses: Editor.compound-uses;
+            compound-open(id) => { Editor.compound-open(id); }
+            compound-place(id) => { Editor.compound-place(id); }
+            compound-remove(id) => { Editor.compound-remove(id); }
+            compound-renamed(id, name) => { Editor.compound-renamed(id, name); }
             remove(id) => { Editor.media-remove(id); }
             remove-selected => { Editor.media-remove-selected(); }
             activate(id) => { Editor.media-activate(id); }
@@ -450,6 +456,7 @@ export component Seat inherits Rectangle {
 
             tabs: Editor.timeline-tabs;
             current-tab: Editor.timeline-current-tab;
+            crumbs: Editor.timeline-crumbs;
             tracks: Editor.tracks;
             clips: Editor.clips;
             key-marks: Editor.key-marks;
@@ -481,6 +488,7 @@ export component Seat inherits Rectangle {
             seconds-per-pixel: Editor.seconds-per-pixel;
             duration-seconds: Editor.duration-seconds;
 
+            crumb-picked(index) => { Editor.crumb-picked(index); }
             tab-selected(index) => { Editor.tab-selected(index); }
             tab-renamed(index, name) => { Editor.tab-renamed(index, name); }
             tab-close-requested(index) => { Editor.tab-close-requested(index); }

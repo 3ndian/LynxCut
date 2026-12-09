@@ -27,8 +27,8 @@ use concat_core::shader::RevealMap;
 use concat_media::SparseStill;
 
 use concat_doc::model::{
-    Color, Content, Item, ItemId, LineHead, Model, ShapeKind, ShapeStyle, StrokeAlign, StrokeDash,
-    TextAlign, Title,
+    Color, Content, Item, ItemId, LineHead, Model, SequenceId, ShapeKind, ShapeStyle, StrokeAlign,
+    StrokeDash, TextAlign, TimeMap, Title,
 };
 use concat_export::{ClipKind, ExportClip};
 use concat_text::{Align, Figure, Fonts, TitleRun, TitleStyle, WordRect};
@@ -409,6 +409,7 @@ impl Titles {
                 index,
                 visible,
                 phase,
+                lift,
             } = placed;
             let Some((key, painting)) = key else {
                 continue;
@@ -476,6 +477,39 @@ impl Titles {
                     motion
                 });
             }
+            let mut animation: Vec<concat_export::ExportKey> = concat_export::flatten::keys(clip)
+                .into_iter()
+                .filter(|key| {
+                    matches!(painting, Painting::Shape(_))
+                        || !matches!(key.property.as_str(), "stretchX" | "stretchY")
+                })
+                .collect();
+            if let Some(lift) = lift {
+                let begin = lift.at(base.start).max(lift.lo);
+                let end = lift.at(base.start + base.duration).min(lift.hi);
+                if end - begin <= 1e-6 {
+                    continue;
+                }
+                let (head, tail) = (
+                    begin - lift.at(base.start),
+                    lift.at(base.start + base.duration) - end,
+                );
+                concat_export::flatten::trim_keys(
+                    &mut animation,
+                    lift.scale * base.duration,
+                    head,
+                    tail,
+                );
+                base.fade_in *= lift.scale;
+                base.fade_out *= lift.scale;
+                base.start = begin;
+                base.duration = end - begin;
+                base.opacity *= lift.opacity;
+                if !lift.place.is_identity() {
+                    lift.place.apply_fields(&mut base, lift.aspect);
+                    lift.place.apply_keys(&mut animation);
+                }
+            }
             let (path, art, held) = match painted {
                 Ok(art) => art,
                 Err(error) => {
@@ -492,13 +526,7 @@ impl Titles {
                     volume: 0.0,
                     // A title's width and height keys go the way its
                     // constant pull does, below: never onto the glyphs.
-                    animation: concat_export::flatten::keys(clip)
-                        .into_iter()
-                        .filter(|key| {
-                            matches!(painting, Painting::Shape(_))
-                                || !matches!(key.property.as_str(), "stretchX" | "stretchY")
-                        })
-                        .collect(),
+                    animation,
                     // What a media clip carries in the flattening and a
                     // title or a shape would otherwise lose here, starting
                     // from blank: the Animate moves, the mask and the
@@ -866,6 +894,9 @@ struct Placed<'a> {
     visible: bool,
     /// For a caption timed word by word, the stretch of it this paints.
     phase: Option<Phase>,
+    /// How the compound clip it is inside sets it on the timeline, if it
+    /// is inside one.
+    lift: Option<Lift>,
 }
 
 /// One stretch of a timed caption: from where it starts, how long it
@@ -964,39 +995,127 @@ fn phases_of(item: &Item) -> Vec<Phase> {
 }
 
 /// Every item of the sequence showing, lane by lane from the bottom and in
-/// time order on each: the order the flattener lists them in.
+/// time order on each: the order the flattener lists them in. What is in a
+/// compound clip is listed where the clip is, with the lift that puts it
+/// there.
 fn placed(model: &Model) -> Vec<Placed<'_>> {
     let Some(sequence) = model.view.showing else {
         return Vec::new();
     };
     let mut out = Vec::new();
+    place_in(model, sequence, 0, 0, None, true, &mut out);
+    out
+}
+
+/// How many sequences deep a compound clip is followed.
+const NEST_DEPTH: usize = 4;
+
+/// How a compound clip sets what is in its sequence on the timeline: a
+/// second of the inside is `scale` seconds out here, from `shift`, and only
+/// what falls in `lo` to `hi` shows.
+#[derive(Clone, Copy, Debug)]
+struct Lift {
+    scale: f64,
+    shift: f64,
+    lo: f64,
+    hi: f64,
+    opacity: f64,
+    /// How the compound clips it is inside place what is drawn.
+    place: concat_export::flatten::Placement,
+    /// The frame's width over its height.
+    aspect: f64,
+}
+
+impl Lift {
+    fn at(&self, inside: f64) -> f64 {
+        self.shift + self.scale * inside
+    }
+}
+
+fn place_in<'a>(
+    model: &'a Model,
+    sequence: SequenceId,
+    depth: usize,
+    base: usize,
+    lift: Option<Lift>,
+    shown: bool,
+    out: &mut Vec<Placed<'a>>,
+) {
+    let slots = concat_export::flatten::lane_slots(model, sequence);
     for (index, (lane_id, _)) in model.lanes.index().of(sequence).enumerate() {
-        let visible = model.lanes.get(lane_id).is_none_or(|lane| lane.visible);
+        let visible = shown && model.lanes.get(lane_id).is_none_or(|lane| lane.visible);
+        let track = base + slots.get(index).copied().unwrap_or(index);
         for (id, _, _) in model.items.index().on_lane(lane_id) {
-            if let Some(item) = model.items.get(id) {
-                let phases = phases_of(item.as_ref());
-                if phases.is_empty() {
-                    out.push(Placed {
-                        id,
-                        item: item.as_ref(),
-                        index,
-                        visible,
-                        phase: None,
-                    });
+            let Some(item) = model.items.get(id) else {
+                continue;
+            };
+            if let Content::Nest(nest) = &item.content {
+                let TimeMap::Linear { src_in, speed } = &nest.time else {
+                    continue;
+                };
+                let pace = speed.display();
+                if depth >= NEST_DEPTH || pace <= 0.0 {
+                    continue;
                 }
-                for phase in phases {
-                    out.push(Placed {
-                        id,
-                        item: item.as_ref(),
-                        index,
-                        visible,
-                        phase: Some(phase),
-                    });
-                }
+                let start = item.start.display_seconds();
+                let end = start + concat_doc::TickDur::from(item.len).display_seconds();
+                let inside = src_in.display_seconds() + pace * item.offset.display_seconds();
+                let parent = lift.unwrap_or(Lift {
+                    scale: 1.0,
+                    shift: 0.0,
+                    lo: f64::MIN,
+                    hi: f64::MAX,
+                    opacity: 1.0,
+                    place: concat_export::flatten::Placement::IDENTITY,
+                    aspect: model.sequences.get(sequence).map_or(16.0 / 9.0, |held| {
+                        f64::from(held.frame.width.get()) / f64::from(held.frame.height.get())
+                    }),
+                });
+                let inner = Lift {
+                    scale: parent.scale / pace,
+                    shift: parent.shift + parent.scale * (start - inside / pace),
+                    lo: parent.lo.max(parent.at(start)),
+                    hi: parent.hi.min(parent.at(end)),
+                    opacity: parent.opacity * item.picture.opacity.value.clamp(0.0, 1.0),
+                    place: parent
+                        .place
+                        .over(concat_export::flatten::Placement::of(item), parent.aspect),
+                    aspect: parent.aspect,
+                };
+                place_in(
+                    model,
+                    nest.sequence,
+                    depth + 1,
+                    track,
+                    Some(inner),
+                    visible,
+                    out,
+                );
+                continue;
+            }
+            let phases = phases_of(item.as_ref());
+            if phases.is_empty() {
+                out.push(Placed {
+                    id,
+                    item: item.as_ref(),
+                    index: track,
+                    visible,
+                    phase: None,
+                    lift,
+                });
+            }
+            for phase in phases {
+                out.push(Placed {
+                    id,
+                    item: item.as_ref(),
+                    index: track,
+                    visible,
+                    phase: Some(phase),
+                    lift,
+                });
             }
         }
     }
-    out
 }
 
 /// What a title or a shape shares with any picture of a file: its time,

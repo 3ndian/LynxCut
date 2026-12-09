@@ -245,6 +245,12 @@ pub struct ExportClip {
     /// is fitted; absent for none.
     #[serde(default)]
     pub crop: Option<[f64; 4]>,
+    /// The lean along the width and the height, in degrees.
+    #[serde(default)]
+    pub skew_x: f64,
+    /// The same down the height.
+    #[serde(default)]
+    pub skew_y: f64,
     /// The clip's applied effects, as the document holds them: each one's
     /// shader runs on the GPU. A link no package answers to draws nothing.
     #[serde(skip)]
@@ -464,6 +470,8 @@ impl ExportClip {
             flip_v: false,
             blend: String::new(),
             crop: None,
+            skew_x: 0.0,
+            skew_y: 0.0,
             effects: Vec::new(),
             transition_shapes: Vec::new(),
             scale: 1.0,
