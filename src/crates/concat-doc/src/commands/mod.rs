@@ -695,6 +695,12 @@ pub enum Command {
         /// The clips and where each goes.
         moves: Vec<ClipMove>,
     },
+    /// `moveClipsPush`: as `moveClips`, but a clip landing on others shoves
+    /// them ahead of it: nothing is cut or lost.
+    MoveClipsPush {
+        /// The clips and where each goes.
+        moves: Vec<ClipMove>,
+    },
     /// `moveClipsToNewTrack`: clips onto a lane made for them, on top or
     /// under every other. A move that lands nothing makes no lane.
     /// Answers with the lane.
@@ -849,6 +855,25 @@ pub enum Command {
     },
     /// `breakCompound`: a compound clip's clips back on the timeline.
     BreakCompound {
+        /// The compound clip.
+        item: ItemId,
+        /// Take what the compound clip did - the part it showed, its
+        /// opacity, volume, size and place - to the clips; without, they
+        /// go back as they were made.
+        keep: bool,
+    },
+    /// `closeGaps`: each stretch of a range that nothing on the listed
+    /// lanes covers is closed: everything after it on those lanes moves
+    /// earlier by its length. What a ripple delete does across the lanes
+    /// that are not locked, so they stay in step.
+    CloseGaps {
+        /// The lanes that move.
+        lanes: Vec<LaneId>,
+        /// The stretches the deleted clips filled: start and end.
+        ranges: Vec<(Tick, Tick)>,
+    },
+    /// `makeCompoundUnique`: a copy of the inside for this compound clip.
+    MakeCompoundUnique {
         /// The compound clip.
         item: ItemId,
     },
@@ -1102,6 +1127,7 @@ impl Command {
             Command::AddCutoutStroke { .. } => "Brush cutout",
             Command::MoveClips { .. }
             | Command::MoveClipsOverwrite { .. }
+            | Command::MoveClipsPush { .. }
             | Command::MoveClipsToNewTrack { .. } => "Move clips",
             Command::TrimClip { .. } => "Trim clip",
             Command::AddMarker { .. } => "Add marker",
@@ -1120,6 +1146,8 @@ impl Command {
             Command::RemoveClips { .. } => "Delete",
             Command::CompoundClips { .. } => "Make compound clip",
             Command::BreakCompound { .. } => "Break apart compound clip",
+            Command::MakeCompoundUnique { .. } => "Make compound clip unique",
+            Command::CloseGaps { .. } => "Close gaps",
             Command::PlaceCompound { .. } => "Add compound clip",
             Command::UpdateClip { .. } => "Edit clip",
             Command::StyleTextRange { .. } | Command::ClearTextStyles { .. } => "Style words",
@@ -1517,6 +1545,7 @@ impl Ed<'_> {
             C::AddCutoutStroke { item, stroke } => self.add_stroke(*item, stroke),
             C::MoveClips { moves } => self.move_clips(moves),
             C::MoveClipsOverwrite { moves } => self.move_clips_overwrite(moves),
+            C::MoveClipsPush { moves } => self.move_clips_push(moves),
             C::MoveClipsToNewTrack { moves, bottom } => self.move_to_new_lane(moves, *bottom),
             C::TrimClip {
                 item,
@@ -1550,7 +1579,9 @@ impl Ed<'_> {
             C::ConsolidateClips { items, file } => self.consolidate(items, file),
             C::RemoveClips { items, ripple } => self.remove_clips(items, *ripple),
             C::CompoundClips { items } => self.compound_clips(items),
-            C::BreakCompound { item } => self.break_compound(*item),
+            C::BreakCompound { item, keep } => self.break_compound(*item, *keep),
+            C::MakeCompoundUnique { item } => self.make_compound_unique(*item),
+            C::CloseGaps { lanes, ranges } => self.close_gaps(lanes, ranges),
             C::PlaceCompound { sequence, at } => self.place_compound(*sequence, *at),
             C::UpdateClip { item, patch } => self.update_clip(*item, patch),
             C::StyleTextRange {

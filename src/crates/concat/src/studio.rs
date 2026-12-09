@@ -500,6 +500,14 @@ pub struct MoveOrigin {
     pub row: i32,
 }
 
+/// Which of trim mode's three edits a drag is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TrimKind {
+    Slip,
+    Slide,
+    Roll,
+}
+
 /// A pointer gesture in flight, previewed on the echo.
 pub enum Gesture {
     None,
@@ -525,6 +533,20 @@ pub enum Gesture {
         /// The other selected clips, trimmed at the same edge by the same
         /// amount; empty for one clip.
         with: Vec<String>,
+        /// The pointer has left the dead zone around the press.
+        started: bool,
+    },
+    /// A drag in trim mode: the footage under the clips (slip), the clip
+    /// between its neighbours (slide), or the cut between two clips (roll),
+    /// by whole frames from where the press landed.
+    TrimTool {
+        kind: TrimKind,
+        /// The clips slipped or slid.
+        items: Vec<ItemId>,
+        /// The clips either side of a cut being rolled.
+        pair: Option<(ItemId, ItemId)>,
+        /// How far, as the echo shows it.
+        delta: TickDur,
         /// The pointer has left the dead zone around the press.
         started: bool,
     },
@@ -1475,6 +1497,13 @@ pub struct Studio {
     /// The press now landing was on the upper half of an edge of a clip in
     /// retime mode; read once by `clip_pressed`.
     retime_press: bool,
+    /// Trim mode (T): dragging a clip slips its footage, Option-dragging
+    /// slides it between its neighbours, and dragging a cut where two clips
+    /// touch rolls it.
+    pub trim_mode: bool,
+    /// Where a dragged clip lands on others: false covers them
+    /// (overwrite), true shoves them ahead of it (push). Shift+T switches.
+    pub push_mode: bool,
     /// A volume key on the lanes held by the pointer.
     key_drag: Option<volume_keys::KeyDrag>,
     /// The volume keys picked on one clip, by their place in its keys, to
@@ -2212,7 +2241,9 @@ fn command_kind(command: &Command) -> &'static str {
         Command::SetClipVoice { voice: Some(_), .. } => "Voice isolation",
         Command::SetClipVoice { .. } => "Voice isolation off",
         Command::AddCutoutStroke { .. } => "Smart brush stroke",
-        Command::MoveClips { .. } | Command::MoveClipsOverwrite { .. } => "Move",
+        Command::MoveClips { .. }
+        | Command::MoveClipsOverwrite { .. }
+        | Command::MoveClipsPush { .. } => "Move",
         Command::MoveClipsToNewTrack { .. } => "Move to a new lane",
         Command::TrimClip { .. } => "Trim",
         Command::AddMarker { .. } => "Add marker",
@@ -2231,6 +2262,8 @@ fn command_kind(command: &Command) -> &'static str {
         Command::ConsolidateClips { .. } => "Merge into one clip",
         Command::CompoundClips { .. } => "Make compound clip",
         Command::BreakCompound { .. } => "Break apart compound clip",
+        Command::MakeCompoundUnique { .. } => "Make compound clip unique",
+        Command::CloseGaps { .. } => "Close gaps",
         Command::PlaceCompound { .. } => "Add compound clip",
         Command::RemoveClips { ripple: true, .. } => "Ripple delete",
         Command::RemoveClips { .. } => "Delete",
@@ -2403,6 +2436,7 @@ fn command_words(command: &Command) -> String {
         }
         Command::MoveClips { moves }
         | Command::MoveClipsOverwrite { moves }
+        | Command::MoveClipsPush { moves }
         | Command::MoveClipsToNewTrack { moves, .. } => {
             format!("{kind} {}", clips_of(moves.len()))
         }
@@ -3401,6 +3435,8 @@ impl Studio {
             fx_focus: None,
             retime: HashSet::new(),
             retime_press: false,
+            trim_mode: false,
+            push_mode: false,
             key_drag: None,
             key_picked: Vec::new(),
             key_picked_clip: String::new(),

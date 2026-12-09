@@ -28,13 +28,31 @@ impl Studio {
             }
             // Cmd+R: the selected clip into retime mode, and out again.
             "retime" => self.toggle_retime(),
+            "push-mode" => {
+                self.push_mode = !self.push_mode;
+                let key = if self.push_mode {
+                    "studio.pushModeOn"
+                } else {
+                    "studio.pushModeOff"
+                };
+                self.notify(&t(key), false);
+            }
+            "trim-mode" => {
+                self.trim_mode = !self.trim_mode;
+                let key = if self.trim_mode {
+                    "studio.trimModeOn"
+                } else {
+                    "studio.trimModeOff"
+                };
+                self.notify(&t(key), false);
+            }
             // Cmd+Shift+E: captions for the sound in the In to Out range,
             // or the whole timeline when none is marked.
             "reveal-in-bin" => self.reveal_in_bin(None),
             "paste-attributes" => self.paste_attributes("all", None),
             "auto-duck" => self.duck_under_voice(),
             "make-compound" => self.make_compound(),
-            "break-compound" => self.break_compound(None),
+            "break-compound" => self.break_compound(None, true),
             "add-marker" => self.add_marker_here(),
             "remove-marker" => self.remove_marker_here(),
             "prev-marker" => self.jump_marker(false),
@@ -235,7 +253,9 @@ impl Studio {
                 }
                 self.make_compound();
             }
-            "break-compound" => self.break_compound(Some(id)),
+            "break-compound" => self.break_compound(Some(id), true),
+            "break-compound-clean" => self.break_compound(Some(id), false),
+            "unique-compound" => self.make_compound_unique(id),
             "open-compound" => self.open_compound(id),
             "link" => self.link_selected(true),
             "unlink" => self.link_selected(false),
@@ -385,10 +405,15 @@ impl Studio {
                 if whole {
                     self.remove_selected(ripple);
                 } else {
-                    self.apply(Command::RemoveClips {
-                        items: vec![item_id],
-                        ripple,
-                    });
+                    let command = if ripple {
+                        self.ripple_removal(vec![item_id])
+                    } else {
+                        Command::RemoveClips {
+                            items: vec![item_id],
+                            ripple: false,
+                        }
+                    };
+                    self.apply(command);
                 }
                 self.menu_target = None;
             }

@@ -779,12 +779,44 @@ impl Studio {
             .filter_map(|id| doc_view::parse(id))
             .collect();
         if !doomed.is_empty() {
-            self.apply(Command::RemoveClips {
-                items: doomed,
-                ripple,
-            });
+            let command = if ripple {
+                self.ripple_removal(doomed)
+            } else {
+                Command::RemoveClips {
+                    items: doomed,
+                    ripple: false,
+                }
+            };
+            self.apply(command);
         }
         self.selection.clear();
+    }
+
+    /// The clips taken out and the room they leave closed on every lane
+    /// that is not locked, so what is on the other lanes stays in step
+    /// with what it was timed to. A stretch something else still covers
+    /// stays open.
+    pub(super) fn ripple_removal(&self, doomed: Vec<ItemId>) -> Command {
+        let ranges: Vec<(Tick, Tick)> = doomed
+            .iter()
+            .filter_map(|id| doc_view::item(self.doc(), *id))
+            .filter_map(|clip| Some((clip.start, clip.end()?)))
+            .collect();
+        let lanes: Vec<LaneId> = doc_view::showing(self.doc())
+            .map(|sequence| doc_view::lanes_of(self.doc(), sequence))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|lane| !self.lane_locked(*lane))
+            .collect();
+        Command::Batch {
+            commands: vec![
+                Command::RemoveClips {
+                    items: doomed,
+                    ripple: false,
+                },
+                Command::CloseGaps { lanes, ranges },
+            ],
+        }
     }
 
     /// Paste Attributes: what the copied clip is dressed in, laid on the
@@ -1773,7 +1805,7 @@ impl Studio {
 
     /// A compound clip, the one named or the one selected, back as the
     /// clips it was made of.
-    pub fn break_compound(&mut self, id: Option<&str>) {
+    pub fn break_compound(&mut self, id: Option<&str>, keep: bool) {
         self.flush_commit();
         let target = id.map(str::to_owned).or_else(|| self.sole_selection());
         let Some((item, clip)) = target
@@ -1787,7 +1819,18 @@ impl Studio {
             return;
         }
         self.selection.clear();
-        self.apply(Command::BreakCompound { item });
+        self.apply(Command::BreakCompound { item, keep });
+    }
+
+    /// A compound clip given a copy of what is inside it.
+    pub fn make_compound_unique(&mut self, id: &str) {
+        self.flush_commit();
+        let Some(item) = doc_view::parse::<ItemId>(id) else {
+            return;
+        };
+        if doc_view::item(self.doc(), item).is_some_and(doc_view::is_compound) {
+            self.apply(Command::MakeCompoundUnique { item });
+        }
     }
 
     /// The timelines from the outermost down to the one showing: where it

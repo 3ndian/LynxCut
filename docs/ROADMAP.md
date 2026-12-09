@@ -57,6 +57,13 @@ everything I hear" (121); preview handles (126): corner/side scale about the
 centre, Option+side squash one axis, Shift+side crop an edge, Shift+corner
 crop two edges.
 
+Patch 128 (uncompiled): compound clips - Make unique (copy of the inside),
+Break apart now keeps the part the compound showed, its opacity, volume, size
+and place, and Break apart (clean) puts the whole inside back; ripple delete
+closes the gap on every unlocked lane (stretches still covered by another lane
+stay open); trim mode on T (drag = slip, Option-drag = slide, drag a touching
+cut = roll); drag an effect card's header to reorder.
+
 ## 3. Planned features, in the order to do them
 
 0. **Library pane: one navigation column** (L8, L10, L11; patches 66-67) -
@@ -102,7 +109,9 @@ crop two edges.
    spare compound stays on the shelf); keyframes set on the compound item itself
    are ignored; reversed compounds draw nothing; double-click to open; captions,
    auto-duck and render-selection do not see compound audio yet; orphan
-   sequences left after a clip is deleted; a "linked x N" badge.
+   sequences left after a clip is deleted; a "linked x N" badge. Done in 128: Make
+   unique; Break apart keeping settings (speed 100% only, no keys/turn/stretch on the
+   compound; else use clean).
 9. **Roll trim, slip and slide** (T2, T5) - Built by key (patch 104). Still to do:
    the T trim mode and dragging them with the pointer.
 9a. **Planned next:** a property chip on a clip ("Volume v", Opacity, Scale, Position,
@@ -119,7 +128,10 @@ crop two edges.
    perspective as a mirrored pair). Guide-snapping on corner drag was lost when
    Shift became crop - put it back on another key if missed.
 9c. **Editor behaviour review:** ripple delete, sync lock, snapping, trim modes
-   (T trim mode), single reorderable effects-layers list, ducking settings UI,
+   (T trim mode and ripple delete: Built, patch 128; sync lock as a setting, snapping and the
+   other trim modes still to review), one list that mixes Adjust, effects and masks in
+   a single order (needs the compositor's fixed order opened up; for now the
+   Effects cards reorder by drag), ducking settings UI,
    Premiere/Vegas key sets do not bind the new actions yet, key-set name does not
    follow brand.txt, reveal-in-bin scroll, word panel and caption position.
 9d. **Presets:** rename/delete/import/export; transition, motion, colour-grade

@@ -304,6 +304,70 @@ impl Ed<'_> {
         Ok(())
     }
 
+    /// `moveClipsPush`: each clip to its place, and what is in the way is
+    /// shoved ahead of it instead of cut: clips from the landing on go
+    /// later, one lying over the landing's start goes earlier. Nothing is
+    /// lost. Earlier clips are packed at the start of the timeline at the
+    /// tightest, and the landing is held back to leave them room.
+    pub(crate) fn move_clips_push(&mut self, moves: &[ClipMove]) -> Result<(), CommandError> {
+        let moving: Vec<ItemId> = moves.iter().map(|step| step.item).collect();
+        for step in moves {
+            let Some(item) = self.d.items.get(step.item).cloned() else {
+                continue;
+            };
+            let home = self.sequence_of(item.lane)?;
+            let lane = step
+                .lane
+                .filter(|lane| self.d.lanes.get(*lane).is_some_and(|l| l.sequence == home))
+                .unwrap_or(item.lane);
+            let len = item.len.get();
+            let others: Vec<(ItemId, i64, i64)> = self
+                .d
+                .items
+                .index()
+                .on_lane(lane)
+                .filter(|(id, _, _)| !moving.contains(id))
+                .map(|(id, from, to)| (id, from.get(), to.get()))
+                .collect();
+            let mut start = floor_zero(step.start).get();
+            // Clips lying over the start, or before it, give way backwards.
+            let back = |start: i64| -> (Vec<(ItemId, i64)>, i64) {
+                let mut moved = Vec::new();
+                let mut edge = start;
+                for (id, from, to) in others.iter().rev().filter(|(_, from, _)| *from < start) {
+                    if *to <= edge {
+                        break;
+                    }
+                    edge -= to - from;
+                    moved.push((*id, edge));
+                }
+                (moved, edge)
+            };
+            let (_, edge) = back(start);
+            if edge < 0 {
+                start -= edge;
+            }
+            let (mut shifts, _) = back(start);
+            let mut cur = start + len;
+            for (id, from, to) in others.iter().filter(|(_, from, _)| *from >= start) {
+                if *from < cur {
+                    shifts.push((*id, cur));
+                    cur += to - from;
+                } else {
+                    cur = *to;
+                }
+            }
+            for (id, at) in shifts {
+                self.update(id, |item| item.start = Tick::new(at))?;
+            }
+            self.update(step.item, |item| {
+                item.lane = lane;
+                item.start = Tick::new(start);
+            })?;
+        }
+        Ok(())
+    }
+
     /// `addClipsOverwrite`.
     pub(crate) fn add_clips_overwrite(
         &mut self,
@@ -617,7 +681,18 @@ impl Ed<'_> {
                     change = change.min(high - (b.offset + b.len));
                 }
             }
-            None => change = change.max(Tick::ZERO - item.start),
+            None => {
+                // Not touching what is before it: it can slide back as far
+                // as the clip before it ends, or the start of the timeline.
+                let floor = around
+                    .iter()
+                    .filter(|(other, _, e)| *other != id && *e <= item.start)
+                    .map(|(_, _, e)| *e)
+                    .max()
+                    .unwrap_or(Tick::ZERO)
+                    .max(Tick::ZERO);
+                change = change.max(floor - item.start);
+            }
         }
         if let Some((_, a)) = &after {
             change = change.min(a.len.dur() - MIN_LEN.min(a.len).dur());
@@ -625,7 +700,18 @@ impl Ed<'_> {
                 change = change.max(low - a.offset);
             }
         }
-        // With nothing after it, the clip is free to run on.
+        if after.is_none() {
+            // Not touching what is after it: as far as that clip starts.
+            if let Some(ceiling) = around
+                .iter()
+                .filter(|(other, s, _)| *other != id && *s >= end)
+                .map(|(_, s, _)| *s)
+                .min()
+            {
+                change = change.min(ceiling - end);
+            }
+        }
+        // With nothing after it at all, the clip is free to run on.
         if change == TickDur::ZERO {
             return Ok(());
         }
@@ -1275,23 +1361,88 @@ impl Ed<'_> {
     }
 
     /// `breakCompound`: a compound clip's clips back on the timeline where
-    /// the compound clip was, and the compound clip gone. Only one at its
-    /// own pace, from its start.
-    pub(crate) fn break_compound(&mut self, item: ItemId) -> Result<(), CommandError> {
+    /// the compound clip was, and the compound clip gone. With `keep`, what
+    /// the compound clip had done to them goes with them: the part of the
+    /// inside it showed, its opacity and volume, and its size and place.
+    /// Without, the whole inside is put back as it was made.
+    pub(crate) fn break_compound(&mut self, item: ItemId, keep: bool) -> Result<(), CommandError> {
         let Some(nest_item) = self.d.items.get(item).map(|held| Item::clone(held)) else {
             return Ok(());
         };
         let Content::Nest(nest) = &nest_item.content else {
             return Ok(());
         };
-        let plain = matches!(&nest.time, TimeMap::Linear { src_in, speed }
-            if *src_in == Tick::ZERO && speed.display() == 1.0);
-        if !plain || nest_item.offset != Tick::ZERO {
-            return refuse("Set the compound clip back to its own speed and start first.");
+        let (from, to) = match &nest.time {
+            TimeMap::Linear { src_in, speed } if keep => {
+                if speed.display() != 1.0 {
+                    return refuse("Set the compound clip back to its own speed first.");
+                }
+                let from = src_in.get() + nest_item.offset.get();
+                (from, from + nest_item.len.dur().get())
+            }
+            _ if keep => {
+                return refuse("Set the compound clip back to its own speed first.");
+            }
+            _ => (0, i64::MAX),
+        };
+        let p = &nest_item.picture;
+        let (kept_scale, kept_x, kept_y) = (p.scale.value, p.offset_x.value, p.offset_y.value);
+        if keep {
+            let held = |a: &crate::model::Animated<f64>, v: f64| a.keys.is_empty() && a.value == v;
+            if !(held(&p.rotation, 0.0)
+                && held(&p.stretch_x, 1.0)
+                && held(&p.stretch_y, 1.0)
+                && p.scale.keys.is_empty()
+                && p.offset_x.keys.is_empty()
+                && p.offset_y.keys.is_empty())
+            {
+                return refuse(
+                    "Take the compound clip's keyframes, turn and stretch off first, or use Break apart (clean).",
+                );
+            }
         }
         let outer = self.sequence_of(nest_item.lane)?;
         let inner = nest.sequence;
-        let shift = nest_item.start - Tick::ZERO;
+        let shift = if keep {
+            TickDur::new(nest_item.start.get() - from)
+        } else {
+            nest_item.start - Tick::ZERO
+        };
+        // What the compound clip showed: the rest of the inside is cut off.
+        if keep {
+            for lane in lanes(self.d, inner) {
+                let on: Vec<(ItemId, Item)> = self
+                    .d
+                    .items
+                    .index()
+                    .on_lane(lane)
+                    .filter_map(|(id, _, _)| Some((id, Item::clone(self.d.items.get(id)?))))
+                    .collect();
+                for (id, held) in on {
+                    let (s, e) = (held.start.get(), held.start.get() + held.len.dur().get());
+                    if e <= from || s >= to {
+                        self.take_out(id)?;
+                        continue;
+                    }
+                    let (new_s, new_e) = (s.max(from), e.min(to));
+                    if let Some(len) = TickLen::new(new_e - new_s) {
+                        let head = new_s - s;
+                        self.update(id, |cut| {
+                            cut.start = Tick::new(new_s);
+                            cut.len = len;
+                            cut.offset = Tick::new(cut.offset.get() + head);
+                        })?;
+                    }
+                }
+            }
+        }
+        let (opacity, volume) = (p.opacity.value, nest_item.sound.volume.value);
+        let times = |a: &mut crate::model::Animated<f64>, by: f64| {
+            a.value *= by;
+            for key in &mut a.keys {
+                key.value *= by;
+            }
+        };
         let mut homes: Vec<LaneId> = Vec::new();
         for lane in lanes(self.d, inner) {
             let on: Vec<(ItemId, Item)> = self
@@ -1320,6 +1471,23 @@ impl Ed<'_> {
                 self.update(id, |moved| {
                     moved.lane = home;
                     moved.start = held.start + shift;
+                    if keep {
+                        times(&mut moved.picture.opacity, opacity);
+                        times(&mut moved.sound.volume, volume);
+                        if kept_scale != 1.0 || kept_x != 0.0 || kept_y != 0.0 {
+                            times(&mut moved.picture.scale, kept_scale);
+                            times(&mut moved.picture.offset_x, kept_scale);
+                            times(&mut moved.picture.offset_y, kept_scale);
+                            moved.picture.offset_x.value += kept_x;
+                            moved.picture.offset_y.value += kept_y;
+                            for key in &mut moved.picture.offset_x.keys {
+                                key.value += kept_x;
+                            }
+                            for key in &mut moved.picture.offset_y.keys {
+                                key.value += kept_y;
+                            }
+                        }
+                    }
                 })?;
             }
         }
@@ -1332,6 +1500,149 @@ impl Ed<'_> {
         if self.d.view.showing == Some(inner) {
             self.d.view.showing = Some(outer);
         }
+        Ok(())
+    }
+
+    /// `closeGaps`.
+    pub(crate) fn close_gaps(
+        &mut self,
+        on: &[LaneId],
+        ranges: &[(Tick, Tick)],
+    ) -> Result<(), CommandError> {
+        let mut merged: Vec<(i64, i64)> = ranges
+            .iter()
+            .map(|(a, b)| (a.get(), b.get()))
+            .filter(|(a, b)| a < b)
+            .collect();
+        merged.sort_unstable();
+        let mut joined: Vec<(i64, i64)> = Vec::new();
+        for (a, b) in merged {
+            match joined.last_mut() {
+                Some(last) if a <= last.1 => last.1 = last.1.max(b),
+                _ => joined.push((a, b)),
+            }
+        }
+        // From the right, so what moves never shifts a range still to do.
+        for (from, to) in joined.into_iter().rev() {
+            let mut busy: Vec<(i64, i64)> = Vec::new();
+            for lane in on {
+                for (_, start, end) in self.d.items.index().on_lane(*lane) {
+                    let (s, e) = (start.get(), end.get());
+                    if e > from && s < to {
+                        busy.push((s.max(from), e.min(to)));
+                    }
+                }
+            }
+            busy.sort_unstable();
+            let mut free: Vec<(i64, i64)> = Vec::new();
+            let mut at = from;
+            for (s, e) in busy {
+                if s > at {
+                    free.push((at, s));
+                }
+                at = at.max(e);
+            }
+            if at < to {
+                free.push((at, to));
+            }
+            for (start, end) in free.into_iter().rev() {
+                let by = TickDur::new(start - end);
+                for lane in on {
+                    let movers: Vec<(ItemId, Tick)> = self
+                        .d
+                        .items
+                        .index()
+                        .on_lane(*lane)
+                        .filter(|(_, s, _)| s.get() >= end)
+                        .map(|(id, s, _)| (id, s))
+                        .collect();
+                    for (id, s) in movers {
+                        self.update(id, |item| item.start = s + by)?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// `makeCompoundUnique`: the compound clip gets a copy of what is
+    /// inside it, so changing one no longer changes the other.
+    pub(crate) fn make_compound_unique(&mut self, item: ItemId) -> Result<(), CommandError> {
+        let Some(nest_item) = self.d.items.get(item).map(|held| Item::clone(held)) else {
+            return Ok(());
+        };
+        let Content::Nest(nest) = &nest_item.content else {
+            return Ok(());
+        };
+        let inner = nest.sequence;
+        let Some(source) = self
+            .d
+            .sequences
+            .get(inner)
+            .map(|held| Sequence::clone(held))
+        else {
+            return Ok(());
+        };
+        let copy_id: crate::model::SequenceId = self.mint()?;
+        let mut copy = source.clone();
+        copy.name = format!("{} copy", source.name);
+        copy.markers = Vec::new();
+        self.d.sequences.insert(copy_id, copy)?;
+        let mut made: BTreeMap<ItemId, ItemId> = BTreeMap::new();
+        let mut regrouped: Vec<(u32, u32)> = Vec::new();
+        for lane in lanes(self.d, inner) {
+            let Some(held) = self
+                .d
+                .lanes
+                .get(lane)
+                .map(|held| crate::model::Lane::clone(held))
+            else {
+                continue;
+            };
+            let mut twin = held;
+            twin.sequence = copy_id;
+            let twin_id: LaneId = self.mint()?;
+            self.d.lanes.insert(twin_id, twin)?;
+            let on: Vec<(ItemId, Item)> = self
+                .d
+                .items
+                .index()
+                .on_lane(lane)
+                .filter_map(|(id, _, _)| Some((id, Item::clone(self.d.items.get(id)?))))
+                .collect();
+            for (id, held) in on {
+                let mut again = self.copy_of(&held)?;
+                again.lane = twin_id;
+                again.link = None;
+                if let Some(group) = held.group {
+                    let to = match regrouped.iter().find(|(from, _)| *from == group) {
+                        Some((_, to)) => *to,
+                        None => {
+                            let to = self.tail_group(group, Tick::ZERO);
+                            regrouped.push((group, to));
+                            to
+                        }
+                    };
+                    again.group = Some(to);
+                }
+                made.insert(id, self.insert_item(again)?);
+            }
+        }
+        // The ties between clips inside carry over to the copies.
+        for (old, new) in &made {
+            let Some(link) = self.d.items.get(*old).and_then(|held| held.link.clone()) else {
+                continue;
+            };
+            if let Some(to) = made.get(&link.to) {
+                let link = crate::model::Link { to: *to, ..link };
+                self.update(*new, |held| held.link = Some(link))?;
+            }
+        }
+        self.update(item, |held| {
+            if let Content::Nest(nest) = &mut held.content {
+                nest.sequence = copy_id;
+            }
+        })?;
         Ok(())
     }
 }

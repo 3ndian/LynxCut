@@ -1311,3 +1311,14 @@ second place for the same thing.
 - **One word at a time** (`one_word`, preset key `oneWord`): each word is shown alone, in the highlight
   colour, from when it starts to when the next starts; nothing shows before the first word.
 - Not yet: saving a look back out as a preset, ASS import, Lottie, motion inside a preset.
+
+
+## Ripple delete and trim mode (2026-12-08)
+
+- **R1.** Ripple delete removes the clips, then closes each stretch they filled
+  on every lane that is not locked, by the length of that stretch. A stretch
+  something on those lanes still covers is not closed. Everything after it on
+  the lanes moves together, so nothing falls out of step.
+- **R2.** Trim mode (T): dragging a clip slips its footage; Option-drag slides
+  the clip between neighbours; dragging where two clips touch rolls that cut;
+  an edge with nothing against it trims. All by whole frames.

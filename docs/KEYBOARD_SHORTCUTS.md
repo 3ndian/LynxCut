@@ -104,3 +104,31 @@ Click a picture on the preview to see its handles.
 | `Shift` + `Option` + corner | Skews both ways: the corner follows the pointer, the opposite corner stays put |
 
 Titles and shapes keep their own side handles (wrap width, box size).
+
+## Where a dragged clip lands
+
+`Shift+T` switches between two ways a clip behaves when you drop it onto
+others on the same lane:
+
+| Mode | Does |
+|---|---|
+| Overwrite (default) | The clip covers what is under it: that is trimmed, cut in two, or removed |
+| Push | The clip shoves the neighbours ahead of it, so nothing is cut or lost. Clips before it pack against the start of the timeline at the tightest |
+
+## Trim mode
+
+`T` turns trim mode on and off. While it is on:
+
+| Drag | Does |
+|---|---|
+| A clip | Slips the footage under it (the clip stays, the picture moves) |
+| `Option` + a clip | Slides it between its neighbours |
+| A cut where two clips touch | Rolls the cut |
+| An edge with nothing against it | Trims as usual |
+
+Drags move by whole frames. `Shift`+`Delete` ripples: the gap closes on every
+lane that is not locked, so music, titles and captions stay in step. A stretch
+that something on another lane still covers stays open.
+
+In the Effects list, drag a card's header up or down to change its place in
+the order; the other cards fold while you drag.

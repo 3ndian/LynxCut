@@ -2473,6 +2473,26 @@ impl Studio {
                     !locked,
                 ),
             );
+            rows.insert(
+                at + 2,
+                action(
+                    "break-compound-clean",
+                    t("studio.breakCompoundClean"),
+                    Glyph::None,
+                    "",
+                    !locked,
+                ),
+            );
+            rows.insert(
+                at + 3,
+                action(
+                    "unique-compound",
+                    t("studio.uniqueCompound"),
+                    Glyph::None,
+                    "",
+                    !locked,
+                ),
+            );
         }
         // The picture sized to the frame, whole or covering it: beside the
         // inspector's two buttons, where a vertical cut is assembled clip

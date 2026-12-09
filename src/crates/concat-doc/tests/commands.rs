@@ -2784,7 +2784,10 @@ fn clips_become_a_compound_clip_that_stretches_and_breaks_apart() {
             ripple: false,
         },
     );
-    exec(&mut h, Command::BreakCompound { item: compound });
+    exec(&mut h, Command::BreakCompound {
+            item: compound,
+            keep: true,
+        });
     assert_eq!(item(&h, one).start, secs(1.0));
     assert_eq!(item(&h, two).start, secs(6.0));
     assert!(m(&h).items.get(compound).is_none());

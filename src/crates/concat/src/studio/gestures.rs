@@ -111,6 +111,13 @@ impl Studio {
             };
             return;
         }
+        // Trim mode: a drag on the clip or a cut is a slip, a slide or a roll.
+        if self.trim_mode
+            && let Some(tool) = self.trim_tool_press(id, &clip, edge)
+        {
+            self.gesture = tool;
+            return;
+        }
         // An edge pulled with several clips selected pulls the same edge of
         // each of them, by the same amount.
         if edge >= 0 && self.selection.iter().any(|held| held == id) {
@@ -163,6 +170,83 @@ impl Studio {
         };
     }
 
+    /// What a press in trim mode starts: on a clip's body a slip, or a slide
+    /// with Option down; on an edge where a neighbour touches, a roll of
+    /// that cut. An edge with nothing against it is an ordinary trim.
+    fn trim_tool_press(&self, id: &str, clip: &Item, edge: i32) -> Option<Gesture> {
+        let item = doc_view::parse::<ItemId>(id)?;
+        let (kind, items, pair) = if edge < 0 {
+            if self.alt_held {
+                (TrimKind::Slide, vec![item], None)
+            } else {
+                let mut picked: Vec<ItemId> = self
+                    .selected_ids()
+                    .into_iter()
+                    .filter(|held| {
+                        doc_view::item(self.doc(), *held)
+                            .is_some_and(|other| !self.lane_locked(other.lane))
+                    })
+                    .collect();
+                if !picked.contains(&item) {
+                    picked = vec![item];
+                }
+                (TrimKind::Slip, picked, None)
+            }
+        } else {
+            let (start, end) = (clip.start, doc_view::end(clip));
+            let mut pair = None;
+            for (other_id, other) in doc_view::on_lane(self.doc(), clip.lane) {
+                if other_id == item {
+                    continue;
+                }
+                if edge == 0 && doc_view::end(other) == start {
+                    pair = Some((other_id, item));
+                }
+                if edge == 1 && other.start == end {
+                    pair = Some((item, other_id));
+                }
+            }
+            (TrimKind::Roll, Vec::new(), Some(pair?))
+        };
+        Some(Gesture::TrimTool {
+            kind,
+            items,
+            pair,
+            delta: TickDur::ZERO,
+            started: false,
+        })
+    }
+
+    /// The command a trim-mode drag amounts to at `delta`.
+    fn trim_tool_command(
+        kind: TrimKind,
+        items: &[ItemId],
+        pair: Option<(ItemId, ItemId)>,
+        delta: TickDur,
+    ) -> Option<Command> {
+        match kind {
+            TrimKind::Slip => {
+                let mut commands: Vec<Command> = items
+                    .iter()
+                    .map(|item| Command::SlipClip { item: *item, delta })
+                    .collect();
+                match commands.len() {
+                    0 => None,
+                    1 => commands.pop(),
+                    _ => Some(Command::Batch { commands }),
+                }
+            }
+            TrimKind::Slide => Some(Command::SlideClip {
+                item: *items.first()?,
+                delta,
+            }),
+            TrimKind::Roll => {
+                let (left, right) = pair?;
+                Some(Command::RollTrim { left, right, delta })
+            }
+        }
+    }
+
     /// Each of `ids` with the copy that Duplicate would make of it: the
     /// document is asked, and its ids are handed out the same way when the
     /// command is made for real, so the pairs hold for the drop.
@@ -194,6 +278,16 @@ impl Studio {
             .collect()
     }
 
+    /// The command that lands `moves` on a lane: over what is there, or,
+    /// in push mode, shoving it ahead of them.
+    fn landing_command(&self, moves: Vec<ClipMove>) -> Command {
+        if self.push_mode {
+            Command::MoveClipsPush { moves }
+        } else {
+            Command::MoveClipsOverwrite { moves }
+        }
+    }
+
     /// `moves` of the clips grabbed, made the moves of their copies, with
     /// the Duplicate that makes them in front.
     fn copy_command(&self, moves: Vec<ClipMove>, new_row: Option<bool>) -> Command {
@@ -214,7 +308,7 @@ impl Studio {
                 Command::DuplicateClips { items: ids },
                 match new_row {
                     Some(bottom) => Command::MoveClipsToNewTrack { moves, bottom },
-                    None => Command::MoveClipsOverwrite { moves },
+                    None => self.landing_command(moves),
                 },
             ],
         }
@@ -403,7 +497,8 @@ impl Studio {
         let mut gesture = std::mem::replace(&mut self.gesture, Gesture::None);
         if let Gesture::Move { started, .. }
         | Gesture::Trim { started, .. }
-        | Gesture::Retime { started, .. } = &mut gesture
+        | Gesture::Retime { started, .. }
+        | Gesture::TrimTool { started, .. } = &mut gesture
             && !*started
         {
             if in_dead_zone(seconds, pixels, self.lanes.seconds_per_pixel) {
@@ -411,6 +506,30 @@ impl Studio {
                 return;
             }
             *started = true;
+        }
+        if let Gesture::TrimTool {
+            kind,
+            items,
+            pair,
+            delta,
+            started: true,
+        } = &mut gesture
+        {
+            // Whole frames; a slip follows the pointer, so the footage goes
+            // the other way in its own time.
+            let fps = f64::from(self.frame_rate().round().max(1.0));
+            let frames = (f64::from(seconds) * fps).round();
+            let signed = if *kind == TrimKind::Slip {
+                -frames
+            } else {
+                frames
+            };
+            *delta = TickDur::from_display_seconds(signed / fps).unwrap_or(TickDur::ZERO);
+            if let Some(command) = Self::trim_tool_command(*kind, items, *pair, *delta) {
+                self.preview_edit(&command);
+            }
+            self.gesture = gesture;
+            return;
         }
         match &gesture {
             Gesture::Move {
@@ -487,11 +606,7 @@ impl Studio {
                 let command = if copy {
                     self.copy_command(moves, None)
                 } else {
-                    doc_view::sweep_strays(
-                        &self.document,
-                        Command::MoveClipsOverwrite { moves },
-                        &ids,
-                    )
+                    doc_view::sweep_strays(&self.document, self.landing_command(moves), &ids)
                 };
                 // The echo shows where the clips will land by the
                 // document's own rule, or back where they started when it
@@ -641,6 +756,7 @@ impl Studio {
             | Gesture::StageRotate { .. }
             | Gesture::StageStretch { .. }
             | Gesture::StageHandle { .. }
+            | Gesture::TrimTool { .. }
             | Gesture::TextWidth { .. }
             | Gesture::TextHeight { .. }
             | Gesture::StageMask { .. }
@@ -725,11 +841,8 @@ impl Studio {
                     self.apply(Command::MoveClipsToNewTrack { moves, bottom });
                 } else if moved_any(&moves, |id| doc_view::item(self.committed(), id)) {
                     let ids: Vec<ItemId> = moves.iter().map(|wanted| wanted.item).collect();
-                    let command = doc_view::sweep_strays(
-                        &self.document,
-                        Command::MoveClipsOverwrite { moves },
-                        &ids,
-                    );
+                    let command =
+                        doc_view::sweep_strays(&self.document, self.landing_command(moves), &ids);
                     self.apply(command);
                 }
             }
@@ -830,6 +943,20 @@ impl Studio {
                     .map_or(0.0, |cut| doc_view::len_secs(cut.len));
                 if (new_duration - f64::from(original_duration)).abs() > 1e-4 {
                     self.set_clip_transition_duration(&clip, new_duration);
+                }
+            }
+            Gesture::TrimTool {
+                kind,
+                items,
+                pair,
+                delta,
+                started,
+            } => {
+                if started
+                    && delta != TickDur::ZERO
+                    && let Some(command) = Self::trim_tool_command(kind, &items, pair, delta)
+                {
+                    self.apply(command);
                 }
             }
             Gesture::None => {}

@@ -312,6 +312,8 @@ export component PresetStack inherits VerticalLayout {
     /// A row's header pressed: it was picked, as well as folded or opened.
     callback picked(index: int);
     callback move-by(index: int, delta: int);
+    /// A card is being dragged to another place: the others fold.
+    property <bool> reordering;
     callback remove(index: int);
     /// The reset button on a header: `mode` 0 is every value back at the
     /// playhead, 1 everything including keyframes, 2 the keyframes alone.
@@ -400,6 +402,15 @@ export component PresetStack inherits VerticalLayout {
                 /// Folded to its header: a long chain stays scannable, and
                 /// what is dialled in stays put.
                 property <bool> open: true;
+                /// Open and not mid-drag: while a card is dragged to a new
+                /// place every card folds, so each is one step tall.
+                property <bool> shown: self.open && !root.reordering;
+                /// The place the card being dragged is in now, where the
+                /// drag began, and where the pointer was, on the window.
+                property <int> cur;
+                property <int> first;
+                property <length> press-y;
+                property <bool> dragged;
                 padding-bottom: self.hidden ? 0px : 8px;
 
                 if !self.hidden: Rectangle {
@@ -411,7 +422,7 @@ export component PresetStack inherits VerticalLayout {
                     animate border-color { duration: 120ms; }
 
                     VerticalLayout {
-                        padding-bottom: link.open ? 10px : 0px;
+                        padding-bottom: link.shown ? 10px : 0px;
                         spacing: 6px;
 
                         // The header: the link's switch, its name - which
@@ -420,8 +431,51 @@ export component PresetStack inherits VerticalLayout {
                             height: 38px;
 
                             head-touch := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { link.open = !link.open; root.picked(index); }
+                                mouse-cursor: self.pressed && link.dragged ? MouseCursor.grabbing : MouseCursor.pointer;
+                                /// The place the pointer's distance from the press asks for.
+                                property <int> want: Math.clamp(link.first
+                                    + Math.round((self.absolute-position.y + self.mouse-y - link.press-y) / 46px),
+                                    0, root.applied.length - 1);
+
+                                pointer-event(event) => {
+                                    if (event.button == PointerEventButton.left
+                                        && event.kind == PointerEventKind.down) {
+                                        link.dragged = false;
+                                        link.cur = index;
+                                        link.first = index;
+                                        link.press-y = self.absolute-position.y + self.mouse-y;
+                                    } else if (event.kind == PointerEventKind.up
+                                        || event.kind == PointerEventKind.cancel) {
+                                        root.reordering = false;
+                                    }
+                                }
+
+                                // Dragging a header carries its card to
+                                // another place in the order, a step each
+                                // time the pointer passes a card.
+                                moved => {
+                                    if (self.pressed && root.applied.length > 1) {
+                                        if (!link.dragged
+                                            && Math.abs(self.absolute-position.y + self.mouse-y - link.press-y) > 6px) {
+                                            link.dragged = true;
+                                            root.reordering = true;
+                                        }
+                                        if (link.dragged && self.want > link.cur) {
+                                            root.move-by(link.cur, 1);
+                                            link.cur += 1;
+                                        } else if (link.dragged && self.want < link.cur) {
+                                            root.move-by(link.cur, -1);
+                                            link.cur -= 1;
+                                        }
+                                    }
+                                }
+
+                                clicked => {
+                                    if (!link.dragged) {
+                                        link.open = !link.open;
+                                        root.picked(index);
+                                    }
+                                }
                             }
 
                             HorizontalLayout {
@@ -522,7 +576,7 @@ export component PresetStack inherits VerticalLayout {
                                 VerticalLayout {
                                     alignment: center;
                                     Icon {
-                                        glyph: link.open ? Glyph.chevron-down : Glyph.chevron-right;
+                                        glyph: link.shown ? Glyph.chevron-down : Glyph.chevron-right;
                                         size: 12px;
                                         tint: Theme.fg-dim;
                                     }
@@ -531,7 +585,7 @@ export component PresetStack inherits VerticalLayout {
                             }
                         }
 
-                        if link.open && item.known: Rectangle {
+                        if link.shown && item.known: Rectangle {
                             height: 1px;
                             background: Theme.line;
                         }
@@ -543,8 +597,8 @@ export component PresetStack inherits VerticalLayout {
                     // never shows a number that is not the document's.
                     for p in root.params: Rectangle {
                             property <AppliedParamData> data: p;
-                            visible: link.open && p.entry == index;
-                            height: link.open && p.entry == index ? knob.preferred-height : 0;
+                            visible: link.shown && p.entry == index;
+                            height: link.shown && p.entry == index ? knob.preferred-height : 0;
                             opacity: item.on ? 1.0 : 0.5;
                             changed data => { knob.value = self.data.value; }
 
@@ -573,8 +627,8 @@ export component PresetStack inherits VerticalLayout {
                         // The link's colours: a swatch that opens the
                         // picker, and the hex, typed as well as read.
                         for c in root.colours: Rectangle {
-                            visible: link.open && c.entry == index;
-                            height: link.open && c.entry == index ? swatch.preferred-height : 0;
+                            visible: link.shown && c.entry == index;
+                            height: link.shown && c.entry == index ? swatch.preferred-height : 0;
 
                             swatch := ColourField {
                                 label: c.label;
@@ -595,8 +649,8 @@ export component PresetStack inherits VerticalLayout {
 
                         // The link's choices, as segments.
                         for ch in root.choices: Rectangle {
-                            visible: link.open && ch.entry == index;
-                            height: link.open && ch.entry == index ? segments.preferred-height : 0;
+                            visible: link.shown && ch.entry == index;
+                            height: link.shown && ch.entry == index ? segments.preferred-height : 0;
                             opacity: item.on ? 1.0 : 0.5;
 
                             segments := ChainChoice {
@@ -610,8 +664,8 @@ export component PresetStack inherits VerticalLayout {
 
                         // The link's wheels, three in a row, and its curves.
                         for g in root.wheel-groups: Rectangle {
-                            visible: link.open && g.entry == index;
-                            height: link.open && g.entry == index ? trio.preferred-height : 0;
+                            visible: link.shown && g.entry == index;
+                            height: link.shown && g.entry == index ? trio.preferred-height : 0;
 
                             trio := HorizontalLayout {
                                 padding-left: Theme.pad;
@@ -634,8 +688,8 @@ export component PresetStack inherits VerticalLayout {
                             }
                         }
                         for g in root.curve-groups: Rectangle {
-                            visible: link.open && g.entry == index;
-                            height: link.open && g.entry == index ? graph.preferred-height : 0;
+                            visible: link.shown && g.entry == index;
+                            height: link.shown && g.entry == index ? graph.preferred-height : 0;
 
                             graph := CurveEditor {
                                 padding-left: Theme.pad;

@@ -149,6 +149,16 @@ pub const ACTIONS: &[Action] = &[
         id: "retime",
         defaults: &["ctrl+r"],
     },
+    // Trim mode: drag a clip to slip, Option-drag to slide, drag a cut to roll.
+    Action {
+        id: "trim-mode",
+        defaults: &["t"],
+    },
+    // Where a dragged clip lands on others: cover them, or shove them.
+    Action {
+        id: "push-mode",
+        defaults: &["shift+t"],
+    },
     // Captions over the In to Out range, or the whole timeline.
     Action {
         id: "auto-captions",
@@ -355,6 +365,8 @@ pub fn name(id: &str) -> String {
         "delete-right" => i18n::t("shortcuts.deleteRight"),
         "split-tool" => i18n::t("shortcuts.splitTool"),
         "retime" => i18n::t("shortcuts.retime"),
+        "trim-mode" => i18n::t("shortcuts.trimMode"),
+        "push-mode" => i18n::t("shortcuts.pushMode"),
         "auto-captions" => i18n::t("shortcuts.autoCaptions"),
         "mute" => i18n::t("studio.mute"),
         "reveal-in-bin" => i18n::t("studio.revealInBin"),
