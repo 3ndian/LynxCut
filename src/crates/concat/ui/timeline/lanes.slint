@@ -275,6 +275,13 @@ component Clip inherits Rectangle {
     // at a wide zoom was all edge at 6px a side, every press on it a trim,
     // and a press on an edge does not bring a clip's effect handles out.
     property <length> edge-reach: Math.min(root.edge-grab, root.width / 3);
+    /// Trim mode (T): an edge pulled ripples the lane, the body slips.
+    in property <bool> trim-mode: false;
+    /// A trim tool on its own key: 1 slip, 2 slide, 3 roll, 4 ripple, 0 none.
+    in property <int> edit-tool: 0;
+    /// The strip of an edge nearest a seam, half the edge's grab: the cut
+    /// itself, which rolls. The rest of the edge is that clip's own.
+    property <length> seam-reach: root.edge-reach / 2;
     property <int> edge-at: (root.has-transition && touch.mouse-x < root.edge-reach) ? -1
         : touch.mouse-x < root.edge-reach ? 0
         : touch.mouse-x > root.width - root.edge-reach ? 1
@@ -282,6 +289,17 @@ component Clip inherits Rectangle {
 
     // The upper half of an edge of a clip in retime mode pulls its speed;
     // the lower half still trims.
+    // With the roll tool the whole edge is the cut; with another tool, none
+    // of it is.
+    property <bool> seam-at: !root.has-transition && root.edit-tool != 1 && root.edit-tool != 2
+        && root.edit-tool != 4
+        && ((root.edit-tool == 3 && root.edge-at == 0 && root.item.seam-start)
+            || (root.edit-tool == 3 && root.edge-at == 1 && root.item.seam-end)
+            || (root.edit-tool == 0 && root.edge-at == 0 && root.item.seam-start
+                && touch.mouse-x < root.seam-reach)
+            || (root.edit-tool == 0 && root.edge-at == 1 && root.item.seam-end
+                && touch.mouse-x > root.width - root.seam-reach));
+
     property <bool> retime-grab: root.item.retime && root.edge-at >= 0
         && touch.mouse-y < root.height * 0.5;
 
@@ -683,7 +701,14 @@ component Clip inherits Rectangle {
         property <bool> key-drag;
         mouse-cursor: root.tool == TimelineTool.split ? MouseCursor.crosshair
             : root.retime-grab ? MouseCursor.col-resize
-            : root.edge-at >= 0 ? MouseCursor.ew-resize : MouseCursor.grab;
+            : root.seam-at ? MouseCursor.col-resize
+            : root.edit-tool == 3 ? MouseCursor.default
+            : root.edit-tool == 1 || root.edit-tool == 2 ? MouseCursor.move
+            : root.edit-tool == 4 ? (root.edge-at == 0 ? MouseCursor.w-resize
+                : root.edge-at == 1 ? MouseCursor.e-resize : MouseCursor.default)
+            : root.edge-at == 0 ? MouseCursor.w-resize
+            : root.edge-at == 1 ? MouseCursor.e-resize
+            : root.trim-mode ? MouseCursor.move : MouseCursor.grab;
 
         changed mouse-x => {
             if (self.has-hover && !self.pressed) { root.hovered(self.mouse-x); }
@@ -745,7 +770,8 @@ component Clip inherits Rectangle {
                 root.pressed(event.modifiers.shift || event.modifiers.control
                     || event.modifiers.meta,
                     root.edge-at + (event.modifiers.alt ? 100 : 0)
-                    + (root.retime-grab ? 200 : 0));
+                    + (root.retime-grab ? 200 : 0)
+                    + (root.seam-at ? 400 : 0));
             } else if (event.kind == PointerEventKind.up
                 || event.kind == PointerEventKind.cancel) {
                 hold.running = false;
@@ -1466,6 +1492,8 @@ export component Lanes inherits Rectangle {
     in property <[TrackData]> tracks;
     in property <[ClipData]> clips;
     in property <TimelineTool> tool: TimelineTool.select;
+    in property <bool> trim-mode: false;
+    in property <int> edit-tool: 0;
     in property <float> playhead;
     /// The selected clip's keys as instants; see `Editor.key-marks`.
     in property <[float]> key-marks;
@@ -1994,6 +2022,8 @@ export component Lanes inherits Rectangle {
             px-per-second: root.px-per-second;
             viewport-width: parent.width;
             tool: root.tool;
+            trim-mode: root.trim-mode;
+            edit-tool: root.edit-tool;
             edge-grab: root.edge-grab;
             finger: root.finger;
             // Read back through the lane the clip sits on rather than carried

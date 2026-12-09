@@ -37,7 +37,17 @@ impl Studio {
                 };
                 self.notify(&t(key), false);
             }
+            "select-mode" => {
+                self.trim_mode = false;
+                self.edit_tool = None;
+                self.notify(&t("studio.toolOff"), false);
+            }
+            "slip-tool" => self.pick_tool(EditTool::Slip, "studio.toolSlip"),
+            "slide-tool" => self.pick_tool(EditTool::Slide, "studio.toolSlide"),
+            "roll-tool" => self.pick_tool(EditTool::Roll, "studio.toolRoll"),
+            "ripple-tool" => self.pick_tool(EditTool::Ripple, "studio.toolRipple"),
             "trim-mode" => {
+                self.edit_tool = None;
                 self.trim_mode = !self.trim_mode;
                 let key = if self.trim_mode {
                     "studio.trimModeOn"

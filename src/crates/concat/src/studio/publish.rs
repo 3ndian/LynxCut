@@ -319,6 +319,21 @@ impl Studio {
             .is_some()
             .then(|| self.transition_selected.clone())
             .flatten();
+        // Where a clip ends exactly where another starts, on one lane: the
+        // seams the timeline lets the pointer roll.
+        let (starts, ends): (
+            std::collections::HashSet<(LaneId, i64)>,
+            std::collections::HashSet<(LaneId, i64)>,
+        ) = self
+            .clips()
+            .iter()
+            .map(|(_, clip)| {
+                (
+                    (clip.lane, clip.start.get()),
+                    (clip.lane, doc_view::end(clip).get()),
+                )
+            })
+            .unzip();
         sync_with(
             &models.clips,
             self.clips()
@@ -352,6 +367,8 @@ impl Studio {
                         start: doc_view::start_s(clip) as f32,
                         duration: doc_view::len_s(clip) as f32,
                         selected: self.selection.contains(&id),
+                        seam_start: ends.contains(&(clip.lane, clip.start.get())),
+                        seam_end: starts.contains(&(clip.lane, doc_view::end(clip).get())),
                         transition_selected: picked.as_deref() == Some(id.as_str()),
                         fx: doc_view::chain(&clip.effects)
                             .iter()
@@ -564,6 +581,14 @@ impl Studio {
         editor.set_duration_seconds(self.duration());
         editor.set_frame_rate(self.frame_rate());
         editor.set_tool(self.lanes.tool);
+        editor.set_trim_mode(self.trim_mode);
+        editor.set_edit_tool(match self.edit_tool {
+            None => 0,
+            Some(EditTool::Slip) => 1,
+            Some(EditTool::Slide) => 2,
+            Some(EditTool::Roll) => 3,
+            Some(EditTool::Ripple) => 4,
+        });
         editor.set_snap(self.lanes.snap);
         editor.set_magnetic(self.prefs.magnetic());
         editor.set_linkage(doc_view::sequence(doc).is_some_and(|sequence| sequence.linkage));

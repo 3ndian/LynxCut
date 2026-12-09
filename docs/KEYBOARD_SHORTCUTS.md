@@ -115,6 +115,31 @@ others on the same lane:
 | Overwrite (default) | The clip covers what is under it: that is trimmed, cut in two, or removed |
 | Push | The clip shoves the neighbours ahead of it, so nothing is cut or lost. Clips before it pack against the start of the timeline at the tightest |
 
+## Trim tools on their own keys
+
+As in Resolve and Premiere, pick a tool with a key, then drag. Press the
+same key again, or `A`, to go back to the select tool.
+
+| Key | Tool | Drag |
+|---|---|---|
+| `A` | Select | Moves clips, trims an edge, rolls on a seam's strip |
+| `Y` | Slip | A clip: slips its footage under it |
+| `U` | Slide | A clip: slides it between its neighbours |
+| `R` | Roll | A cut where two clips touch (either side of it) |
+| `E` | Ripple | A clip's edge: the lane closes behind it |
+
+`T` still gives the dynamic trim mode below, where the pointer's place on
+the clip picks the edit. A trim tool and trim mode are never on together.
+
+## Seams and cursors
+
+Where two clips touch, the outer half of each clip's edge grab (the strip
+nearest the cut) rolls the cut, in trim mode or out of it. The inner half
+trims that clip alone (and ripples in trim mode). The cursor tells you
+before you press: a two-way bar on the cut, a one-way arrow on the left or
+right edge of a clip, a move cursor on a clip's body in trim mode, a hand
+otherwise.
+
 ## Trim mode
 
 `T` turns trim mode on and off. While it is on:
@@ -123,8 +148,8 @@ others on the same lane:
 |---|---|
 | A clip | Slips the footage under it (the clip stays, the picture moves) |
 | `Option` + a clip | Slides it between its neighbours |
-| A cut where two clips touch | Rolls the cut |
-| An edge with nothing against it | Trims as usual |
+| An edge | Ripples: the clip's edge moves and the lane closes behind it |
+| The strip of an edge right on a cut where two clips touch | Rolls the cut |
 
 Drags move by whole frames. `Shift`+`Delete` ripples: the gap closes on every
 lane that is not locked, so music, titles and captions stay in step. A stretch

@@ -154,6 +154,28 @@ pub const ACTIONS: &[Action] = &[
         id: "trim-mode",
         defaults: &["t"],
     },
+    // Trim tools on their own keys, as Resolve's and Premiere's: pick one,
+    // then drag a clip, an edge or a cut. A goes back to the select tool.
+    Action {
+        id: "select-mode",
+        defaults: &["a"],
+    },
+    Action {
+        id: "slip-tool",
+        defaults: &["y"],
+    },
+    Action {
+        id: "slide-tool",
+        defaults: &["u"],
+    },
+    Action {
+        id: "roll-tool",
+        defaults: &["r"],
+    },
+    Action {
+        id: "ripple-tool",
+        defaults: &["e"],
+    },
     // Where a dragged clip lands on others: cover them, or shove them.
     Action {
         id: "push-mode",
@@ -367,6 +389,11 @@ pub fn name(id: &str) -> String {
         "retime" => i18n::t("shortcuts.retime"),
         "trim-mode" => i18n::t("shortcuts.trimMode"),
         "push-mode" => i18n::t("shortcuts.pushMode"),
+        "select-mode" => i18n::t("shortcuts.selectMode"),
+        "slip-tool" => i18n::t("shortcuts.slipTool"),
+        "slide-tool" => i18n::t("shortcuts.slideTool"),
+        "roll-tool" => i18n::t("shortcuts.rollTool"),
+        "ripple-tool" => i18n::t("shortcuts.rippleTool"),
         "auto-captions" => i18n::t("shortcuts.autoCaptions"),
         "mute" => i18n::t("studio.mute"),
         "reveal-in-bin" => i18n::t("studio.revealInBin"),

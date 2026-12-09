@@ -41,6 +41,8 @@ export component TimelinePane inherits Rectangle {
 
     // ── the tray ─────────────────────────────────────────────────────────
     in property <TimelineTool> tool: TimelineTool.select;
+    in property <bool> trim-mode: false;
+    in property <int> edit-tool: 0;
     in property <bool> snap: true;
     in property <bool> magnetic: false;
     in property <bool> linkage: true;
@@ -456,6 +458,8 @@ export component TimelinePane inherits Rectangle {
                 duration-seconds: root.duration-seconds;
                 key-marks: root.key-marks;
                 tool: root.tool;
+                trim-mode: root.trim-mode;
+                edit-tool: root.edit-tool;
                 playhead: root.playhead;
                 frame-rate: root.frame-rate;
                 scroll-left: root.scroll-left;

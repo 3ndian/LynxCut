@@ -1466,6 +1466,13 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                                       edge: i32| {
         // The lanes add 200 to an edge pressed on its upper half in retime
         // mode, and 100 when Option was down at the press.
+        // 400 more when the press is on the strip of an edge beside a seam.
+        let (seam, edge) = if edge >= 350 {
+            (true, edge - 400)
+        } else {
+            (false, edge)
+        };
+        state.set_seam_press(seam);
         let (retime, edge) = if edge >= 150 {
             (true, edge - 200)
         } else {

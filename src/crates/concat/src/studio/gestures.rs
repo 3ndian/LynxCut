@@ -111,7 +111,36 @@ impl Studio {
             };
             return;
         }
-        // Trim mode: a drag on the clip or a cut is a slip, a slide or a roll.
+        // The strip of an edge beside a seam rolls the cut, in trim mode or
+        // out of it; the rest of the edge trims that clip alone.
+        let seam = std::mem::take(&mut self.seam_press);
+        if seam
+            && matches!(self.edit_tool, None | Some(EditTool::Roll))
+            && edge >= 0
+            && let Some(roll) = self.roll_press(id, &clip, edge)
+        {
+            self.gesture = roll;
+            return;
+        }
+        // A trim tool picked on its own key: a drag does that edit, and a
+        // press it has no use for does nothing, so no clip is dragged off.
+        if let Some(tool) = self.edit_tool {
+            self.gesture = match tool {
+                EditTool::Slip => self.body_press(id, TrimKind::Slip),
+                EditTool::Slide => self.body_press(id, TrimKind::Slide),
+                // Roll took its seam above; an edge with a trim of its own
+                // is Ripple's, and anything else is not this tool's.
+                EditTool::Roll => None,
+                EditTool::Ripple if edge >= 0 => {
+                    self.begin_edge_trim(id, &clip, edge);
+                    return;
+                }
+                EditTool::Ripple => None,
+            }
+            .unwrap_or(Gesture::None);
+            return;
+        }
+        // Trim mode: a drag on the clip is a slip, or a slide with Option.
         if self.trim_mode
             && let Some(tool) = self.trim_tool_press(id, &clip, edge)
         {
@@ -121,24 +150,7 @@ impl Studio {
         // An edge pulled with several clips selected pulls the same edge of
         // each of them, by the same amount.
         if edge >= 0 && self.selection.iter().any(|held| held == id) {
-            let with = self
-                .selection
-                .iter()
-                .filter(|held| held.as_str() != id)
-                .filter(|held| {
-                    self.clip(held)
-                        .is_some_and(|other| !self.lane_locked(other.lane))
-                })
-                .cloned()
-                .collect();
-            self.gesture = Gesture::Trim {
-                clip: id.to_owned(),
-                edge: if edge == 0 { Edge::Start } else { Edge::End },
-                start: doc_view::start_s(&clip) as f32,
-                duration: doc_view::len_s(&clip) as f32,
-                with,
-                started: false,
-            };
+            self.begin_edge_trim(id, &clip, edge);
             return;
         }
         // What moves is what is selected, and nothing else. A detached
@@ -170,48 +182,114 @@ impl Studio {
         };
     }
 
-    /// What a press in trim mode starts: on a clip's body a slip, or a slide
-    /// with Option down; on an edge where a neighbour touches, a roll of
-    /// that cut. An edge with nothing against it is an ordinary trim.
-    fn trim_tool_press(&self, id: &str, clip: &Item, edge: i32) -> Option<Gesture> {
-        let item = doc_view::parse::<ItemId>(id)?;
-        let (kind, items, pair) = if edge < 0 {
-            if self.alt_held {
-                (TrimKind::Slide, vec![item], None)
-            } else {
-                let mut picked: Vec<ItemId> = self
-                    .selected_ids()
-                    .into_iter()
-                    .filter(|held| {
-                        doc_view::item(self.doc(), *held)
-                            .is_some_and(|other| !self.lane_locked(other.lane))
-                    })
-                    .collect();
-                if !picked.contains(&item) {
-                    picked = vec![item];
-                }
-                (TrimKind::Slip, picked, None)
-            }
+    /// A trim tool's key: on, or off when it is the one already on. It
+    /// and trim mode are never on together.
+    pub(super) fn pick_tool(&mut self, tool: EditTool, key: &str) {
+        self.trim_mode = false;
+        if self.edit_tool == Some(tool) {
+            self.edit_tool = None;
+            self.notify(&t("studio.toolOff"), false);
         } else {
-            let (start, end) = (clip.start, doc_view::end(clip));
-            let mut pair = None;
-            for (other_id, other) in doc_view::on_lane(self.doc(), clip.lane) {
-                if other_id == item {
-                    continue;
-                }
-                if edge == 0 && doc_view::end(other) == start {
-                    pair = Some((other_id, item));
-                }
-                if edge == 1 && other.start == end {
-                    pair = Some((item, other_id));
-                }
+            self.edit_tool = Some(tool);
+            self.notify(&t(key), false);
+        }
+    }
+
+    /// An edge pulled: the same edge of every selected clip that is not on
+    /// a locked lane goes with it, by the same amount.
+    fn begin_edge_trim(&mut self, id: &str, clip: &Item, edge: i32) {
+        let with = self
+            .selection
+            .iter()
+            .filter(|held| held.as_str() != id)
+            .filter(|held| {
+                self.clip(held)
+                    .is_some_and(|other| !self.lane_locked(other.lane))
+            })
+            .cloned()
+            .collect();
+        self.gesture = Gesture::Trim {
+            clip: id.to_owned(),
+            edge: if edge == 0 { Edge::Start } else { Edge::End },
+            start: doc_view::start_s(clip) as f32,
+            duration: doc_view::len_s(clip) as f32,
+            with,
+            started: false,
+        };
+    }
+
+    /// What a press in trim mode starts on a clip's body: a slip, or a
+    /// slide with Option down. An edge is a ripple trim, the ordinary
+    /// trim gesture with the lane closing behind it; a roll is the seam's
+    /// strip, see [`Self::roll_press`].
+    fn trim_tool_press(&self, id: &str, _clip: &Item, edge: i32) -> Option<Gesture> {
+        if edge >= 0 {
+            return None;
+        }
+        let kind = if self.alt_held {
+            TrimKind::Slide
+        } else {
+            TrimKind::Slip
+        };
+        self.body_press(id, kind)
+    }
+
+    /// A slip of what is selected, or a slide of the one clip.
+    fn body_press(&self, id: &str, kind: TrimKind) -> Option<Gesture> {
+        let item = doc_view::parse::<ItemId>(id)?;
+        let items = if kind == TrimKind::Slide {
+            vec![item]
+        } else {
+            let mut picked: Vec<ItemId> = self
+                .selected_ids()
+                .into_iter()
+                .filter(|held| {
+                    doc_view::item(self.doc(), *held)
+                        .is_some_and(|other| !self.lane_locked(other.lane))
+                })
+                .collect();
+            if !picked.contains(&item) {
+                picked = vec![item];
             }
-            (TrimKind::Roll, Vec::new(), Some(pair?))
+            picked
         };
         Some(Gesture::TrimTool {
             kind,
             items,
-            pair,
+            pair: None,
+            delta: TickDur::ZERO,
+            started: false,
+        })
+    }
+
+    /// A press on the strip of an edge where a neighbour touches: a roll of
+    /// that cut. None when nothing is against the edge.
+    fn roll_press(&self, id: &str, clip: &Item, edge: i32) -> Option<Gesture> {
+        let item = doc_view::parse::<ItemId>(id)?;
+        let (start, end) = (clip.start, doc_view::end(clip));
+        let mut pair = None;
+        for (other_id, other) in doc_view::on_lane(self.doc(), clip.lane) {
+            if other_id == item {
+                continue;
+            }
+            if edge == 0 && doc_view::end(other) == start {
+                pair = Some((other_id, item));
+            }
+            if edge == 1 && other.start == end {
+                pair = Some((item, other_id));
+            }
+        }
+        if let Some((left, right)) = pair
+            && (self.lane_locked(clip.lane)
+                || doc_view::item(self.doc(), left).is_none()
+                || doc_view::item(self.doc(), right).is_none())
+        {
+            return None;
+        }
+        Some(Gesture::TrimTool {
+            kind: TrimKind::Roll,
+            items: Vec::new(),
+            pair: Some(pair?),
             delta: TickDur::ZERO,
             started: false,
         })
@@ -326,6 +404,12 @@ impl Studio {
     /// `clip_pressed`.
     pub fn set_retime_press(&mut self, on: bool) {
         self.retime_press = on;
+    }
+
+    /// Notes that the press about to land is on a seam's strip; see
+    /// `clip_pressed`.
+    pub fn set_seam_press(&mut self, on: bool) {
+        self.seam_press = on;
     }
 
     /// Cmd+R: the one selected clip goes into retime mode, or out of it. With
@@ -454,7 +538,9 @@ impl Studio {
                 item: *item,
                 edge,
                 delta,
-                ripple: self.prefs.magnetic,
+                ripple: self.prefs.magnetic
+                    || self.trim_mode
+                    || self.edit_tool == Some(EditTool::Ripple),
             })
             .collect();
         if let [only] = trims.as_slice() {
@@ -882,7 +968,9 @@ impl Studio {
                             delta,
                             // Magnetic: the lane closes behind the edge.
                             // https://github.com/jub0t/Concat/issues/106
-                            ripple: self.prefs.magnetic,
+                            ripple: self.prefs.magnetic
+                                || self.trim_mode
+                                || self.edit_tool == Some(EditTool::Ripple),
                         })
                         .collect();
                     let command = if let [only] = trims.as_slice() {

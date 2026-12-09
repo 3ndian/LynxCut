@@ -508,6 +508,16 @@ pub enum TrimKind {
     Roll,
 }
 
+/// A trim tool picked by its own key, the way Resolve and Premiere do: Y,
+/// U, R and E. While one is on, a drag does that edit and nothing else.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum EditTool {
+    Slip,
+    Slide,
+    Roll,
+    Ripple,
+}
+
 /// A pointer gesture in flight, previewed on the echo.
 pub enum Gesture {
     None,
@@ -1497,10 +1507,16 @@ pub struct Studio {
     /// The press now landing was on the upper half of an edge of a clip in
     /// retime mode; read once by `clip_pressed`.
     retime_press: bool,
+    /// The press about to land is on the strip of an edge beside a seam:
+    /// it rolls the cut, in trim mode or out of it.
+    seam_press: bool,
     /// Trim mode (T): dragging a clip slips its footage, Option-dragging
     /// slides it between its neighbours, and dragging a cut where two clips
     /// touch rolls it.
     pub trim_mode: bool,
+    /// A trim tool picked on its own key (Y slip, U slide, R roll, E
+    /// ripple); A or the same key again leaves it.
+    pub edit_tool: Option<EditTool>,
     /// Where a dragged clip lands on others: false covers them
     /// (overwrite), true shoves them ahead of it (push). Shift+T switches.
     pub push_mode: bool,
@@ -3435,7 +3451,9 @@ impl Studio {
             fx_focus: None,
             retime: HashSet::new(),
             retime_press: false,
+            seam_press: false,
             trim_mode: false,
+            edit_tool: None,
             push_mode: false,
             key_drag: None,
             key_picked: Vec::new(),
